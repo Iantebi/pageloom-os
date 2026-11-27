@@ -8,13 +8,18 @@
 #            lien (needs resourcemanager.liens.delete). Free. Reversible (rollback-lien).
 #            Approval: APPROVE PRODUCTION PROTECTION: PROJECT LIEN
 #   vault  : creates a SEPARATE project ($VAULT_PROJECT) with its own lien, an EU bucket with a
-#            retention policy (objects cannot be deleted or replaced before VAULT_RETENTION_DAYS, by
-#            anyone, even an owner) and a daily Storage Transfer job copying the Firestore exports
+#            retention policy (objects cannot be deleted or replaced before VAULT_RETENTION_DAYS while
+#            the policy exists; an owner could still remove the unlocked policy on purpose) and a daily
+#            Storage Transfer job copying the Firestore exports
 #            from the production backup bucket into it. Deleting the production project then no
 #            longer deletes every backup. Creates a project and links billing (cost: cents/month).
 #            The only production change is a READ grant for the transfer service on the backup bucket.
 #            Approval: APPROVE PRODUCTION PROTECTION: BACKUP VAULT
 #   rollback-lien : removes the lien added by `lien`.
+#   vault-verify [YYYY-MM-DD] : read-only. Checks that the day's export (default: today UTC) is
+#            complete in BOTH buckets and identical (same object names, sizes and MD5 hashes), and
+#            that the vault still has its lien and retention policy.
+#            Exit 0 PASS / 1 FAIL / 2 PENDING (no vault yet, or the source export is not complete yet).
 #
 # Not covered by this script (stated so nobody over-trusts it): the vault is in the same Google
 # account/billing account. Losing the Google account itself is covered only by an offline copy
@@ -36,12 +41,12 @@ LIEN_REASON="PageLoom production: deleting this project deletes the site backend
 STS_API="${STS_API:-https://storagetransfer.googleapis.com/v1}"
 
 MODE="${1:-status}"; [[ "${2:-}" == "--execute" ]] && EXECUTE=true
-[[ "$MODE" == status ]] && EXECUTE=true   # read-only stage
+[[ "$MODE" == status || "$MODE" == vault-verify ]] && EXECUTE=true   # read-only stages
 $EXECUTE || echo "### DRY RUN - nothing is changed. ###"
 preflight
 
 # The backup window: the export runs 00:00 UTC; never change protection while it runs.
-if [[ "$MODE" != status ]] && $EXECUTE && [[ "$(date -u +%H)" == 00 ]]; then
+if [[ "$MODE" != status && "$MODE" != vault-verify ]] && $EXECUTE && [[ "$(date -u +%H)" == 00 ]]; then
   echo "ABORT: 00:00-01:00 UTC is the backup window - run later" >&2; exit 1
 fi
 
@@ -109,5 +114,20 @@ case "$MODE" in
       --overwrite-when=never
     echo "After the first scheduled run: compare object counts of the newest export folder in both buckets." ;;
 
-  *) echo "usage: $0 status | lien | rollback-lien | vault  [--execute]" >&2; exit 2 ;;
+  vault-verify)
+    day="${2:-$(date -u +%F)}"
+    [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "ABORT: date must be YYYY-MM-DD" >&2; exit 1; }
+    project_exists "$VAULT_PROJECT" || { echo "PENDING: no vault project yet"; exit 2; }
+    listing() { { gcloud storage objects list "$1/firestore/$day/**" --format='value(name,size,md5_hash)' 2>/dev/null || true; } | tr -d '\r' | sed -E "s#^(.*/)?firestore/$day/##" | sort; }
+    src="$(listing "$BACKUP_BUCKET")"; dst="$(listing "$VAULT_BUCKET")"
+    grep -q "overall_export_metadata" <<<"$src" || { echo "PENDING: source export for $day is not complete yet"; exit 2; }
+    fail=0
+    if [[ "$src" == "$dst" ]]; then echo "  OK: $(wc -l <<<"$src") objects identical (name, size, MD5)"; else
+      echo "  FAIL: vault copy differs from the source export for $day"; diff <(echo "$src") <(echo "$dst") | head -20 | sed 's/^/    /'; fail=1; fi
+    if has_our_lien "$VAULT_PROJECT"; then echo "  OK: vault lien present"; else echo "  FAIL: vault lien missing"; fail=1; fi
+    ret="$({ gcloud storage buckets describe "$VAULT_BUCKET" --format='value(retention_policy.retentionPeriod)' 2>/dev/null || true; } | tr -d '\r')"
+    if [[ -n "$ret" ]]; then echo "  OK: vault retention ${ret}s"; else echo "  FAIL: vault retention policy missing"; fail=1; fi
+    if (( fail == 0 )); then echo "PASS: vault copy for $day verified"; else echo "FAIL: vault-verify $day"; exit 1; fi ;;
+
+  *) echo "usage: $0 status | lien | rollback-lien | vault | vault-verify [YYYY-MM-DD]  [--execute]" >&2; exit 2 ;;
 esac
