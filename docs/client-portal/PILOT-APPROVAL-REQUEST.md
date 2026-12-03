@@ -139,3 +139,12 @@
 - **הרשאות זמניות הוסרו:** 3 קשירות פרויקט, חשבון השירות `portal-livecheck` (ועימו הקשירה עליו), התפקיד המותאם, קובץ ההתחברות המבודד, ו-API-ים `iam` ו-`iamcredentials` בפרויקט הפיילוט. אומת: אין קשירה לשם, רק חשבון השירות של Firebase קיים, אין תפקיד מותאם, 0 משתמשי Auth, אין אוספי Firestore.
 - **לא השתנה:** חיבור החיוב והתקציב; `pageloom-os-production` (יומן הביקורת שם: 0 שינויי הפעלה/IAM ב-2 הימים האחרונים; `iamcredentials` מופעל שם מוקדם יותר מ-30 יום, לא על ידינו).
 - **הערות:** (1) Firebase הוסיף ב-E1 קבוצת API ברירת מחדל (storage, bigquery, firebasehosting ועוד) וחשבון שירות `firebase-adminsdk-fbsvc`; (2) מפתח ה-API הציבורי של אפליקציית ה-Web הודפס פעם אחת בפלט (מזהה ציבורי, לא סוד); (3) ה-grant של OAuth מאחורי קובץ ההתחברות אינו ניתן לביטול נפרד בצד השרת. הקובץ נמחק, והיה רק על מחשב זה.
+
+### 10.5 סטטוס E2: **בוצע** (2026-12-03, באישור "מאשר E2" לאחר הצגת E2 בנוסח המתוקן)
+
+- **שלושה buckets ב-`europe-west1`** (Standard, גישה אחידה ברמת bucket): `pageloom-portal-pilot-quarantine` (חסימת גישה ציבורית נאכפת, soft-delete כבוי, מחיקה אחרי יום, CORS ל-PUT מ-`*.web.app`/`*.firebaseapp.com` של הפרויקט), `pageloom-portal-pilot-clean` (חסימה נאכפת, גרסאות, מחיקת גרסאות ישנות אחרי 90 יום), `pageloom-portal-pilot-published` (ללא חסימה, גרסאות, אותו lifecycle). bucket הגיבוי אינו חלק מ-E2 (E4, פרויקט נפרד).
+- **חשבונות שירות (ללא מפתחות) והרשאות ברמת bucket בלבד:** `portal-api`: quarantine `objectCreator`, clean `objectViewer`, published `objectUser`, וחתימה כעצמו (`serviceAccountTokenCreator` על החשבון עצמו). `portal-scan`: quarantine `objectUser`, clean `objectCreator`. הציבור (`allUsers`): published בלבד, **`roles/storage.legacyObjectReader`** (תיקון: `objectViewer` כולל `storage.objects.list` ולכן היה חושף רשימת קבצים). אין שום תפקיד ברמת הפרויקט לחשבונות אלה.
+- **אומת (קריאה בלבד):** תצורת ה-buckets תואמת; מדיניות ה-IAM זהה בדיוק למטריצה (ללא קשירות לא צפויות; `allUsers` רק ב-published); בדיקה אנונימית: רשימת אובייקטים ב-quarantine/clean/published נדחית (401/403); קריאת אובייקט חסר ב-quarantine/clean ← 403, ב-published ← 404 (הנתיב קריא); `testIamPermissions` אנונימי ב-published מחזיר **רק** `storage.objects.get`.
+- **לא השתנה:** `pageloom-os-production` (0 אירועי הפעלה/IAM/bucket ב-24 שעות); חיבור החיוב והתקציב; Auth ו-Firestore ריקים.
+- **הערה:** `iam` ו-`iamcredentials` נשארו מופעלים בפרויקט (נדרשים לחשבונות השירות ולחתימה; בלי עלות).
+- **לא בוצע:** E2-LIVE (בדיקה חיה: העלאה חתומה, אכיפת גודל, בידוד בין לקוחות בקבצים), קוד מתאם GCS והחתימה, Cloud Run, ClamAV, גיבוי. לא הועלה אף קובץ.
