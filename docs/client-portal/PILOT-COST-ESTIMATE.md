@@ -79,3 +79,7 @@
 [Observability (התראות, uptime, Logging)](https://cloud.google.com/products/observability/pricing) · [Firestore](https://cloud.google.com/firestore/pricing) · [Cloud Storage](https://cloud.google.com/storage/pricing) · [Cloud Run](https://cloud.google.com/run/pricing) · [Secret Manager](https://cloud.google.com/secret-manager/pricing) · [Cloud Scheduler](https://cloud.google.com/scheduler/pricing) · [Artifact Registry](https://cloud.google.com/artifact-registry/pricing) · [Identity Platform](https://cloud.google.com/identity-platform/pricing) · [Firebase](https://firebase.google.com/pricing) · [Free Tier](https://cloud.google.com/free) · [שער בנק ישראל](https://www.boi.org.il/en/economic-roles/financial-markets/exchange-rates/) · [מע"מ (PwC)](https://taxsummaries.pwc.com/israel/corporate/other-taxes) · [מיסים ב-Cloud Billing](https://docs.cloud.google.com/billing/docs/resources/vat-overview) · [מטבעות](https://docs.cloud.google.com/billing/docs/resources/currency)
 
 מחירי Google משתנים; לאמת במחשבון התמחור לפני אישור E0.
+
+## 7. השפעת הבחירה בחשבון החיוב הקיים (2026-12-03)
+
+הפיילוט ירוץ בפרויקט נפרד **אך על חשבון החיוב העסקי הקיים**. המכסות החינמיות הרלוונטיות הן לחשבון חיוב (ס׳ 4), ולכן יש להסתמך על תרחיש **"בסיס"** (1.69 ₪ ללא פעילות, 2.65 ₪ עם 3 לקוחות) ולא על "נמוך". מטבע החשבון הקיים אינו ידוע; הסכומים כאן הם הערכה ב-₪ לפי שער בנק ישראל, והחיוב בפועל יהיה במטבע החשבון. לא בוצעה שום פעולה בענן.
