@@ -13,7 +13,7 @@ import { claimInvitation, createInvitation } from "./invitations.js";
 import { DEFAULT_LIMITS, rateLimit, type LimitName, type Limits } from "./rate-limit.js";
 import { provisionTenant } from "./tenants.js";
 import { assertWebAuth, meHandler, registerConfig, registerDevLogin, registerStatic, uiCsp, uiHeaders, type WebAuth } from "./ui.js";
-import type { Processor } from "./processing.js";
+import { processQuarantined, type Processor } from "./processing.js";
 import { failClosedScanner, MemoryStore, type ObjectStore, type Scanner } from "./storage.js";
 
 export interface Deps {
@@ -77,6 +77,7 @@ export function createApp(deps: Partial<Deps> = {}) {
     if (!Number.isInteger(v) || v < 1) throw new ContentError(400, "INVALID_VERSION", "bad version");
     return restore(t, s, p, v, store);
   }, 201));
+  const processor: Processor = deps.processor ?? (a => processQuarantined(store, scanner, a));
   registerAssetRoutes(app, store, scanner, rateLimit("upload", lim("upload"), byUid), deps.uploads, deps.processor);
 
   app.post("/api/tenants", rateLimit("provision", lim("provision"), byUid), guarded("tenant.create", (r, p) => provisionTenant(p.uid, r.body), 201));
@@ -90,7 +91,7 @@ export function createApp(deps: Partial<Deps> = {}) {
   app.post("/api/tenants/:tenantId/restore-backup", guarded("backup.restore", async (r, _p, t) => {
     const { backupId, confirm } = z.object({ backupId: z.string().max(64), confirm: z.string().max(100) }).strict().parse(r.body);
     if (confirm !== `RESTORE ${t}`) throw new ContentError(400, "CONFIRMATION_REQUIRED", "Type the exact confirmation phrase");
-    return restoreTenant(t, backupId, store);
+    return restoreTenant(t, backupId, store, processor); // restored images go through quarantine and the same scan as every upload
   }));
 
   // Identity/membership backup (global, owner-only). Restore needs the exact phrase and only creates what is missing.

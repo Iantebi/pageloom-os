@@ -273,6 +273,14 @@ describe("single-tenant backup and restore", () => {
     const pre = r.body.data.preRestoreBackupId as string;
     expect((await api.call(owner.token, "POST", "/api/tenants/tA/restore-backup", { backupId: pre, confirm: "RESTORE tA" })).status).toBe(200);
   });
+  it("a tenant whose data is gone completely can be restored by the owner (disaster case); others still get 404 for a missing tenant", async () => {
+    await db.recursiveDelete(db.doc("tenants/tA")); expect((await db.doc("tenants/tA").get()).exists).toBe(false);
+    expect((await api.call(cA.token, "GET", `${S("tA")}/content`)).status).toBe(404);
+    expect((await api.call(owner.token, "POST", "/api/tenants/tA/restore-backup", { backupId, confirm: "restore tA" })).body.error.code).toBe("CONFIRMATION_REQUIRED");
+    const r = await api.call(owner.token, "POST", "/api/tenants/tA/restore-backup", { backupId, confirm: "RESTORE tA" });
+    expect(r.status).toBe(200); expect(r.body.data.preRestoreBackupId).toBeNull();
+    expect((await content(cA.token, "tA")).published.values.headline).toBe("A original");
+  });
   it("a backup of one tenant can never be restored into another", async () => {
     const r = await api.call(owner.token, "POST", "/api/tenants/tB/restore-backup", { backupId, confirm: "RESTORE tB" });
     expect(r.status).toBe(404);

@@ -1,6 +1,6 @@
 // API entry point for Cloud Run (pilot). Refuses to start unless it is configured for EXACTLY the pilot project.
 // Identity: the service's own runtime service account (portal-api) through ADC. No key file, no secret in the environment.
-import { PILOT, need, buckets } from "./server-config.js";
+import { PILOT, need, buckets, BACKUP_BUCKET } from "./server-config.js";
 import { createApp } from "./app.js";
 import { GcsStore } from "./gcs-store.js";
 import { createRemoteProcessor } from "./remote-processor.js";
@@ -14,7 +14,7 @@ const { GoogleAuth } = await import("google-auth-library");
 const idTokens = new GoogleAuth();
 const b = buckets();
 const app = createApp({
-  store: new GcsStore(b),
+  store: new GcsStore({ ...b, backup: BACKUP_BUCKET }), // the scan service never gets the backup zone
   uploads: createUploadSlots({ bucket: getStorage().bucket(b.quarantine) as never }),
   processor: createRemoteProcessor({
     url: scanUrl,

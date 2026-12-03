@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { restoreTenant } from "../src/backup.js";
+import { processQuarantined } from "../src/processing.js";
 import { MemoryStore, testMarkerScanner } from "../src/storage.js";
 import { buildSite } from "../site-builder/build-site.mjs";
 import { makeUser, resetAll, seedTenant, startServer } from "./helpers.js";
@@ -71,7 +72,9 @@ describe("D. disaster rebuild from a backup file alone (empty database, empty st
   beforeAll(async () => { tmp = await mkdtemp(join(tmpdir(), "pl-dr-")); });
   afterAll(async () => { await rm(tmp, { recursive: true, force: true }); });
   const exportPublished = async (store: MemoryStore, t: string, to: string) => { for (const p of await store.list("published", `${t}/main/`)) { const f = join(to, p.slice(`${t}/main/`.length)); await mkdir(dirname(f), { recursive: true }); await writeFile(f, (await store.get("published", p))!); } };
-  const treeHash = (dir: string) => sha(walk(dir).sort().map(f => `${f.slice(dir.length)}:${sha(readFileSync(f))}`).join("|"));
+  // Restored images are re-processed by the scan step (decoded and encoded again), so their BYTES may differ from the originals:
+  // everything else (pages, data, file names) must be byte-identical, and every image must still be a valid WebP.
+  const treeHash = (dir: string) => sha(walk(dir).sort().map(f => `${f.slice(dir.length)}:${f.endsWith(".webp") ? "image" : sha(readFileSync(f))}`).join("|"));
 
   it("rebuilds tenant, media and the identical static website, with the original system gone", async () => {
     // --- Original system: publish two versions (one with an image), take a backup, build the live site.
@@ -98,7 +101,7 @@ describe("D. disaster rebuild from a backup file alone (empty database, empty st
     expect((await (await import("../src/firebase.js")).db.collection("tenants").get()).size).toBe(0);
 
     // --- Rebuild with the portal's own restore code, no original infrastructure.
-    const r = await restoreTenant("tX", backupId, store2);
+    const r = await restoreTenant("tX", backupId, store2, a => processQuarantined(store2, testMarkerScanner, a));
     expect(r.restoredDocs).toBeGreaterThan(5); expect(r.preRestoreBackupId).toBeNull();
     const pubDirB = join(tmp, "pub-b"); await exportPublished(store2, "tX", pubDirB);
     await buildSite({ inDir: pubDirB, outDir: join(tmp, "site-b") });

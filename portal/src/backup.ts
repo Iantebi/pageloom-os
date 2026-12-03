@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { DocumentReference } from "firebase-admin/firestore";
 import { ContentError } from "./content.js";
 import { db } from "./firebase.js";
+import type { Processor } from "./processing.js";
 import type { ObjectStore, Zone } from "./storage.js";
 
 /**
@@ -16,6 +17,7 @@ interface Node { id: string; exists: boolean; data: Record<string, unknown>; sub
 interface BackupFile { id: string; tenantId: string; createdAt: string; tree: Node; media: { zone: Zone; path: string; b64: string }[] }
 const MEDIA_ZONES: Zone[] = ["clean", "published"]; // quarantine is never backed up or restored
 const ID = /^[0-9a-f-]{36}$/;
+const TENANT_ID = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
 
 async function dump(ref: DocumentReference): Promise<Node> {
   const snap = await ref.get(), subs: Record<string, Node[]> = {};
@@ -41,18 +43,70 @@ export async function exportTenant(tenantId: string, store: ObjectStore): Promis
   return id;
 }
 
-export async function restoreTenant(tenantId: string, backupId: string, store: ObjectStore) {
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const CLEAN_PATH = (t: string) => new RegExp(`^${t}/(${UUID})\\.webp$`);
+const PUBLISHED_IMAGE = (t: string) => new RegExp(`^${t}/[A-Za-z0-9._-]+/v[0-9]+/(${UUID})\\.webp$`);
+const PUBLISHED_JSON = (t: string) => new RegExp(`^${t}/[A-Za-z0-9._-]+/(?:v[0-9]+|latest)\\.json$`);
+const invalid = (why: string) => new ContentError(409, "BACKUP_INVALID", `Backup is not restorable: ${why}`);
+
+/**
+ * Restore ONE tenant from a backup. Order matters (nothing destructive happens until everything it needs is ready):
+ *   1. validate the whole backup (tenant, paths, media names) - no write at all;
+ *   2. pre-restore backup of the current state (when the tenant exists), so the restore is undoable;
+ *   3. media that is missing is brought back THROUGH the normal upload path: written to QUARANTINE and handed to the same
+ *      scan + re-encode step as every upload (`processor`); only that step ever writes to the clean zone. Media that already
+ *      exists is left alone (clean objects are never overwritten). Published images are copied from the clean copy, never
+ *      taken from the backup; published JSON (version files, latest.json) is data and comes from the backup;
+ *   4. only then Firestore: delete the tenant subtree and load the backup's documents.
+ * A failure in 1-3 leaves the existing tenant (Firestore and every object that was there) exactly as it was.
+ */
+export async function restoreTenant(tenantId: string, backupId: string, store: ObjectStore, processor: Processor) {
+  if (!TENANT_ID.test(tenantId)) throw new ContentError(404, "NOT_FOUND", "Tenant not found"); // reserved ids ("_accounts") are never a tenant
   if (!ID.test(backupId)) throw new ContentError(400, "INVALID_BACKUP", "Invalid backup id");
   const raw = await store.get("backup", `${tenantId}/${backupId}.json`); // path includes tenantId: another tenant's backup is simply not found
   if (!raw) throw new ContentError(404, "NOT_FOUND", "Backup not found");
   const file = JSON.parse(raw.toString("utf8")) as BackupFile;
-  if (file.tenantId !== tenantId || file.tree.id !== tenantId) throw new ContentError(409, "BACKUP_MISMATCH", "Backup does not belong to this tenant");
+  if (file.tenantId !== tenantId || file.tree?.id !== tenantId) throw new ContentError(409, "BACKUP_MISMATCH", "Backup does not belong to this tenant");
+  // 1. validate everything before the first write
+  const cleanRe = CLEAN_PATH(tenantId), pubImgRe = PUBLISHED_IMAGE(tenantId), pubJsonRe = PUBLISHED_JSON(tenantId);
+  const clean: { assetId: string; bytes: Buffer }[] = [], pubImages: { path: string; assetId: string }[] = [], pubJson: { path: string; bytes: Buffer }[] = [];
+  for (const m of file.media ?? []) {
+    if (typeof m?.path !== "string" || typeof m.b64 !== "string") throw invalid("malformed media entry");
+    if (!m.path.startsWith(`${tenantId}/`)) throw new ContentError(409, "BACKUP_MISMATCH", "Backup media outside tenant prefix");
+    const bytes = Buffer.from(m.b64, "base64");
+    if (m.zone === "clean") { const a = cleanRe.exec(m.path)?.[1]; if (!a) throw invalid("unexpected clean object name"); clean.push({ assetId: a, bytes }); }
+    else if (m.zone === "published") {
+      const img = pubImgRe.exec(m.path)?.[1];
+      if (img) pubImages.push({ path: m.path, assetId: img });
+      else if (pubJsonRe.test(m.path)) { try { JSON.parse(bytes.toString("utf8")); } catch { throw invalid("published JSON is not valid"); } pubJson.push({ path: m.path, bytes }); }
+      else throw invalid("unexpected published object name");
+    } else throw invalid("unexpected media zone");
+  }
+  // 2. undo point
   const preRestoreBackupId = (await db.doc(`tenants/${tenantId}`).get()).exists ? await exportTenant(tenantId, store) : null;
+  // 3. media, through quarantine + the scan service
+  let reprocessed = 0, alreadyPresent = 0;
+  const cleanOutcome = new Map<string, { width: number; height: number; outBytes: number }>();
+  for (const c of clean) {
+    if (await store.head("clean", `${tenantId}/${c.assetId}.webp`)) { alreadyPresent++; continue; }
+    try { await store.put("quarantine", `${tenantId}/${c.assetId}`, c.bytes, "application/octet-stream"); }
+    catch { /* an earlier attempt may have left the object: the processor below decides (upload_missing if there is nothing) */ }
+    const r = await processor({ tenantId, assetId: c.assetId, limit: c.bytes.length, checkHead: true });
+    if (r.outcome === "rejected") throw new ContentError(409, "RESTORE_MEDIA_REJECTED", `A backed-up image was rejected by the scan (${r.reason}); nothing was changed`);
+    if (r.outcome !== "clean") throw new ContentError(502, "RESTORE_MEDIA_UNAVAILABLE", "Images could not be processed right now; nothing was changed, try again");
+    cleanOutcome.set(c.assetId, { width: r.width, height: r.height, outBytes: r.outBytes }); reprocessed++;
+  }
+  let publishedWritten = 0;
+  for (const p of pubImages) {
+    if (await store.head("published", p.path)) continue;
+    const src = await store.get("clean", `${tenantId}/${p.assetId}.webp`);
+    if (!src) throw invalid("a published image has no clean copy"); // nothing from the backup reaches the public zone unscanned
+    await store.put("published", p.path, src, "image/webp"); publishedWritten++;
+  }
+  // 4. Firestore (the only destructive step) and the small published data files
   await db.recursiveDelete(db.doc(`tenants/${tenantId}`));
   const restoredDocs = await load(db.doc(`tenants/${tenantId}`), file.tree);
-  for (const m of file.media) {
-    if (!m.path.startsWith(`${tenantId}/`)) throw new ContentError(409, "BACKUP_MISMATCH", "Backup media outside tenant prefix");
-    await store.put(m.zone, m.path, Buffer.from(m.b64, "base64"), "application/octet-stream");
-  }
-  return { restoredDocs, restoredMedia: file.media.length, preRestoreBackupId };
+  for (const [assetId, o] of cleanOutcome) { const ref = db.doc(`tenants/${tenantId}/assets/${assetId}`); if ((await ref.get()).exists) await ref.update(o); }
+  for (const j of pubJson) await store.put("published", j.path, j.bytes, "application/json");
+  return { restoredDocs, restoredMedia: clean.length + pubImages.length + pubJson.length, mediaReprocessed: reprocessed, mediaAlreadyPresent: alreadyPresent, publishedImagesWritten: publishedWritten, preRestoreBackupId };
 }

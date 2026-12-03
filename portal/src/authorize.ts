@@ -27,6 +27,9 @@ export async function authorize(principal: Principal, action: Action, tenantId: 
   if (!tenantId) return { ok: false, status: 404, code: "NOT_FOUND" };
   // 404 (not 403) for tenants the caller is not assigned to: do not confirm another tenant exists.
   if (!hasTenantAccess(member, tenantId)) return { ok: false, status: 404, code: "NOT_FOUND" };
+  // Restoring a backup must also work when the tenant's data is gone completely (that is the case backups exist for). Owner only (role table);
+  // the backup is looked up under this tenant's own prefix and restoreTenant refuses reserved ids such as "_accounts".
+  if (action === "backup.restore") return { ok: true };
   const tenant = await db.doc(`tenants/${tenantId}`).get();
   if (!tenant.exists) return { ok: false, status: 404, code: "NOT_FOUND" };
   const data = tenant.data()!;

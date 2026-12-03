@@ -37,6 +37,15 @@ describe("GcsStore (fake bucket)", () => {
     expect(() => new GcsStore({ ...NAMES, clean: NAMES.quarantine })).toThrow(/different buckets/);
     await expect(setup().store.put("backup", "_accounts/x.json", Buffer.from("x"), "application/json")).rejects.toThrow(/not configured/);
   });
+  it("the optional backup zone is its own bucket, must be distinct, and is invisible to the other zones", async () => {
+    const bs: Record<string, FakeBucket> = {};
+    const store = new GcsStore({ ...NAMES, backup: "demo-backup-data" }, n => (bs[n] ??= new FakeBucket(n)));
+    await store.put("backup", "tenant-a/b1.json", Buffer.from("{}"), "application/json");
+    expect(bs["demo-backup-data"]!.objects.has("tenant-a/b1.json")).toBe(true);
+    expect(await store.get("clean", "tenant-a/b1.json")).toBeNull();
+    expect((await store.get("backup", "tenant-a/b1.json"))!.toString()).toBe("{}");
+    expect(() => new GcsStore({ ...NAMES, backup: NAMES.clean })).toThrow(/different buckets/);
+  });
   it("round trip and zone separation: the same key in two zones is two different objects in two different buckets", async () => {
     const { store, bs } = setup();
     await store.put("quarantine", K, Buffer.from("raw"), "application/octet-stream"); await store.put("clean", `${K}.webp`, Buffer.from("clean"), "image/webp");

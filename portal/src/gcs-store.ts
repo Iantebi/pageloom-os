@@ -20,8 +20,9 @@ const BUCKET_NAME = /^[a-z0-9][a-z0-9._-]{2,62}$/;
 const notFound = (e: unknown) => (e as { code?: number }).code === 404;
 
 /**
- * ObjectStore on Google Cloud Storage. One bucket per zone (quarantine / clean / published). The "backup" zone is NOT
- * served here: backups live in a separate project (E4). Every key and prefix is validated before any bucket call.
+ * ObjectStore on Google Cloud Storage. One bucket per zone (quarantine / clean / published, plus an optional "backup"
+ * zone that lives in a separate project, E4; only the API passes it, never the scan service). Every key and prefix is
+ * validated before any bucket call.
  */
 export class GcsStore implements ObjectStore {
   constructor(
