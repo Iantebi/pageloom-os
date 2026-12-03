@@ -118,3 +118,13 @@
 - **לא שונה** דבר ב-`pageloom-os-production` (נבדק: Budget API שם נשאר כבוי); לא בוצע שינוי IAM; לא נוצרו שירותים, דליים או משתמשים.
 - הערות ביצוע: (1) הפקודה בקונסולת Bash נכשלה מקומית בגלל רווח ב-`--name`, והורצה מחדש ב-PowerShell; (2) gcloud ניסה להשתמש בפרויקט הייצור כ-quota project, ולכן נוסף `--billing-project=pageloom-portal-pilot` לקריאה אחת; (3) יצירת התקציב נדחתה כ-3 דקות עד שהרשאות הפרויקט התפשטו (שלוש ניסיונות).
 - E1 ואילך **לא אושרו**.
+
+### 10.3 סטטוס E1 (מצומצם): **בוצע** (2026-12-03, באישור "מאשר E1" לאחר הצגת E1 המצומצם)
+
+- APIs שהופעלו בפרויקט הפיילוט: `firestore`, `firebaserules`, `identitytoolkit`, `firebase`.
+- Firestore: `(default)`, **europe-west1 (בלגיה)**, Standard / Native, הגנת מחיקה ו-PITR מופעלים (`freeTier: true`).
+- Firebase נוסף לפרויקט; אפליקציית Web `PageLoom Portal` נוצרה (App ID `1:727079433907:web:32480fdd475da4f48e62c6`).
+- Identity Platform אותחל (שלב נפרד, הצליח) ואז הוגדר (שלב נפרד): אימייל וסיסמה בלבד; אנונימי וטלפון כבויים; MFA מצב ENABLED עם TOTP בלבד (ללא SMS); מדיניות סיסמה באכיפה (12 תווים, אות גדולה וקטנה וספרה); הגנת הסתרת קיום אימייל מופעלת; הרשמה עצמית פתוחה (נדרשת לזרימת ההזמנה); דומיינים מורשים: `pageloom-portal-pilot.firebaseapp.com`, `pageloom-portal-pilot.web.app` (ללא localhost).
+- חוקי Firestore נפרסו מתוך `portal/` בלבד (ruleset `9ff0a3ee-844c-4567-aea5-f589da9df31f`): `allow read, write: if false` לכל הנתיבים. `--dry-run` רץ קודם.
+- הערה: תגובת ה-API לעדכון ההגדרות כללה את `hashConfig` (פרמטרי גיבוב הסיסמאות של הפרויקט) ונדפסה לפלט הסשן. לא נשמרה בקבצים; לטפל בפלט כרגיש.
+- **לא בוצע:** E1-LIVE (בדיקה חיה, חשבון שירות), App Check, Hosting, Cloud Run, דליי אחסון, גיבויים, חשבונות שירות. לא נוצרו משתמשים או נתונים. `pageloom-os-production` לא שונה.
