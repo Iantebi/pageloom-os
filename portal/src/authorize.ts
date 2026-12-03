@@ -6,7 +6,7 @@ import { db } from "./firebase.js";
  * Tenant scope is always checked against the server-side membership, never against a client claim.
  */
 const ROLE_ACTIONS: Record<Member["role"], ReadonlySet<Action>> = {
-  owner: new Set<Action>(["content.read", "content.edit", "content.publish", "content.restore", "audit.read", "tenant.freeze", "tenant.create", "invite.create", "backup.run", "backup.restore"]),
+  owner: new Set<Action>(["content.read", "content.edit", "content.publish", "content.restore", "audit.read", "tenant.freeze", "tenant.create", "invite.create", "backup.run", "backup.restore", "accounts.backup", "accounts.restore"]),
   admin: new Set<Action>(["content.read", "content.edit", "content.publish", "content.restore", "audit.read", "tenant.freeze", "invite.create"]),
   client: new Set<Action>(["content.read", "content.edit", "content.publish", "content.restore"]),
 };
@@ -23,7 +23,7 @@ export async function authorize(principal: Principal, action: Action, tenantId: 
   if (member.disabled) return { ok: false, status: 403, code: "ACCOUNT_DISABLED" };
   if (!principal.mfaOk) return { ok: false, status: 403, code: "MFA_REQUIRED" };
   if (!ROLE_ACTIONS[member.role].has(action)) return { ok: false, status: 403, code: "FORBIDDEN" };
-  if (action === "tenant.create") return { ok: true }; // owner only (role table); no tenant yet
+  if (action === "tenant.create" || action === "accounts.backup" || action === "accounts.restore") return { ok: true }; // owner only (role table); not tenant-scoped
   if (!tenantId) return { ok: false, status: 404, code: "NOT_FOUND" };
   // 404 (not 403) for tenants the caller is not assigned to: do not confirm another tenant exists.
   if (!hasTenantAccess(member, tenantId)) return { ok: false, status: 404, code: "NOT_FOUND" };

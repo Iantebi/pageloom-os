@@ -35,3 +35,4 @@ button:disabled { opacity:.55; cursor:not-allowed; }
 ul.versions { list-style:none; margin:0; padding:0; } ul.versions li { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); }
 .tour ol { margin:.4rem 0; padding-inline-start:1.2rem; } .tour li { margin:.3rem 0; }
 @media (prefers-reduced-motion: no-preference) { button { transition: filter .15s; } button:hover:not(:disabled) { filter:brightness(1.08); } }
+.mono{font-family:ui-monospace,Consolas,monospace;direction:ltr;text-align:left;user-select:all;word-break:break-all;background:#eef0f5;padding:8px 12px;border-radius:8px}

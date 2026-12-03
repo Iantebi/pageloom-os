@@ -8,8 +8,28 @@ const publicDir = fileURLToPath(new URL("../public/", import.meta.url));
 /** Strict CSP for the SPA: same-origin scripts/styles only, no inline anything, no framing, no third parties. */
 export const UI_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
 
-export function uiHeaders(res: Response) {
-  res.set({ "Content-Security-Policy": UI_CSP, "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Strict-Transport-Security": "max-age=63072000; includeSubDomains", "Permissions-Policy": "camera=(), microphone=(), geolocation=()", "Cache-Control": "no-cache" });
+export function uiHeaders(res: Response, csp: string = UI_CSP) {
+  res.set({ "Content-Security-Policy": csp, "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Strict-Transport-Security": "max-age=63072000; includeSubDomains", "Permissions-Policy": "camera=(), microphone=(), geolocation=()", "Cache-Control": "no-cache" });
+}
+
+/** Public web config of the Firebase project (apiKey/authDomain are not secrets) + optional local emulator. */
+export interface WebAuth { apiKey: string; authDomain: string; projectId: string; emulatorHost?: string }
+const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost):\d{2,5}$/;
+export function assertWebAuth(w: WebAuth) {
+  if (!w.apiKey || !w.authDomain || !w.projectId) throw new Error("webAuth: apiKey, authDomain and projectId are required");
+  if (w.emulatorHost !== undefined && !LOOPBACK_HOST.test(w.emulatorHost)) throw new Error("webAuth.emulatorHost must be a loopback host:port"); // never let config widen the CSP to arbitrary hosts
+}
+/** The CSP only gains the two Firebase Auth hosts (and the loopback emulator) when real sign-in is configured. */
+export function uiCsp(w?: WebAuth): string {
+  if (!w) return UI_CSP;
+  const hosts = ["'self'", "https://identitytoolkit.googleapis.com", "https://securetoken.googleapis.com", ...(w.emulatorHost ? [`http://${w.emulatorHost}`] : [])];
+  return UI_CSP.replace("connect-src 'self'", `connect-src ${hosts.join(" ")}`);
+}
+export function registerConfig(app: Express, w: WebAuth | undefined, devLogin: boolean) {
+  app.get("/config.json", (_req, res) => {
+    if (w) return void res.json({ mode: "firebase", firebase: { apiKey: w.apiKey, authDomain: w.authDomain, projectId: w.projectId }, ...(w.emulatorHost ? { emulator: `http://${w.emulatorHost}` } : {}) });
+    res.json({ mode: devLogin ? "dev" : "none" });
+  });
 }
 
 /**

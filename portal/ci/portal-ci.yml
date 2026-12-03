@@ -1,0 +1,65 @@
+# TEMPLATE - copy to .github/workflows/portal-ci.yml (a deliberate one-time human action: the Claude
+# Code GitHub App is not allowed to create or modify files under .github/workflows).
+#
+# Gate for the Client Portal (portal/): typecheck, secret scan, dependency audit, and the whole test
+# suite on the Auth + Firestore emulators with the OFFLINE GUARD active (any network attempt fails the
+# run). Needs no secrets and talks to demo-* projects only. Action SHAs match the repo's ci.yml.
+# Recommended: make the "portal" job a required status check on main.
+name: Portal CI
+
+on:
+  pull_request:
+    paths: ["portal/**", ".github/workflows/portal-ci.yml"]
+  push:
+    branches: [main]
+    paths: ["portal/**", ".github/workflows/portal-ci.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portal-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portal:
+    name: Typecheck, secret scan, audit, tests (emulators, offline guard)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: portal
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: portal/package-lock.json
+
+      - name: Set up Java (for the Firestore emulator)
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install (strictly from the lockfile)
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build the client bundle (Firebase SDK, bundled locally)
+        run: npm run build:client
+
+      - name: Secret scan
+        run: npm run scan:secrets
+
+      - name: Dependency audit (production deps)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Tests on the emulators (fails closed if they never become healthy)
+        run: npx firebase emulators:exec --project demo-pageloom-portal --only auth,firestore "npx vitest run"

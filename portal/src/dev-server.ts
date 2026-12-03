@@ -20,4 +20,4 @@ const users: [string, Member][] = [
 ];
 for (const [name, m] of users) { const u = await auth.createUser({ email: `${name}@example.test`, password: "Dummy-pass-123!", emailVerified: true }); await db.doc(`members/${u.uid}`).set(m); }
 const port = Number(process.env.PORTAL_PORT ?? 8787);
-createApp({ store: new MemoryStore(), scanner: testMarkerScanner, devLogin: true, mfaMode: "off" /* demo: no MFA enrollment locally */ }).listen(port, "127.0.0.1", () => console.log(`PORTAL DEMO http://127.0.0.1:${port}  (dummy users: owner|admin|clienta|clientb|clientc @example.test / Dummy-pass-123!)`));
+createApp({ store: new MemoryStore(), scanner: testMarkerScanner, devLogin: false, mfaMode: process.env.PORTAL_DEV_MFA === "staff" ? "staff" : "off" /* demo default: off; set PORTAL_DEV_MFA=staff to see the enrollment screen */, webAuth: { apiKey: "demo-api-key", authDomain: "localhost", projectId: "demo-pageloom-portal", emulatorHost: process.env.FIREBASE_AUTH_EMULATOR_HOST } }).listen(port, "127.0.0.1", () => console.log(`PORTAL DEMO http://127.0.0.1:${port}  (dummy users: owner|admin|clienta|clientb|clientc @example.test / Dummy-pass-123!)`));

@@ -1,8 +1,9 @@
 import { applyLang, errText, lang, t, toggleLang } from "/i18n.js";
+import * as A from "/auth-client.js";
 
 // Security: the ID token lives in memory only (never localStorage), and every user-supplied value is
 // rendered with textContent or property assignment - no HTML-string injection anywhere in this file.
-let token = null, me = null, current = null, saveTimer = null, saving = null, dirtyIds = new Set(), draftVersion = 0, values = {}, schema = {}, uploading = 0;
+let me = null, current = null, saveTimer = null, saving = null, dirtyIds = new Set(), draftVersion = 0, values = {}, schema = {}, uploading = 0;
 const main = document.getElementById("main"), live = document.getElementById("live");
 const $ = id => document.getElementById(id);
 
@@ -16,10 +17,11 @@ const say = text => { live.textContent = ""; setTimeout(() => { live.textContent
 const banner = (kind, text) => h("p", { class: `msg ${kind}`, role: kind === "error" ? "alert" : "status" }, text);
 
 async function api(method, path, body, raw) {
+  const token = await A.getToken();
   const r = await fetch(path, { method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body && !raw ? { "content-type": "application/json" } : {}), ...(raw ? { "content-type": "application/octet-stream" } : {}) }, body: raw ? raw : body ? JSON.stringify(body) : undefined, cache: "no-store" });
   const ct = r.headers.get("content-type") ?? "";
   const data = ct.includes("json") ? await r.json().catch(() => null) : await r.blob();
-  if (r.status === 401 && token) { token = null; me = null; renderLogin(t("sessionEnded")); throw new Error("UNAUTH"); }
+  if (r.status === 401 && token) { await A.logout(); me = null; renderLogin(t("sessionEnded")); throw new Error("UNAUTH"); }
   if (!r.ok) { const e = new Error(data?.error?.code ?? "GENERIC"); e.code = data?.error?.code ?? "GENERIC"; e.status = r.status; throw e; }
   return ct.includes("json") ? data.data : data;
 }
@@ -32,29 +34,78 @@ function chrome() {
   document.title = "PageLoom";
 }
 $("lang").addEventListener("click", () => { toggleLang(); me ? renderApp() : renderLogin(); });
-$("logout").addEventListener("click", () => { token = null; me = null; current = null; renderLogin(); });
+$("logout").addEventListener("click", async () => { await A.logout(); me = null; current = null; renderLogin(); });
 $("help").addEventListener("click", () => { localStorage.removeItem("tourDone"); renderApp(); });
+
+let inviteToken = new URLSearchParams(location.search).get("invite");
+if (inviteToken) history.replaceState(null, "", location.pathname); // keep the invitation token out of history and referrers
+
+async function enterApp() {
+  let claimErr = null;
+  if (inviteToken) { try { await api("POST", "/api/invitations/claim", { token: inviteToken }); } catch (e) { if (e.message === "UNAUTH") return; claimErr = e.code; } inviteToken = null; }
+  try { me = await api("GET", "/api/me"); }
+  catch (e) { if (e.message === "UNAUTH") return; await A.logout(); renderLogin(claimErr ? errText(claimErr) : t("noAccess")); return; }
+  current = null; renderApp();
+  if (claimErr) main.prepend(banner("error", errText(claimErr)));
+}
 
 function renderLogin(message) {
   applyLang(); chrome(); main.replaceChildren();
-  const err = h("div"), email = h("input", { id: "email", type: "email", autocomplete: "username", required: true }), pw = h("input", { id: "pw", type: "password", autocomplete: "current-password", required: true });
+  const mode = A.getMode(), err = h("div"), email = h("input", { id: "email", type: "email", autocomplete: "username", required: true }), pw = h("input", { id: "pw", type: "password", autocomplete: "current-password", required: true });
   const form = h("form", { class: "card login", onsubmit: async e => {
     e.preventDefault(); err.replaceChildren();
-    try {
-      const r = await fetch("/dev/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: email.value, password: pw.value }) });
-      if (!r.ok) throw new Error("LOGIN");
-      token = (await r.json()).idToken; pw.value = "";
-      me = await api("GET", "/api/me"); current = null; renderApp();
-    } catch { token = null; err.replaceChildren(banner("error", t("loginFailed"))); }
+    try { const r = await A.signIn(email.value, pw.value); pw.value = ""; if (r.status === "mfa") return renderMfaCode(r.resolver); await enterApp(); }
+    catch { err.replaceChildren(banner("error", t("loginFailed"))); }
   } }, h("h1", {}, t("signInTitle")), message ? banner("info", message) : null, err,
-    h("div", { class: "field" }, h("label", { for: "email" }, t("email")), email), h("div", { class: "field" }, h("label", { for: "pw" }, t("password")), pw), h("button", { type: "submit" }, t("signIn")));
-  main.append(form); email.focus();
+    h("div", { class: "field" }, h("label", { for: "email" }, t("email")), email), h("div", { class: "field" }, h("label", { for: "pw" }, t("password")), pw),
+    h("div", { class: "row" }, h("button", { type: "submit" }, t("signIn")),
+      mode === "firebase" ? h("button", { type: "button", class: "ghost", onclick: async () => { err.replaceChildren(); if (email.value) { try { await A.resetPassword(email.value); } catch { /* never reveal whether the address exists */ } } err.replaceChildren(banner("info", t("resetSent"))); } }, t("forgot")) : null));
+  main.append(form);
+  if (mode === "firebase" && inviteToken) main.append(signUpForm());
+  email.focus();
+}
+
+function signUpForm() {
+  const err = h("div"), email = h("input", { id: "suEmail", type: "email", autocomplete: "email", required: true }), pw = h("input", { id: "suPw", type: "password", autocomplete: "new-password", required: true, minLength: 12 });
+  return h("form", { class: "card login", onsubmit: async e => {
+    e.preventDefault(); err.replaceChildren();
+    try { await A.signUp(email.value, pw.value); err.replaceChildren(banner("ok", t("verifySent"))); } catch { err.replaceChildren(banner("error", t("signUpFailed"))); }
+  } }, h("h2", {}, t("signUpTitle")), err,
+    h("div", { class: "field" }, h("label", { for: "suEmail" }, t("email")), email), h("div", { class: "field" }, h("label", { for: "suPw" }, t("newPassword")), pw, h("div", { class: "hint" }, t("passwordHint"))), h("button", { type: "submit" }, t("createAccount")));
+}
+
+function renderMfaCode(resolver) {
+  chrome(); main.replaceChildren();
+  const err = h("div"), code = h("input", { id: "mfaCode", type: "text", inputMode: "numeric", autocomplete: "one-time-code", pattern: "[0-9]{6}", maxLength: 6, required: true, dir: "ltr" });
+  main.append(h("form", { class: "card login", onsubmit: async e => {
+    e.preventDefault(); err.replaceChildren();
+    try { await A.completeMfa(resolver, code.value.trim()); await enterApp(); } catch { err.replaceChildren(banner("error", t("mfaFailed"))); code.value = ""; code.focus(); }
+  } }, h("h1", {}, t("mfaTitle")), err, h("div", { class: "field" }, h("label", { for: "mfaCode" }, t("mfaCode")), code), h("button", { type: "submit" }, t("mfaVerify"))));
+  code.focus();
+}
+
+function renderMfaEnroll() {
+  chrome(); main.replaceChildren();
+  const box = h("div"), card = h("section", { class: "card login", "aria-labelledby": "mfaH" }, h("h1", { id: "mfaH" }, t("mfaEnrollTitle")), h("p", {}, t("mfaEnrollIntro")), box);
+  if (A.getMode() !== "firebase") { box.append(banner("info", t("mfaDevOnly"))); main.append(card); return; }
+  box.append(h("button", { type: "button", onclick: async ev => {
+    ev.target.disabled = true;
+    try {
+      const { secret, key, uri } = await A.startTotpEnrollment(), err = h("div"), code = h("input", { id: "enrollCode", type: "text", inputMode: "numeric", autocomplete: "one-time-code", pattern: "[0-9]{6}", maxLength: 6, required: true, dir: "ltr" });
+      box.replaceChildren(h("p", {}, t("mfaKey")), h("p", { class: "mono" }, key), h("div", { class: "field" }, h("label", { for: "enrollUri" }, "otpauth"), h("input", { id: "enrollUri", type: "text", readOnly: true, value: uri, dir: "ltr" })), err,
+        h("form", { onsubmit: async e => { e.preventDefault(); err.replaceChildren(); try { await A.finishTotpEnrollment(secret, code.value.trim()); await A.logout(); me = null; renderLogin(t("mfaDoneLogin")); } catch { err.replaceChildren(banner("error", t("mfaFailed"))); } } },
+          h("div", { class: "field" }, h("label", { for: "enrollCode" }, t("mfaCode")), code), h("button", { type: "submit" }, t("mfaConfirm"))));
+      code.focus();
+    } catch { box.append(banner("error", errText("GENERIC"))); ev.target.disabled = false; }
+  } }, t("mfaStart")));
+  main.append(card);
 }
 
 function sitesOf(me) { return me.tenants.flatMap(tn => tn.sites.map(s => ({ tenantId: tn.id, tenantName: tn.name, siteId: s }))); }
 
 function renderApp() {
   applyLang(); chrome(); main.replaceChildren();
+  if (me.mfaRequired) { renderMfaEnroll(); return; }
   const sites = sitesOf(me);
   if (!sites.length) { main.append(banner("error", t("noSites"))); return; }
   if (!current) current = sites[0];
@@ -167,4 +218,5 @@ function confirmRestore(btn, version, root, msgBox) {
   msgBox.replaceChildren(bar); bar.querySelector("button").focus();
 }
 addEventListener("beforeunload", e => { if (dirtyIds.size || uploading) { e.preventDefault(); } });
-renderLogin();
+async function boot() { try { await A.init(); } catch { main.replaceChildren(banner("error", t("authUnavailable"))); return; } renderLogin(); }
+boot();

@@ -68,3 +68,29 @@ describe("/api/me: the site picker only shows what the server-side membership al
     expect((await api.call(null, "GET", "/api/me")).status).toBe(401);
   });
 });
+
+describe("sign-in configuration", () => {
+  it("reports the sign-in mode and never opens the CSP beyond the two Firebase Auth hosts", async () => {
+    expect((await (await fetch(plain.base + "/config.json")).json()).mode).toBe("none");
+    expect((await (await fetch(base + "/config.json")).json()).mode).toBe("dev");
+    const fbApi = await startServer({ webAuth: { apiKey: "k", authDomain: "d.example.test", projectId: "demo-pageloom-portal", emulatorHost: "127.0.0.1:9199" } });
+    try {
+      const cfg = await (await fetch(fbApi.base + "/config.json")).json();
+      expect(cfg).toEqual({ mode: "firebase", firebase: { apiKey: "k", authDomain: "d.example.test", projectId: "demo-pageloom-portal" }, emulator: "http://127.0.0.1:9199" });
+      const csp = (await fetch(fbApi.base + "/")).headers.get("content-security-policy")!;
+      expect(csp).toContain("connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com http://127.0.0.1:9199");
+      expect(csp).toContain("script-src 'self'"); expect(csp).not.toMatch(/\*|unsafe/);
+      expect((await fetch(plain.base + "/")).headers.get("content-security-policy")).toContain("connect-src 'self';");
+    } finally { await fbApi.close(); }
+  });
+  it("refuses configuration that would widen the CSP to arbitrary hosts or is incomplete", async () => {
+    await expect(startServer({ webAuth: { apiKey: "k", authDomain: "d", projectId: "p", emulatorHost: "evil.example.com:9199" } })).rejects.toThrow(/loopback/);
+    await expect(startServer({ webAuth: { apiKey: "", authDomain: "d", projectId: "p" } })).rejects.toThrow(/required/);
+  });
+  it("the SDK is bundled locally (same origin) and the page keeps tokens in memory only", () => {
+    const authJs = pub("auth-client.js"), entry = readFileSync(new URL("../client/firebase-entry.js", import.meta.url), "utf8");
+    expect(authJs).toContain("inMemoryPersistence"); expect(authJs).toContain('import("/vendor/firebase-auth.js")');
+    expect(authJs).not.toMatch(/localStorage|sessionStorage|indexedDB/); expect(authJs + entry).not.toMatch(/https?:\/\/[a-z]/i);
+    expect(readFileSync(new URL("../.gitignore", import.meta.url), "utf8")).toContain("public/vendor");
+  });
+});

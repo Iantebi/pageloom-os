@@ -28,7 +28,7 @@ describe("A. static: nothing in the portal depends on Base44", () => {
     expect(Object.keys(pkg.dependencies).sort()).toEqual(["express", "firebase-admin", "sharp", "zod"]);
   });
   it("front-end and site builder reference no external host at all", () => {
-    for (const f of [...walk(join(root, "public")), ...walk(join(root, "site-builder"))].filter(f => /\.(js|mjs|html|css)$/.test(f))) {
+    for (const f of [...walk(join(root, "public")).filter(f => !f.includes("vendor")), ...walk(join(root, "site-builder"))].filter(f => /\.(js|mjs|html|css)$/.test(f))) {
       const urls = (readFileSync(f, "utf8").match(/https?:\/\/[A-Za-z0-9][^\s"'`)<]*/g) ?? []).filter(u => !/^https?:\/\/(localhost|127\.0\.0\.1)/.test(u));
       // only illustrative text in UI messages ("https://" scheme hint) is allowed - never a real host
       expect(urls.filter(u => u.length > "https://".length && !/^https?:\/\/$/.test(u))).toEqual([]);

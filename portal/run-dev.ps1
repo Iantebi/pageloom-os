@@ -2,4 +2,5 @@
 $jdk = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot'
 if (Test-Path $jdk) { $env:JAVA_HOME = $jdk; $env:PATH = "$jdk\bin;$env:PATH" }
 Set-Location $PSScriptRoot
+node scripts/build-client.mjs
 node node_modules/firebase-tools/lib/bin/firebase.js emulators:exec --only auth,firestore --project demo-pageloom-portal "node node_modules/tsx/dist/cli.mjs src/dev-server.ts"

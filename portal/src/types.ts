@@ -16,7 +16,7 @@ export type Schema = Record<string, FieldDef>;
 
 export type Action =
   | "content.read" | "content.edit" | "content.publish" | "content.restore"
-  | "audit.read" | "tenant.freeze" | "tenant.create" | "invite.create" | "backup.run" | "backup.restore";
+  | "audit.read" | "tenant.freeze" | "tenant.create" | "invite.create" | "backup.run" | "backup.restore" | "accounts.backup" | "accounts.restore";
 
 /** mfaOk: false when policy demands a second factor for this role and the token lacks one. */
 export interface Principal { uid: string; role: Role; member: Member; mfaOk: boolean }

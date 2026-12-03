@@ -5,12 +5,13 @@ import { audit } from "./audit.js";
 import { auth, db } from "./firebase.js";
 import { ContentError, getContent, listVersions, publish, restore, saveDraft } from "./content.js";
 import { registerAssetRoutes } from "./assets.js";
+import { exportAccounts, restoreAccounts } from "./accounts.js";
 import { exportTenant, restoreTenant } from "./backup.js";
 import { guarded, makeAuthenticate, type Req } from "./http.js";
 import { claimInvitation, createInvitation } from "./invitations.js";
 import { DEFAULT_LIMITS, rateLimit, type LimitName, type Limits } from "./rate-limit.js";
 import { provisionTenant } from "./tenants.js";
-import { meHandler, registerDevLogin, registerStatic, uiHeaders } from "./ui.js";
+import { assertWebAuth, meHandler, registerConfig, registerDevLogin, registerStatic, uiCsp, uiHeaders, type WebAuth } from "./ui.js";
 import { failClosedScanner, MemoryStore, type ObjectStore, type Scanner } from "./storage.js";
 
 export interface Deps {
@@ -19,6 +20,8 @@ export interface Deps {
   mfaMode: "off" | "staff";
   limits: Partial<Limits>;
   verify: (token: string) => Promise<DecodedIdToken>;
+  /** Real sign-in (Firebase Auth / Identity Platform) for the SPA. Without it the SPA has no sign-in unless devLogin is on. */
+  webAuth: WebAuth;
 }
 
 /** Defaults are safe: in-memory store, a scanner that always fails (nothing publishes), MFA required for staff. */
@@ -28,13 +31,16 @@ export function createApp(deps: Partial<Deps> = {}) {
   const lim = (n: LimitName) => ({ ...DEFAULT_LIMITS, ...deps.limits })[n];
   const byUid = (r: Request) => (r as Req).principal?.uid ?? (r as Req).identity?.uid ?? "anon", byIp = (r: Request) => r.ip ?? "unknown";
 
+  if (deps.webAuth) assertWebAuth(deps.webAuth);
+  const csp = uiCsp(deps.webAuth);
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "64kb" }));
   app.use((req, res, next) => {
-    if (!req.path.startsWith("/api")) { uiHeaders(res); return next(); }
+    if (!req.path.startsWith("/api")) { uiHeaders(res, csp); return next(); }
     res.set({ "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'", "Strict-Transport-Security": "max-age=63072000; includeSubDomains" }); next();
   });
+  registerConfig(app, deps.webAuth, deps.devLogin === true);
   registerStatic(app);
   if (deps.devLogin === true) { app.use("/dev/login", rateLimit("login", lim("login"), byIp)); registerDevLogin(app); }
 
@@ -79,6 +85,14 @@ export function createApp(deps: Partial<Deps> = {}) {
     const { backupId, confirm } = z.object({ backupId: z.string().max(64), confirm: z.string().max(100) }).strict().parse(r.body);
     if (confirm !== `RESTORE ${t}`) throw new ContentError(400, "CONFIRMATION_REQUIRED", "Type the exact confirmation phrase");
     return restoreTenant(t, backupId, store);
+  }));
+
+  // Identity/membership backup (global, owner-only). Restore needs the exact phrase and only creates what is missing.
+  app.post("/api/accounts/backup", guarded("accounts.backup", async () => ({ backupId: await exportAccounts(store) }), 201));
+  app.post("/api/accounts/restore", guarded("accounts.restore", async r => {
+    const { backupId, confirm } = z.object({ backupId: z.string().max(64), confirm: z.string().max(100) }).strict().parse(r.body);
+    if (confirm !== "RESTORE ACCOUNTS") throw new ContentError(400, "CONFIRMATION_REQUIRED", "Type the exact confirmation phrase");
+    return restoreAccounts(backupId, store);
   }));
 
   app.use((_req, res) => res.status(404).json({ error: { code: "NOT_FOUND" } }));
