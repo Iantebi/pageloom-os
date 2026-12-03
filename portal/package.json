@@ -12,7 +12,8 @@
     "test": "firebase emulators:exec --only auth,firestore --project demo-pageloom-portal \"vitest run\"",
     "test:unit": "vitest run test/unit",
     "scan:secrets": "node scripts/scan-secrets.mjs",
-    "build:client": "node scripts/build-client.mjs"
+    "build:client": "node scripts/build-client.mjs",
+    "live-check": "tsx live/run.ts"
   },
   "dependencies": {
     "express": "^5.1.0",
@@ -26,6 +27,7 @@
     "esbuild": "^0.28.2",
     "firebase": "^13.4.0",
     "firebase-tools": "^14.0.0",
+    "google-auth-library": "^10.9.1",
     "tsx": "^4.23.15",
     "typescript": "^5.9.0",
     "vitest": "^3.2.4"

@@ -36,7 +36,8 @@ export function makeAuthenticate(deps: AuthDeps, requireMember = true) {
       const mfaOk = deps.mfaMode === "off" || member.role === "client" || hasSecondFactor(decoded as never);
       req.principal = { uid: decoded.uid, role: member.role, member, mfaOk };
       next();
-    } catch {
+    } catch (e) {
+      if (process.env.PORTAL_LIVE_DEBUG) console.error(`[auth] rejected: ${(e as Error).name} ${(e as { code?: string }).code ?? ""} ${(e as Error).message.replace(/Bearers+S+/g, "Bearer ***").slice(0, 160)}`); // live-check diagnostics only; never prints tokens
       res.status(401).json({ error: { code: "UNAUTHENTICATED" } });
     }
   };

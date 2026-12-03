@@ -33,7 +33,10 @@ describe("accounts (identity + membership) backup and restore", () => {
     const f = JSON.parse(text);
     expect(f.users.map((u: any) => u.email).sort()).toEqual(["ad@example.test", "c@example.test", "o@example.test"]);
     expect(f.members.find((m: any) => m.uid === client.uid).data).toEqual({ role: "client", tenantIds: ["tA"] });
-    expect(text).not.toMatch(/passwordHash|passwordSalt|refreshToken|mfa|secret|Dummy-pass/i);
+    // structural, not substring: random user ids can contain letter sequences like "mfa" by chance
+    const keys: string[] = []; (function walk(x: unknown) { if (x && typeof x === "object") for (const [k, v] of Object.entries(x)) { keys.push(k); walk(v); } })(f);
+    expect(keys.filter(k => /password|salt|hash|token|mfa|secret|factor|credential/i.test(k))).toEqual([]);
+    expect(text).not.toContain("Dummy-pass");
     for (const u of f.users) expect(Object.keys(u).sort()).toEqual(["disabled", "displayName", "email", "emailVerified", "uid"]);
   });
 
