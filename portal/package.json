@@ -9,7 +9,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "firebase emulators:exec --only auth,firestore --project demo-pageloom-portal \"vitest run\"",
+    "test": "firebase emulators:exec --only auth,firestore,storage --project demo-pageloom-portal \"vitest run\"",
     "test:unit": "vitest run test/unit",
     "scan:secrets": "node scripts/scan-secrets.mjs",
     "build:client": "node scripts/build-client.mjs",

@@ -21,7 +21,7 @@ const write = (name: string, c: unknown) => { const p = join(tmp, name); writeFi
 function runScript(args: string[], envOverride: Record<string, string | undefined> = {}) {
   const netLog = join(tmp, `net-${Math.random().toString(36).slice(2)}.log`);
   const env: Record<string, string | undefined> = { ...process.env, NODE_OPTIONS: `--require "${preload.split("\\").join("/")}"`, BLOCK_NET_LOG: netLog, PORTAL_LIVE_PILOT: PILOT_PROJECT, APPDATA: tmp, HOME: tmp, USERPROFILE: tmp,
-    FIRESTORE_EMULATOR_HOST: undefined, FIREBASE_AUTH_EMULATOR_HOST: undefined, GCLOUD_PROJECT: undefined, GOOGLE_CLOUD_PROJECT: undefined, GOOGLE_APPLICATION_CREDENTIALS: undefined, ...envOverride };
+    FIRESTORE_EMULATOR_HOST: undefined, FIREBASE_AUTH_EMULATOR_HOST: undefined, FIREBASE_STORAGE_EMULATOR_HOST: undefined, STORAGE_EMULATOR_HOST: undefined, GCLOUD_PROJECT: undefined, GOOGLE_CLOUD_PROJECT: undefined, GOOGLE_APPLICATION_CREDENTIALS: undefined, ...envOverride };
   for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
   const r = spawnSync(process.execPath, [tsx, join(root, "live", "run.ts"), ...args], { cwd: root, env: env as NodeJS.ProcessEnv, encoding: "utf8", timeout: 60_000 });
   const attempts = existsSync(netLog) ? readFileSync(netLog, "utf8").split("\n").filter(Boolean) : [];
@@ -37,6 +37,7 @@ describe("live/run.ts refuses before any network use", () => {
     ["credentials are a service-account key file", ["--credentials", write("key.json", { type: "service_account", client_email: LIVE_SA, private_key: "x" }), "--api-key", API_KEY], {}, "CREDENTIALS_IS_KEY_FILE"],
     ["live switch missing", ["--credentials", write("ok1.json", good), "--api-key", API_KEY], { PORTAL_LIVE_PILOT: undefined }, "LIVE_SWITCH"],
     ["emulator variable present", ["--credentials", write("ok2.json", good), "--api-key", API_KEY], { FIRESTORE_EMULATOR_HOST: "127.0.0.1:8180" }, "EMULATOR_ENV"],
+    ["storage emulator variable present", ["--credentials", write("ok2b.json", good), "--api-key", API_KEY], { FIREBASE_STORAGE_EMULATOR_HOST: "127.0.0.1:9299" }, "EMULATOR_ENV"],
     ["another project configured", ["--credentials", write("ok3.json", good), "--api-key", API_KEY], { GCLOUD_PROJECT: "pageloom-os-production" }, "PROJECT_MISMATCH"],
     ["api key missing", ["--credentials", write("ok4.json", good)], {}, "API_KEY_MISSING"],
   ];

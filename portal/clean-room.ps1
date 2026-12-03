@@ -26,6 +26,6 @@ node node_modules/typescript/bin/tsc --noEmit *>> $log
 node scripts/build-client.mjs *>> $log
 "build exit: $LASTEXITCODE" | Tee-Object -FilePath $log -Append
 "== tests (offline guard active)" | Tee-Object -FilePath $log -Append
-node node_modules/firebase-tools/lib/bin/firebase.js emulators:exec --only auth,firestore --project demo-pageloom-portal "node node_modules/vitest/vitest.mjs run" *>> $log
+node node_modules/firebase-tools/lib/bin/firebase.js emulators:exec --only auth,firestore,storage --project demo-pageloom-portal "node node_modules/vitest/vitest.mjs run" *>> $log
 "tests exit: $LASTEXITCODE" | Tee-Object -FilePath $log -Append
 Select-String -Path $log -Pattern 'Test Files|Tests  |npm ci exit|build exit|typecheck exit|tests exit|files copied|base44 env' | ForEach-Object { $_.Line }

@@ -8,6 +8,7 @@ import { registerAssetRoutes } from "./assets.js";
 import { exportAccounts, restoreAccounts } from "./accounts.js";
 import { exportTenant, restoreTenant } from "./backup.js";
 import { guarded, makeAuthenticate, type Req } from "./http.js";
+import type { UploadSlots } from "./upload-url.js";
 import { claimInvitation, createInvitation } from "./invitations.js";
 import { DEFAULT_LIMITS, rateLimit, type LimitName, type Limits } from "./rate-limit.js";
 import { provisionTenant } from "./tenants.js";
@@ -19,6 +20,8 @@ export interface Deps {
   /** "staff" (default): owner/admin requests need a second factor in the ID token. "off" is for local demo/tests only. */
   mfaMode: "off" | "staff";
   limits: Partial<Limits>;
+  /** Direct-to-bucket signed uploads. Absent = bytes go through the API (development/tests). */
+  uploads: UploadSlots;
   verify: (token: string) => Promise<DecodedIdToken>;
   /** Real sign-in (Firebase Auth / Identity Platform) for the SPA. Without it the SPA has no sign-in unless devLogin is on. */
   webAuth: WebAuth;
@@ -71,7 +74,7 @@ export function createApp(deps: Partial<Deps> = {}) {
     if (!Number.isInteger(v) || v < 1) throw new ContentError(400, "INVALID_VERSION", "bad version");
     return restore(t, s, p, v, store);
   }, 201));
-  registerAssetRoutes(app, store, scanner, rateLimit("upload", lim("upload"), byUid));
+  registerAssetRoutes(app, store, scanner, rateLimit("upload", lim("upload"), byUid), deps.uploads);
 
   app.post("/api/tenants", rateLimit("provision", lim("provision"), byUid), guarded("tenant.create", (r, p) => provisionTenant(p.uid, r.body), 201));
   app.post("/api/tenants/:tenantId/invitations", rateLimit("inviteCreate", lim("inviteCreate"), byUid), guarded("invite.create", (r, p, t) => createInvitation(t, p.uid, r.body), 201));
