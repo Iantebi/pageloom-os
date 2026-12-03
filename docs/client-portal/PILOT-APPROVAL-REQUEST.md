@@ -94,3 +94,16 @@
 5. נדרש לוודא שהמשתמש המאשר הוא Billing Account Administrator של החשבון הקיים (ושגם החשבון השני של הבעלים).
 
 מה שאני צריך לפני שאנסח את E0: **מזהה חשבון החיוב, המטבע שלו**, ואישור לתקרה ולמזהי הפרויקטים. נוסח E0 נשאר: `APPROVE PORTAL PILOT: E0 PROJECT + BUDGET (billing=<מזהה>, cap=<סכום+מטבע>, project=pageloom-portal-pilot)`.
+
+### 10.1 פרטי חשבון החיוב ותוכנית E0 (נרשם 2026-12-03; **טרם אושר, לא בוצע**)
+
+- חשבון חיוב: `01A8E2-7B52CC-B34876` · מטבע: **₪ (שקלים)** · תקרה מוצעת: **35 ₪ לחודש**, התראות ב-30%, 50%, 80%, 100% ותחזית 100%, מסונן לפרויקט `pageloom-portal-pilot`. (מזהה חשבון חיוב אינו סוד ואינו מעניק גישה.)
+- תוכנית E0 (לאימות תחביר מול `--help` לפני הרצה; רק אחרי אישור נפרד):
+  1. `gcloud projects create pageloom-portal-pilot` (ללא Organization)
+  2. `gcloud billing projects link pageloom-portal-pilot --billing-account=01A8E2-7B52CC-B34876` (צעד חיבור החיוב)
+  3. `gcloud services enable billingbudgets.googleapis.com --project=pageloom-portal-pilot`
+  4. `gcloud billing budgets create --billing-account=01A8E2-7B52CC-B34876 --budget-amount=35ILS --filter-projects=projects/pageloom-portal-pilot` + ספי ההתראה
+  5. אימות קריאה בלבד: `gcloud billing projects describe`, `gcloud billing budgets list`
+- בטרם הרצה: בדיקת קריאה בלבד שחשבון ה-gcloud הפעיל הוא Billing Account Administrator של החשבון.
+- ביטול: מחיקת התקציב, `gcloud billing projects unlink`, `gcloud projects delete` (שחזור 30 יום).
+- נוסח האישור הנדרש: `APPROVE PORTAL PILOT: E0 PROJECT + BUDGET (billing=01A8E2-7B52CC-B34876, cap=35 ILS, project=pageloom-portal-pilot)`. האישור חל על E0 בלבד.
