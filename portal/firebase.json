@@ -19,5 +19,25 @@
       "enabled": false
     },
     "singleProjectMode": true
+  },
+  "hosting": {
+    "site": "pageloom-portal-pilot",
+    "public": "hosting",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "cleanUrls": false,
+    "trailingSlash": false,
+    "rewrites": [
+      {
+        "source": "**",
+        "run": {
+          "serviceId": "portal-api",
+          "region": "europe-west1"
+        }
+      }
+    ]
   }
 }

@@ -5,13 +5,15 @@ ENV NODE_ENV=production
 RUN apt-get update && apt-get install -y --no-install-recommends clamav clamav-daemon clamav-freshclam ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && freshclam --no-warnings \
+    && mkdir -p /var/run/clamav && chown clamav:clamav /var/run/clamav \
+    && sed -i '/^LocalSocket/d; /^FixStaleSocket/d' /etc/clamav/clamd.conf \
     && sed -i 's/^Foreground .*/Foreground true/; s/^#\?TCPSocket .*/TCPSocket 3310/; s/^#\?TCPAddr .*/TCPAddr 127.0.0.1/' /etc/clamav/clamd.conf \
     && (grep -q '^TCPSocket' /etc/clamav/clamd.conf || printf 'TCPSocket 3310\nTCPAddr 127.0.0.1\nForeground true\n' >> /etc/clamav/clamd.conf) \
     && date -u +%Y-%m-%dT%H:%M:%SZ > /etc/clamav/signatures-built-at
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --no-audit --no-fund && npm install --no-save --no-audit --no-fund tsx@4 && npm cache clean --force
+RUN npm ci --omit=dev --no-audit --no-fund && npm install -g --no-audit --no-fund tsx@4.23.15 && npm cache clean --force
 COPY src ./src
-COPY deploy/scan-entrypoint.sh ./scan-entrypoint.sh
-RUN chmod +x scan-entrypoint.sh
+COPY deploy/scan-entrypoint.sh deploy/scan-selftest.ts ./
+RUN sed -i 's/\r$//' scan-entrypoint.sh && chmod +x scan-entrypoint.sh
 CMD ["bash", "./scan-entrypoint.sh"]
