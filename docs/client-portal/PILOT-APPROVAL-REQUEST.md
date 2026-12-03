@@ -107,3 +107,14 @@
 - בדיקת הרשאה בקריאה בלבד (2026-12-03, בוצעה): חשבון ה-gcloud הפעיל `pageloom.studio@gmail.com` הוא `roles/billing.admin` של החשבון; גם `iantebi5@gmail.com`. חשבון החיוב `PageLoom` פתוח (open) והמטבע שלו ILS. `pageloom.test@gmail.com` אינו בעל הרשאה (לא נדרש). לפני ההרצה בפועל אאמת מחדש שהחשבון הפעיל לא השתנה.
 - ביטול: מחיקת התקציב, `gcloud billing projects unlink`, `gcloud projects delete` (שחזור 30 יום).
 - נוסח האישור הנדרש: `APPROVE PORTAL PILOT: E0 PROJECT + BUDGET (billing=01A8E2-7B52CC-B34876, cap=35 ILS, project=pageloom-portal-pilot)`. האישור חל על E0 בלבד.
+
+### 10.2 סטטוס E0: **בוצע** (2026-12-03, באישור `APPROVE PORTAL PILOT: E0 PROJECT + BUDGET`)
+
+- פרויקט `pageloom-portal-pilot` (מספר `727079433907`) נוצר עם `--no-enable-cloud-apis`; הבעלים: `pageloom.studio@gmail.com` (`roles/owner`).
+- חיוב מחובר לחשבון `01A8E2-7B52CC-B34876` (`billingEnabled: true`).
+- API יחיד מופעל בפרויקט הפיילוט: `billingbudgets.googleapis.com`.
+- תקציב `portal-pilot-35ILS` (מזהה `22a2e865-25d8-4fbb-b0c5-057bfac8242d`): 35 ₪ לחודש, מסונן לפרויקט הפיילוט; התראות ב-30%, 50%, 80%, 100% ותחזית 100%. ללא כללי התראה מותאמים, ולכן ברירת המחדל של Google (מייל למנהלי החיוב).
+- תקציבים קיימים בחשבון לא שונו (`PageLoom Monthly Budget` 100 ₪, `?50 Monthly Budget Alert` 50 ₪).
+- **לא שונה** דבר ב-`pageloom-os-production` (נבדק: Budget API שם נשאר כבוי); לא בוצע שינוי IAM; לא נוצרו שירותים, דליים או משתמשים.
+- הערות ביצוע: (1) הפקודה בקונסולת Bash נכשלה מקומית בגלל רווח ב-`--name`, והורצה מחדש ב-PowerShell; (2) gcloud ניסה להשתמש בפרויקט הייצור כ-quota project, ולכן נוסף `--billing-project=pageloom-portal-pilot` לקריאה אחת; (3) יצירת התקציב נדחתה כ-3 דקות עד שהרשאות הפרויקט התפשטו (שלוש ניסיונות).
+- E1 ואילך **לא אושרו**.
