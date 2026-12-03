@@ -1,0 +1,22 @@
+export type Role = "owner" | "admin" | "client";
+
+/** members/{uid} - written only by server code. Never taken from a request body. */
+export interface Member {
+  role: Role;
+  disabled?: boolean;
+  /** client: exactly one tenant. admin: assigned tenants. owner: ignored (all tenants). */
+  tenantIds: string[];
+  /** admin only; client capabilities are per-tenant flags on the tenant doc. */
+  adminPermissions?: { createTenants?: boolean; publish?: boolean };
+}
+
+export type FieldType = "text" | "link" | "image";
+export interface FieldDef { type: FieldType; maxLength: number; required?: boolean; clientEditable: boolean; label?: { he: string; en: string } }
+export type Schema = Record<string, FieldDef>;
+
+export type Action =
+  | "content.read" | "content.edit" | "content.publish" | "content.restore"
+  | "audit.read" | "tenant.freeze" | "tenant.create" | "invite.create" | "backup.run" | "backup.restore";
+
+/** mfaOk: false when policy demands a second factor for this role and the token lacks one. */
+export interface Principal { uid: string; role: Role; member: Member; mfaOk: boolean }

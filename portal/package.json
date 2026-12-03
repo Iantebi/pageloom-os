@@ -1,0 +1,29 @@
+{
+  "name": "pageloom-portal",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "PageLoom Client Portal prototype (phase C) - emulator/dummy data only",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "firebase emulators:exec --only auth,firestore --project demo-pageloom-portal \"vitest run\"",
+    "test:unit": "vitest run test/unit"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "firebase-admin": "^13.0.0",
+    "sharp": "^0.35.6",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.3",
+    "@types/node": "^22.0.0",
+    "firebase-tools": "^14.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.4"
+  }
+}

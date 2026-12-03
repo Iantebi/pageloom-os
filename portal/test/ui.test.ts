@@ -1,0 +1,70 @@
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { makeUser, resetAll, seedTenant, startServer } from "./helpers.js";
+
+const pub = (f: string) => readFileSync(new URL(`../public/${f}`, import.meta.url), "utf8");
+let api: Awaited<ReturnType<typeof startServer>>, plain: Awaited<ReturnType<typeof startServer>>;
+let owner: { token: string }, admin: { token: string }, cA: { token: string }, dis: { token: string };
+let base = "";
+
+beforeAll(async () => {
+  await resetAll(); await seedTenant("tA"); await seedTenant("tB"); await seedTenant("tC");
+  owner = await makeUser("o", { role: "owner", tenantIds: [] });
+  admin = await makeUser("ad", { role: "admin", tenantIds: ["tA", "tB"] });
+  cA = await makeUser("ca", { role: "client", tenantIds: ["tA"] });
+  dis = await makeUser("dis", { role: "client", tenantIds: ["tA"], disabled: true });
+  api = await startServer({ devLogin: true }); plain = await startServer();
+  base = api.base;
+});
+afterAll(async () => { await api.close(); await plain.close(); });
+
+describe("static UI hardening", () => {
+  it("serves the SPA with a strict CSP and anti-framing headers; defaults to Hebrew RTL", async () => {
+    const r = await fetch(base + "/"); const html = await r.text();
+    expect(r.status).toBe(200);
+    const csp = r.headers.get("content-security-policy")!;
+    expect(csp).toContain("script-src 'self'"); expect(csp).not.toContain("unsafe-inline"); expect(csp).not.toContain("unsafe-eval");
+    expect(csp).toContain("frame-ancestors 'none'"); expect(csp).toContain("connect-src 'self'");
+    expect(r.headers.get("x-frame-options")).toBe("DENY"); expect(r.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(html).toContain('lang="he"'); expect(html).toContain('dir="rtl"');
+  });
+  it("API responses keep the locked-down policy (not the UI one)", async () => {
+    const r = await fetch(base + "/api/me");
+    expect(r.status).toBe(401); expect(r.headers.get("content-security-policy")).toBe("default-src 'none'");
+  });
+  it("front-end source has no inline script/style/handlers, no third-party hosts, no HTML-injection sinks", () => {
+    const html = pub("index.html"), js = pub("app.js") + pub("i18n.js"), css = pub("styles.css");
+    expect(html).not.toMatch(/<script(?![^>]*\bsrc=)/i); expect(html).not.toMatch(/<style/i); expect(html).not.toMatch(/\son\w+\s*=/i); expect(html).not.toMatch(/style\s*=/i);
+    expect(html + css).not.toMatch(/https?:\/\//i); expect(css).not.toMatch(/@import|url\(/i);
+    for (const sink of ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"]) expect(js).not.toContain(sink);
+    expect(js).not.toMatch(/localStorage\.setItem\(\s*["']token/i); expect(js).not.toMatch(/sessionStorage/);
+  });
+  it("accessibility basics are present", () => {
+    const html = pub("index.html"), css = pub("styles.css"), js = pub("app.js");
+    expect(html).toContain('id="skip"'); expect(html).toContain('aria-live="polite"'); expect(html).toContain("viewport");
+    expect(css).toContain(":focus-visible"); expect(css).toContain("prefers-reduced-motion"); expect(css).toContain("min-height:44px");
+    expect(js).toContain('"label"'); expect(js).toContain("role"); // every field gets a <label for>
+  });
+  it("dev login exists only when explicitly enabled and rejects bad credentials", async () => {
+    expect((await fetch(plain.base + "/dev/login", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(404);
+    const bad = await fetch(base + "/dev/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "ca@example.test", password: "wrong" }) });
+    expect(bad.status).toBe(401);
+    const good = await fetch(base + "/dev/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "ca@example.test", password: "Dummy-pass-123!" }) });
+    expect(good.status).toBe(200); expect(typeof (await good.json()).idToken).toBe("string");
+  });
+});
+
+describe("/api/me: the site picker only shows what the server-side membership allows", () => {
+  it("client sees only their own tenant", async () => {
+    const r = await api.call(cA.token, "GET", "/api/me");
+    expect(r.body.data.role).toBe("client"); expect(r.body.data.tenants.map((t: any) => t.id)).toEqual(["tA"]);
+  });
+  it("admin sees assigned tenants; owner sees all", async () => {
+    expect((await api.call(admin.token, "GET", "/api/me")).body.data.tenants.map((t: any) => t.id).sort()).toEqual(["tA", "tB"]);
+    expect((await api.call(owner.token, "GET", "/api/me")).body.data.tenants.map((t: any) => t.id).sort()).toEqual(["tA", "tB", "tC"]);
+  });
+  it("disabled and unauthenticated users get nothing", async () => {
+    expect((await api.call(dis.token, "GET", "/api/me")).status).toBe(403);
+    expect((await api.call(null, "GET", "/api/me")).status).toBe(401);
+  });
+});
