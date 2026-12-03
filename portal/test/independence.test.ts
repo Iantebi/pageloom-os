@@ -25,7 +25,7 @@ describe("A. static: nothing in the portal depends on Base44", () => {
   });
   it("runtime dependencies are a short, reviewed list of general-purpose libraries", () => {
     const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-    expect(Object.keys(pkg.dependencies).sort()).toEqual(["express", "firebase-admin", "sharp", "zod"]);
+    expect(Object.keys(pkg.dependencies).sort()).toEqual(["@google-cloud/storage", "express", "firebase-admin", "google-auth-library", "sharp", "zod"]);
   });
   it("front-end and site builder reference no external host at all", () => {
     for (const f of [...walk(join(root, "public")).filter(f => !f.includes("vendor")), ...walk(join(root, "site-builder"))].filter(f => /\.(js|mjs|html|css)$/.test(f))) {

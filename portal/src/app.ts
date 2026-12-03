@@ -13,6 +13,7 @@ import { claimInvitation, createInvitation } from "./invitations.js";
 import { DEFAULT_LIMITS, rateLimit, type LimitName, type Limits } from "./rate-limit.js";
 import { provisionTenant } from "./tenants.js";
 import { assertWebAuth, meHandler, registerConfig, registerDevLogin, registerStatic, uiCsp, uiHeaders, type WebAuth } from "./ui.js";
+import type { Processor } from "./processing.js";
 import { failClosedScanner, MemoryStore, type ObjectStore, type Scanner } from "./storage.js";
 
 export interface Deps {
@@ -22,6 +23,8 @@ export interface Deps {
   limits: Partial<Limits>;
   /** Direct-to-bucket signed uploads. Absent = bytes go through the API (development/tests). */
   uploads: UploadSlots;
+  /** Quarantine processing in a separate (scan) service under its own identity. Absent = in-process (development/tests). */
+  processor: Processor;
   verify: (token: string) => Promise<DecodedIdToken>;
   /** Real sign-in (Firebase Auth / Identity Platform) for the SPA. Without it the SPA has no sign-in unless devLogin is on. */
   webAuth: WebAuth;
@@ -74,7 +77,7 @@ export function createApp(deps: Partial<Deps> = {}) {
     if (!Number.isInteger(v) || v < 1) throw new ContentError(400, "INVALID_VERSION", "bad version");
     return restore(t, s, p, v, store);
   }, 201));
-  registerAssetRoutes(app, store, scanner, rateLimit("upload", lim("upload"), byUid), deps.uploads);
+  registerAssetRoutes(app, store, scanner, rateLimit("upload", lim("upload"), byUid), deps.uploads, deps.processor);
 
   app.post("/api/tenants", rateLimit("provision", lim("provision"), byUid), guarded("tenant.create", (r, p) => provisionTenant(p.uid, r.body), 201));
   app.post("/api/tenants/:tenantId/invitations", rateLimit("inviteCreate", lim("inviteCreate"), byUid), guarded("invite.create", (r, p, t) => createInvitation(t, p.uid, r.body), 201));

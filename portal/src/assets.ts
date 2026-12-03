@@ -4,8 +4,9 @@ import { z } from "zod";
 import { db } from "./firebase.js";
 import { ContentError } from "./content.js";
 import { Binary, guarded, type Req } from "./http.js";
-import { LIMITS, processImage } from "./media.js";
-import { ObjectTooLargeError, type ObjectStore, type Scanner } from "./storage.js";
+import { LIMITS } from "./media.js";
+import { processQuarantined, type Processor } from "./processing.js";
+import type { ObjectStore, Scanner } from "./storage.js";
 import type { UploadSlots } from "./upload-url.js";
 
 /** Per-tenant caps: stop mass uploads and runaway storage from one tenant. */
@@ -26,7 +27,9 @@ async function load(t: string, id: string) {
  * straight to the quarantine bucket with a short-lived signed URL, the through-the-API route does not exist, and finalize
  * first checks the object's size from metadata before a single byte is read.
  */
-export function registerAssetRoutes(app: Express, store: ObjectStore, scanner: Scanner, uploadLimit: RequestHandler, uploads?: UploadSlots) {
+export function registerAssetRoutes(app: Express, store: ObjectStore, scanner: Scanner, uploadLimit: RequestHandler, uploads?: UploadSlots, remote?: Processor) {
+  // Everything that needs the quarantine bucket runs through ONE function: in-process by default, or in the private scan service.
+  const process: Processor = remote ?? (a => processQuarantined(store, scanner, a));
   const base = "/api/tenants/:tenantId/sites/:siteId/assets";
 
   app.post(base, uploadLimit, guarded("content.edit", async (req: Req, p, t) => {
@@ -63,29 +66,19 @@ export function registerAssetRoutes(app: Express, store: ObjectStore, scanner: S
       tx.update(ref, { status: "processing" }); return st;
     });
     if (prior === null) throw new ContentError(409, "INVALID_STATE", "Asset is not awaiting processing");
-    const key = `${t}/${ref.id}`;
     // signed-upload mode: the object can never legitimately exceed what was declared (the bucket enforced the same range)
     const limit = uploads && typeof asset.declaredSize === "number" ? Math.min(LIMITS.maxBytes, asset.declaredSize) : LIMITS.maxBytes;
-    const reject = async (reason: string) => { await store.delete("quarantine", key); await ref.update({ status: "rejected", reason }); return { assetId: ref.id, status: "rejected", reason }; };
-    if (uploads) {
-      const head = await store.head("quarantine", key); // size from metadata: nothing is downloaded yet
-      if (!head) { await ref.update({ status: prior }); throw new ContentError(409, "UPLOAD_MISSING", "The file has not been uploaded"); }
-      if (head.size > limit) return reject("TOO_LARGE");
-      await ref.update({ size: head.size });
+    const r = await process({ tenantId: t, assetId: ref.id, limit, checkHead: !!uploads });
+    if ("size" in r && typeof r.size === "number") await ref.update({ size: r.size });
+    switch (r.outcome) {
+      case "upload_missing": await ref.update({ status: prior }); throw new ContentError(409, "UPLOAD_MISSING", "The file has not been uploaded");
+      case "object_missing": await ref.update({ status: "rejected", reason: "INVALID_IMAGE" }); throw new ContentError(409, "INVALID_STATE", "Upload missing");
+      case "clean":
+        await ref.update({ status: "clean", width: r.width, height: r.height, outBytes: r.outBytes, cleanedAt: new Date().toISOString() });
+        return { assetId: ref.id, status: "clean", width: r.width, height: r.height };
+      case "rejected": await ref.update({ status: "rejected", reason: r.reason }); return { assetId: ref.id, status: "rejected", reason: r.reason };
+      case "scan_failed": await ref.update({ status: "scan_failed", reason: r.reason }); return { assetId: ref.id, status: "scan_failed", reason: r.reason };
     }
-    let raw: Buffer | null;
-    try { raw = await store.get("quarantine", key, { maxBytes: limit }); }
-    catch (e) { if (e instanceof ObjectTooLargeError) return reject("TOO_LARGE"); throw e; }
-    if (!raw) { await ref.update({ status: "rejected", reason: "INVALID_IMAGE" }); throw new ContentError(409, "INVALID_STATE", "Upload missing"); }
-    const r = await processImage(raw, scanner);
-    if (r.ok) {
-      await store.put("clean", `${t}/${ref.id}.webp`, r.out, "image/webp"); // only now does anything exist in the clean zone
-      await store.delete("quarantine", `${t}/${ref.id}`);
-      await ref.update({ status: "clean", width: r.width, height: r.height, outBytes: r.out.length, cleanedAt: new Date().toISOString() });
-      return { assetId: ref.id, status: "clean", width: r.width, height: r.height };
-    }
-    await ref.update({ status: r.final ? "rejected" : "scan_failed", reason: r.reason });
-    return { assetId: ref.id, status: r.final ? "rejected" : "scan_failed", reason: r.reason };
   }));
 
   app.get(`${base}/:assetId`, guarded("content.read", async (req: Req, _p, t) => {
