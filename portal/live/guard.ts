@@ -23,8 +23,9 @@ export interface GuardInput {
 export interface GuardFs { exists(p: string): boolean; read(p: string): string }
 const realFs: GuardFs = { exists: existsSync, read: p => readFileSync(p, "utf8") };
 
-export function parseArgs(argv: string[]): { credentials?: string; apiKey?: string; cleanupRun?: string } {
-  const out: { credentials?: string; apiKey?: string; cleanupRun?: string } = {};
+export interface Args { credentials?: string; apiKey?: string; cleanupRun?: string; resumeCleanup?: string; journalDir?: string; maxMinutes?: number }
+export function parseArgs(argv: string[]): Args {
+  const out: Args = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!, next = argv[i + 1];
     if (a === "--credentials" && next) { out.credentials = next; i++; }
@@ -33,6 +34,11 @@ export function parseArgs(argv: string[]): { credentials?: string; apiKey?: stri
     else if (a.startsWith("--api-key=")) out.apiKey = a.slice("--api-key=".length);
     else if (a === "--cleanup-run" && next) { out.cleanupRun = next; i++; }
     else if (a.startsWith("--cleanup-run=")) out.cleanupRun = a.slice("--cleanup-run=".length);
+    else if (a === "--resume-cleanup" && next) { out.resumeCleanup = next; i++; }
+    else if (a.startsWith("--resume-cleanup=")) out.resumeCleanup = a.slice("--resume-cleanup=".length);
+    else if (a === "--journal-dir" && next) { out.journalDir = next; i++; }
+    else if (a.startsWith("--journal-dir=")) out.journalDir = a.slice("--journal-dir=".length);
+    else if (a === "--max-minutes" && next) { out.maxMinutes = Number(next); i++; }
   }
   return out;
 }
