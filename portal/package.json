@@ -13,7 +13,8 @@
     "test:unit": "vitest run test/unit",
     "scan:secrets": "node scripts/scan-secrets.mjs",
     "build:client": "node scripts/build-client.mjs",
-    "live-check": "tsx live/run.ts"
+    "live-check": "tsx live/run.ts",
+    "live-storage": "tsx live/storage-run.ts"
   },
   "dependencies": {
     "express": "^5.1.0",
