@@ -94,3 +94,19 @@ describe("sign-in configuration", () => {
     expect(readFileSync(new URL("../.gitignore", import.meta.url), "utf8")).toContain("public/vendor");
   });
 });
+
+describe("sign-in screen tells the failures apart (static checks; the behaviour is exercised in the browser run)", () => {
+  const js = pub("app.js"), i18n = pub("i18n.js");
+  it("every message exists in BOTH languages", () => {
+    for (const k of ["loginFailed", "loginNetwork", "loginTooMany", "loginDisabled", "loginUnavailable", "portalLoadFailed"]) expect(i18n.split(`${k}:`).length - 1, k).toBe(2);
+  });
+  it("only the sign-in call itself can produce 'wrong email or password'; a failure after sign-in is reported separately", () => {
+    expect(js).not.toMatch(/catch \{ err\.replaceChildren\(banner\("error", t\("loginFailed"\)\)\); \}/); // the old blanket catch
+    expect(js).toContain("signInErrorKey"); expect(js).toContain("renderLoadFailed");
+    const key = /function signInErrorKey[\s\S]*?\n\}/.exec(js)![0];
+    expect(key).toContain("auth/network-request-failed"); expect(key).toContain("auth/invalid-credential"); expect(key).toContain("auth/too-many-requests"); expect(key).toContain("auth/user-disabled");
+    expect(key).toMatch(/return "loginUnavailable"/); // anything unknown is NOT blamed on the user's password
+    const enter = /async function enterApp[\s\S]*?\n\}/.exec(js)![0];
+    expect(enter).toContain("renderLoadFailed"); expect(enter).toContain("403");
+  });
+});

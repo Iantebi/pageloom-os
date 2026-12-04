@@ -44,9 +44,31 @@ async function enterApp() {
   let claimErr = null;
   if (inviteToken) { try { await api("POST", "/api/invitations/claim", { token: inviteToken }); } catch (e) { if (e.message === "UNAUTH") return; claimErr = e.code; } inviteToken = null; }
   try { me = await api("GET", "/api/me"); }
-  catch (e) { if (e.message === "UNAUTH") return; await A.logout(); renderLogin(claimErr ? errText(claimErr) : t("noAccess")); return; }
-  current = null; renderApp();
+  catch (e) {
+    if (e.message === "UNAUTH") return;
+    // 403/404: signed in fine but no membership. Anything else (network, 5xx): the portal could not be loaded - stay signed in and offer a retry.
+    if (e.status === 403 || e.status === 404) { await A.logout(); me = null; renderLogin(claimErr ? errText(claimErr) : t("noAccess")); return; }
+    me = null; renderLoadFailed(); return;
+  }
+  try { current = null; renderApp(); } catch { me = null; renderLoadFailed(); return; }
   if (claimErr) main.prepend(banner("error", errText(claimErr)));
+}
+
+/** Signed in, but the portal data could not be loaded: say so (it is NOT a wrong password) and offer a retry or a sign-out. */
+function renderLoadFailed() {
+  applyLang(); chrome(); main.replaceChildren();
+  main.append(h("section", { class: "card login" }, h("h1", {}, t("signInTitle")), banner("error", t("portalLoadFailed")),
+    h("div", { class: "row" }, h("button", { type: "button", onclick: () => enterApp() }, t("reload")), h("button", { type: "button", class: "ghost", onclick: async () => { await A.logout(); renderLogin(); } }, t("logout")))));
+}
+
+/** Which message a failed sign-in deserves: wrong details, no connection, too many tries, disabled account, or the service itself. */
+function signInErrorKey(e) {
+  const code = e && e.code;
+  if (code === "auth/network-request-failed" || e instanceof TypeError) return "loginNetwork";
+  if (["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found", "auth/invalid-email", "auth/missing-password"].includes(code) || (e && e.message === "LOGIN")) return "loginFailed";
+  if (code === "auth/too-many-requests") return "loginTooMany";
+  if (code === "auth/user-disabled") return "loginDisabled";
+  return "loginUnavailable";
 }
 
 function renderLogin(message) {
@@ -54,8 +76,11 @@ function renderLogin(message) {
   const mode = A.getMode(), err = h("div"), email = h("input", { id: "email", type: "email", autocomplete: "username", required: true }), pw = h("input", { id: "pw", type: "password", autocomplete: "current-password", required: true });
   const form = h("form", { class: "card login", onsubmit: async e => {
     e.preventDefault(); err.replaceChildren();
-    try { const r = await A.signIn(email.value, pw.value); pw.value = ""; if (r.status === "mfa") return renderMfaCode(r.resolver); await enterApp(); }
-    catch { err.replaceChildren(banner("error", t("loginFailed"))); }
+    let r;
+    try { r = await A.signIn(email.value, pw.value); }
+    catch (ex) { err.replaceChildren(banner("error", t(signInErrorKey(ex)))); return; }
+    pw.value = ""; if (r.status === "mfa") return renderMfaCode(r.resolver);
+    await enterApp(); // its own failures are reported by enterApp (no access / could not load), never as a wrong password
   } }, h("h1", {}, t("signInTitle")), message ? banner("info", message) : null, err,
     h("div", { class: "field" }, h("label", { for: "email" }, t("email")), email), h("div", { class: "field" }, h("label", { for: "pw" }, t("password")), pw),
     h("div", { class: "row" }, h("button", { type: "submit" }, t("signIn")),

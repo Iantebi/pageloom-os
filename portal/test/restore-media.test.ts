@@ -199,9 +199,15 @@ describe("tenant restore: images come back through quarantine and the scanner", 
         await settle(id);
       });
       it("two restores at the same moment: only one runs (the lock is created atomically)", async () => {
-        const id = await backup(); const rs = await Promise.all([restore(id), restore(id)]);
-        expect(rs.filter(r => r.status === 200).length).toBe(1); expect(rs.filter(r => r.status !== 200).every(r => [409, 503].includes(r.status))).toBe(true);
+        // Deterministic: restore A is held mid-way (after its scan) while restore B tries to start; B must be refused, then A completes.
+        const id = await backup(); const proc = (a: any) => processQuarantined(store, testMarkerScanner, a);
+        let release!: () => void; const gate = new Promise<void>(r => { release = r; }); let held!: () => void; const reached = new Promise<void>(r => { held = r; });
+        const a = restoreTenant("tX", id, store, proc, { onPhase: async p => { if (p === "scanned") { held(); await gate; } } });
+        await reached;
+        await expect(restoreTenant("tX", id, store, proc)).rejects.toMatchObject({ code: "RESTORE_IN_PROGRESS" });
+        release(); await a;
         expect((await lock().get()).exists).toBe(false);
+        expect((await restore(id)).status).toBe(200); // once A is done, the next restore runs normally
       });
     });
 
