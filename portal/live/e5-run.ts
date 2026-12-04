@@ -79,7 +79,11 @@ async function main(): Promise<number> {
   const allPassed = !failedRun && out.results.length > 0 && out.results.every(r => r.ok);
   if (args.keepOnPass && allPassed) {
     const file = join(journalDir, `${runId}-browser-test-accounts.txt`);
-    writeFileSync(file, ["PageLoom pilot - DUMMY client logins for the browser check (run " + runId + ")", "Sign in at " + WEB, ...out.accounts.map(a => `${a.label}: ${a.email}  password: ${a.password}  (tenant ${a.tenantId})`), "", "Everything is deleted by the cleanup: node node_modules/tsx/dist/cli.mjs live/e5-run.ts --resume-cleanup " + runId + " (credentials and api-key as for the run)"].join("\n"), { mode: 0o600 });
+    // One value per line, nothing else on the line: select a line (triple-click) and paste it as it is.
+    const lines = ["PageLoom pilot - DUMMY client logins for the browser check (run " + runId + ")", "Sign in at: " + WEB, ""];
+    for (const a of out.accounts) lines.push(`${a.label}`, "  email:", `${a.email}`, "  password:", `${a.password}`, "");
+    lines.push("Cleanup (deletes everything of this run): node node_modules/tsx/dist/cli.mjs live/e5-run.ts --resume-cleanup " + runId + " (credentials and api-key as for the run)");
+    writeFileSync(file, lines.join("\r\n"), { mode: 0o600 });
     console.log(`[hold]     all checks passed; cleanup NOT run yet. Dummy client logins: ${file}`);
     console.log(`[hold]     later: --resume-cleanup ${runId}`);
   } else if (await finish(manifest, "cleanup")) failedRun = true;

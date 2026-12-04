@@ -23,7 +23,9 @@ export interface Result { name: string; ok: boolean; detail?: string; status?: "
 
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 const ok = (cond: unknown, msg: string) => { if (!cond) throw new Error(msg); };
-const password = () => `Aa1-${randomBytes(18).toString("base64url")}`; // never printed or stored
+// Random dummy password, never printed. Alphabet without look-alike characters (0/O, 1/l/I) and without '-' '_' at the edges, so a person can type it from the file.
+const ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const password = () => `Aa1${Array.from(randomBytes(20), b => ALPHABET[b % ALPHABET.length]).join("")}`;
 const SCHEMA = {
   headline: { type: "text", maxLength: 60, required: true, clientEditable: true },
   hero: { type: "image", maxLength: 0, clientEditable: true },
