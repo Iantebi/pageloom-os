@@ -9,6 +9,10 @@ import type { Action, Principal } from "./types.js";
 const fieldDef = z.object({
   type: z.enum(["text", "link", "image"]), maxLength: z.number().int().min(0).max(5000), required: z.boolean().optional(), clientEditable: z.boolean(),
   label: z.object({ he: z.string().max(80), en: z.string().max(80) }).strict().optional(),
+  // display-only text for the client panel (plain text, no markup) and the place in the page preview; set by staff when the site is created
+  help: z.object({ he: z.string().max(200).regex(/^[^<>]*$/), en: z.string().max(200).regex(/^[^<>]*$/) }).strict().optional(),
+  group: z.object({ he: z.string().max(60).regex(/^[^<>]*$/), en: z.string().max(60).regex(/^[^<>]*$/) }).strict().optional(),
+  previewRole: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/).optional(),
 }).strict();
 const provisionInput = z.object({
   name: z.string().min(2).max(100).regex(/^[^<>]*$/),

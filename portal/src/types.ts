@@ -11,7 +11,9 @@ export interface Member {
 }
 
 export type FieldType = "text" | "link" | "image";
-export interface FieldDef { type: FieldType; maxLength: number; required?: boolean; clientEditable: boolean; label?: { he: string; en: string } }
+type Bi = { he: string; en: string };
+/** `label`/`help`/`group` are display-only text for the client panel; `previewRole` says where the value shows in the page preview. All optional: older sites keep working. */
+export interface FieldDef { type: FieldType; maxLength: number; required?: boolean; clientEditable: boolean; label?: Bi; help?: Bi; group?: Bi; previewRole?: string }
 export type Schema = Record<string, FieldDef>;
 
 export type Action =

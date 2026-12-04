@@ -36,3 +36,7 @@ ul.versions { list-style:none; margin:0; padding:0; } ul.versions li { display:f
 .tour ol { margin:.4rem 0; padding-inline-start:1.2rem; } .tour li { margin:.3rem 0; }
 @media (prefers-reduced-motion: no-preference) { button { transition: filter .15s; } button:hover:not(:disabled) { filter:brightness(1.08); } }
 .mono{font-family:ui-monospace,Consolas,monospace;direction:ltr;text-align:left;user-select:all;word-break:break-all;background:#eef0f5;padding:8px 12px;border-radius:8px}
+
+.help { color: var(--muted); font-size: .88rem; margin: 2px 0 6px; }
+fieldset.area { border: 1px solid var(--line); border-radius: 10px; margin: 0 0 16px; padding: 10px 14px 0; }
+fieldset.area > legend { font-weight: 600; padding: 0 6px; }

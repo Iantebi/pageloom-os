@@ -1,4 +1,4 @@
-import { applyLang, errText, lang, t, toggleLang } from "/i18n.js";
+import { applyLang, errText, fieldGroup, fieldHelp, fieldLabel, lang, t, toggleLang } from "/i18n.js";
 import * as A from "/auth-client.js";
 
 // Security: the ID token lives in memory only (never localStorage), and every user-supplied value is
@@ -155,27 +155,30 @@ async function loadSite() {
   } catch (e) { if (e.message !== "UNAUTH") root.replaceChildren(banner("error", errText(e.code))); }
 }
 
-const label = (id, def) => def.label?.[lang] ?? id;
+const label = fieldLabel;
 function renderEditor(root, c, versions) {
   const status = h("span", { id: "saveState", class: "status", role: "status" }), msgBox = h("div", { id: "msgs" }), pub = h("button", { type: "button", id: "pubBtn" }, t("publish"));
   const setStatus = (kind, text) => { status.className = `status ${kind}`; status.textContent = text; };
   setStatus("saved", t("saved"));
-  const fields = h("div", {});
+  const fields = h("div", {}), groups = new Map();
   const previewFns = [];
+  const areaOf = def => { const g = fieldGroup(def); if (!groups.has(g)) { const box = h("fieldset", { class: "area" }, h("legend", {}, g)); groups.set(g, box); fields.append(box); } return groups.get(g); };
   for (const [id, def] of Object.entries(schema)) {
     const lockedForMe = me.role === "client" && !def.clientEditable, fid = `f_${id}`;
-    if (def.type === "image") { fields.append(imageField(id, def, fid, lockedForMe, setStatus, msgBox, previewFns)); continue; }
+    if (def.type === "image") { areaOf(def).append(imageField(id, def, fid, lockedForMe, setStatus, msgBox, previewFns)); continue; }
     const input = h("input", { id: fid, type: def.type === "link" ? "url" : "text", maxLength: def.maxLength, value: values[id] ?? "", readOnly: lockedForMe, required: !!def.required, dir: def.type === "link" ? "ltr" : "auto" });
     const count = h("span", {}, `${(values[id] ?? "").length}/${def.maxLength} ${t("chars")}`);
     input.addEventListener("input", () => { values[id] = input.value; count.textContent = `${input.value.length}/${def.maxLength} ${t("chars")}`; markDirty(id, setStatus, msgBox); previewFns.forEach(f => f()); });
-    fields.append(h("div", { class: "field" }, h("label", { for: fid }, label(id, def), def.required ? " *" : ""), input, h("div", { class: "hint" }, h("span", {}, lockedForMe ? t("protectedField") : ""), count)));
+    const help = fieldHelp(id, def);
+    areaOf(def).append(h("div", { class: "field" }, h("label", { for: fid }, label(id, def), def.required ? h("span", { title: t("requiredMark"), "aria-label": t("requiredMark") }, " *") : null), help ? h("div", { class: "help", id: `${fid}_h` }, help) : null, input, h("div", { class: "hint" }, h("span", {}, lockedForMe ? t("protectedField") : ""), count)));
+    if (help) input.setAttribute("aria-describedby", `${fid}_h`);
   }
   const prev = h("div", { class: "preview", id: "preview" }); const renderPrev = () => renderPreview(prev); previewFns.push(renderPrev); renderPrev();
   window.__flush = () => flush(setStatus, msgBox);
   pub.addEventListener("click", () => confirmPublish(pub, setStatus, msgBox, root));
   const vlist = h("ul", { class: "versions" }, versions.length ? versions.map(v => h("li", {}, h("span", {}, `${t("version")} ${v.version} · ${new Date(v.publishedAt).toLocaleString(lang === "he" ? "he-IL" : "en-GB")}`), h("button", { type: "button", class: "ghost", onclick: ev => confirmRestore(ev.target, v.version, root, msgBox) }, t("restore")))) : [h("li", {}, t("noVersions"))]);
   root.replaceChildren(h("div", { class: "grid" },
-    h("section", { class: "card", "aria-labelledby": "edH" }, h("h2", { id: "edH" }, t("editing")), msgBox, fields, h("div", { class: "row" }, pub, status)),
+    h("section", { class: "card", "aria-labelledby": "edH" }, h("h2", { id: "edH" }, t("editing")), h("p", { class: "help" }, t("editHelp")), msgBox, fields, h("div", { class: "row" }, pub, status), h("p", { class: "help" }, t("publishHelp"))),
     h("div", {}, h("section", { class: "card", "aria-labelledby": "pvH" }, h("h2", { id: "pvH" }, t("preview")), prev), h("section", { class: "card", "aria-labelledby": "vH" }, h("h2", { id: "vH" }, t("versions")), vlist))));
 }
 
@@ -218,7 +221,8 @@ function imageField(id, def, fid, locked, setStatus, msgBox, previewFns) {
       values[id] = init.assetId; markDirty(id, setStatus, msgBox); await refresh(); info.textContent = t("imageOk"); say(t("imageOk")); previewFns.forEach(fn => fn());
     } catch (e) { info.textContent = ""; if (e.message !== "UNAUTH") msgBox.replaceChildren(banner("error", errText(e.code))); } finally { uploading--; file.value = ""; }
   });
-  return h("div", { class: "field" }, h("label", { for: fid }, label(id, def)), holder, h("div", { class: "row" }, file, info), locked ? h("div", { class: "hint" }, t("protectedField")) : null);
+  const help = fieldHelp(id, def); file.setAttribute("aria-describedby", `${fid}_h`);
+  return h("div", { class: "field" }, h("label", { for: fid }, label(id, def)), h("div", { class: "help", id: `${fid}_h` }, help ? `${help} ` : "", t("imageHelp")), holder, h("div", { class: "row" }, file, info), locked ? h("div", { class: "hint" }, t("protectedField")) : null);
 }
 
 function markDirty(id, setStatus, msgBox) { dirtyIds.add(id); setStatus("dirty", t("dirty")); clearTimeout(saveTimer); saveTimer = setTimeout(() => flush(setStatus, msgBox), 1500); }
