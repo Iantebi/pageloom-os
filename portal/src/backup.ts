@@ -31,7 +31,7 @@ async function load(ref: DocumentReference, node: Node): Promise<number> {
   return n;
 }
 
-export async function exportTenant(tenantId: string, store: ObjectStore): Promise<string> {
+async function exportTenantFile(tenantId: string, store: ObjectStore): Promise<BackupFile> {
   const tenant = await db.doc(`tenants/${tenantId}`).get();
   if (!tenant.exists) throw new ContentError(404, "NOT_FOUND", "Tenant not found");
   const id = randomUUID(), media: BackupFile["media"] = [];
@@ -40,8 +40,9 @@ export async function exportTenant(tenantId: string, store: ObjectStore): Promis
   }
   const file: BackupFile = { id, tenantId, createdAt: new Date().toISOString(), tree: await dump(db.doc(`tenants/${tenantId}`)), media };
   await store.put("backup", `${tenantId}/${id}.json`, Buffer.from(JSON.stringify(file)), "application/json");
-  return id;
+  return file;
 }
+export async function exportTenant(tenantId: string, store: ObjectStore): Promise<string> { return (await exportTenantFile(tenantId, store)).id; }
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const CLEAN_PATH = (t: string) => new RegExp(`^${t}/(${UUID})\\.webp$`);
@@ -83,7 +84,8 @@ export async function restoreTenant(tenantId: string, backupId: string, store: O
     } else throw invalid("unexpected media zone");
   }
   // 2. undo point
-  const preRestoreBackupId = (await db.doc(`tenants/${tenantId}`).get()).exists ? await exportTenant(tenantId, store) : null;
+  const before = (await db.doc(`tenants/${tenantId}`).get()).exists ? await exportTenantFile(tenantId, store) : null; // also the in-memory state to roll back to
+  const preRestoreBackupId = before?.id ?? null;
   // 3. media, through quarantine + the scan service
   let reprocessed = 0, alreadyPresent = 0;
   const cleanOutcome = new Map<string, { width: number; height: number; outBytes: number }>();
@@ -103,10 +105,25 @@ export async function restoreTenant(tenantId: string, backupId: string, store: O
     if (!src) throw invalid("a published image has no clean copy"); // nothing from the backup reaches the public zone unscanned
     await store.put("published", p.path, src, "image/webp"); publishedWritten++;
   }
-  // 4. Firestore (the only destructive step) and the small published data files
-  await db.recursiveDelete(db.doc(`tenants/${tenantId}`));
-  const restoredDocs = await load(db.doc(`tenants/${tenantId}`), file.tree);
-  for (const [assetId, o] of cleanOutcome) { const ref = db.doc(`tenants/${tenantId}/assets/${assetId}`); if ((await ref.get()).exists) await ref.update(o); }
-  for (const j of pubJson) await store.put("published", j.path, j.bytes, "application/json");
+  // 4. Immutable version files first (extra files are harmless: nothing points at them yet), then Firestore (the only destructive
+  //    step), then latest.json LAST - it is the pointer the public site follows, so the site always shows a complete version.
+  const isLatest = (p: string) => p.endsWith("/latest.json");
+  let restoredDocs = 0;
+  const ref = db.doc(`tenants/${tenantId}`);
+  try {
+    for (const j of pubJson.filter(j => !isLatest(j.path))) await store.put("published", j.path, j.bytes, "application/json");
+  } catch { throw new ContentError(502, "RESTORE_WRITE_FAILED", "Published data could not be written; nothing was changed, try again"); }
+  try {
+    await db.recursiveDelete(ref);
+    restoredDocs = await load(ref, file.tree);
+    for (const [assetId, o] of cleanOutcome) { const a = db.doc(`tenants/${tenantId}/assets/${assetId}`); if ((await a.get()).exists) await a.update(o); }
+    for (const j of pubJson.filter(j => isLatest(j.path))) await store.put("published", j.path, j.bytes, "application/json");
+  } catch {
+    // Put the tenant back exactly as it was (an unchanged latest.json still points at a complete version). If even that fails,
+    // the backup is intact and media is in place, so the same restore can simply be run again; the undo point is named.
+    try { await db.recursiveDelete(ref); if (before) await load(ref, before.tree); }
+    catch { throw new ContentError(502, "RESTORE_INCOMPLETE", `Restore did not finish and the previous state could not be put back; run the same restore again (undo point ${preRestoreBackupId ?? "none"})`); }
+    throw new ContentError(502, "RESTORE_WRITE_FAILED", "Restore could not be completed; the previous state was put back, try again");
+  }
   return { restoredDocs, restoredMedia: clean.length + pubImages.length + pubJson.length, mediaReprocessed: reprocessed, mediaAlreadyPresent: alreadyPresent, publishedImagesWritten: publishedWritten, preRestoreBackupId };
 }

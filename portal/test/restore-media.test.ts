@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import sharp from "sharp";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { DocumentReference } from "firebase-admin/firestore";
 import { MemoryStore, failClosedScanner, testMarkerScanner, type Scanner, type Zone } from "../src/storage.js";
 import { db, makeUser, resetAll, seedTenant, startServer } from "./helpers.js";
@@ -14,6 +14,11 @@ const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex")
 const png = (c: string, w = 80, h = 60) => sharp({ create: { width: w, height: h, channels: 3, background: c } }).png().toBuffer();
 const infectedScanner: Scanner = { async scan() { return { verdict: "infected", signature: "TEST" }; } };
 type Api = Awaited<ReturnType<typeof startServer>>;
+/** MemoryStore whose writes can be made to fail on demand (to simulate a storage outage in the middle of a restore) */
+class FlakyStore extends MemoryStore {
+  failPut: ((zone: Zone, path: string) => boolean) | null = null;
+  override async put(zone: Zone, path: string, data: Buffer, ct?: string) { if (this.failPut?.(zone, path)) throw new Error("storage write failed"); return super.put(zone, path, data, ct); }
+}
 
 /** hash of a whole Firestore subtree; `outBytes` of assets is ignored on purpose (re-encoded images have another size) */
 async function tree(ref: DocumentReference): Promise<string> {
@@ -26,7 +31,7 @@ async function tree(ref: DocumentReference): Promise<string> {
 const snapshot = (store: MemoryStore, zones: readonly Zone[]) => Object.fromEntries(zones.map(z => [z, store.paths(z).sort()]));
 
 describe("tenant restore: images come back through quarantine and the scanner", () => {
-  let store: MemoryStore, api: Api, owner: { token: string }, client: { token: string };
+  let store: FlakyStore, api: Api, owner: { token: string }, client: { token: string };
   let asset = "", published = { json: "", latest: "" };
   const mk = (scanner: Scanner) => startServer({ store, scanner });
   const backup = async () => (await api.call(owner.token, "POST", "/api/tenants/tX/backup")).body.data.backupId as string;
@@ -35,7 +40,7 @@ describe("tenant restore: images come back through quarantine and the scanner", 
   beforeAll(async () => {
     await resetAll(); await seedTenant("tX");
     owner = await makeUser("o", { role: "owner", tenantIds: [] }); client = await makeUser("c", { role: "client", tenantIds: ["tX"] });
-    store = new MemoryStore(); api = await mk(testMarkerScanner);
+    store = new FlakyStore(); api = await mk(testMarkerScanner);
     const init = await api.call(client.token, "POST", `${S("tX")}/assets`, { size: 1000 }); asset = init.body.data.assetId;
     await api.raw(client.token, "PUT", `${S("tX")}/assets/${asset}/blob`, await png("#2255aa"));
     expect((await api.call(client.token, "POST", `${S("tX")}/assets/${asset}/finalize`)).body.data.status).toBe("clean");
@@ -97,6 +102,74 @@ describe("tenant restore: images come back through quarantine and the scanner", 
       const ok = await restore(id); expect(ok.status).toBe(200); expect(ok.body.data.mediaReprocessed).toBe(1);
       expect((await api.call(client.token, "GET", `${S("tX")}/assets/${asset}/file`)).status).toBe(200);
       expect((await db.doc("tenants/tX/sites/main").get()).data()?.marker).toBeUndefined();
+    });
+  });
+
+  describe("a write fails AFTER the scan succeeded: the client keeps a complete, consistent version and a retry finishes the restore", () => {
+    const proto = Object.getPrototypeOf(db.doc("tenants/tX")) as { set: (...a: unknown[]) => Promise<unknown> };
+    /** what the client sees, and whether the public pointer agrees with it */
+    const view = async () => {
+      const c = (await api.call(client.token, "GET", `${S("tX")}/content`)); if (c.status !== 200) return { status: c.status };
+      const pub = c.body.data.published, latest = JSON.parse((await store.get("published", "tX/main/latest.json"))!.toString());
+      const vJson = JSON.parse((await store.get("published", `tX/main/v${latest.version}.json`))!.toString());
+      return { status: 200, version: pub.version, headline: pub.values.headline, publicVersion: latest.version, publicHeadline: vJson.values.headline, assetServed: (await api.call(client.token, "GET", `${S("tX")}/assets/${asset}/file`)).status };
+    };
+    /** newer state than the backup (published v2) AND one image missing, so the restore has to run the scanner first */
+    const arrange = async () => {
+      const id = await backup(), draft = (await api.call(client.token, "GET", `${S("tX")}/content`)).body.data.draft.version;
+      await api.call(client.token, "PUT", `${S("tX")}/draft`, { expectedVersion: draft, values: { headline: "second" } });
+      expect((await api.call(client.token, "POST", `${S("tX")}/publish`)).body.data.version).toBe(2);
+      await store.delete("clean", `tX/${asset}.webp`); await store.delete("published", `tX/main/v1/${asset}.webp`);
+      return { id, newer: await view() };
+    };
+    const failTenantSets = (after: number, howMany: number) => { // fails the n-th write under tenants/tX/ (other collections, e.g. audit, are not counted)
+      const orig = proto.set; let n = 0;
+      return vi.spyOn(proto, "set").mockImplementation(function (this: { path: string }, ...a: unknown[]) {
+        if (this.path.startsWith("tenants/tX/") && ++n > after && n <= after + howMany) return Promise.reject(new Error("firestore write failed"));
+        return orig.apply(this, a);
+      });
+    };
+    const settle = async (id: string) => { // a retry finishes: the backup's state (v1) is live and consistent
+      const ok = await restore(id); expect(ok.status).toBe(200);
+      expect(await view()).toEqual({ status: 200, version: 1, headline: "original", publicVersion: 1, publicHeadline: "original", assetServed: 200 });
+    };
+
+    it("Firestore write fails midway: previous state is put back untouched (still v2 everywhere), retry completes", async () => {
+      const { id, newer } = await arrange(); expect(newer).toMatchObject({ version: 2, headline: "second", publicVersion: 2 });
+      const treeBefore = await tree(db.doc("tenants/tX")), spy = failTenantSets(3, 1); // the 4th document write fails, then the rollback works
+      try { const r = await restore(id); expect(r.status).toBe(502); expect(r.body.error.code).toBe("RESTORE_WRITE_FAILED"); } finally { spy.mockRestore(); }
+      expect(await tree(db.doc("tenants/tX"))).toBe(treeBefore); // every document back as it was
+      expect(await view()).toMatchObject({ status: 200, version: 2, headline: "second", publicVersion: 2, publicHeadline: "second" }); // complete v2, site agrees
+      await settle(id);
+    });
+
+    it("Firestore is down for the rollback too: the error names the undo point, nothing is lied about, a retry completes", async () => {
+      const { id } = await arrange(), spy = failTenantSets(3, Infinity);
+      let r;
+      try { r = await restore(id); } finally { spy.mockRestore(); }
+      expect(r.status).toBe(502); expect(r.body.error.code).toBe("RESTORE_INCOMPLETE");
+      expect(store.paths("backup").filter(p => p.startsWith("tX/")).length).toBeGreaterThanOrEqual(3); // backup, undo point(s) all intact
+      expect((await store.get("published", "tX/main/latest.json"))!.toString()).toContain('"version":2'); // the public pointer was never moved to a half-restored state
+      await settle(id); // database is reachable again: the same restore, run again, completes
+    });
+
+    it("the public pointer (latest.json) cannot be written: the restore is rolled back, client and public site both still show complete v2, retry completes", async () => {
+      const { id } = await arrange(), treeBefore = await tree(db.doc("tenants/tX")), latestBefore = (await store.get("published", "tX/main/latest.json"))!.toString();
+      store.failPut = (z, p) => z === "published" && p.endsWith("/latest.json");
+      try { const r = await restore(id); expect(r.status).toBe(502); expect(r.body.error.code).toBe("RESTORE_WRITE_FAILED"); } finally { store.failPut = null; }
+      expect(await tree(db.doc("tenants/tX"))).toBe(treeBefore);
+      expect((await store.get("published", "tX/main/latest.json"))!.toString()).toBe(latestBefore);
+      expect(await view()).toMatchObject({ status: 200, version: 2, headline: "second", publicVersion: 2, publicHeadline: "second" });
+      await settle(id);
+    });
+
+    it("a version file cannot be written (before Firestore is touched): nothing changes, retry completes", async () => {
+      const { id } = await arrange(), treeBefore = await tree(db.doc("tenants/tX"));
+      store.failPut = (z, p) => z === "published" && /\/v[0-9]+\.json$/.test(p);
+      try { const r = await restore(id); expect(r.status).toBe(502); expect(r.body.error.code).toBe("RESTORE_WRITE_FAILED"); } finally { store.failPut = null; }
+      expect(await tree(db.doc("tenants/tX"))).toBe(treeBefore);
+      expect(await view()).toMatchObject({ status: 200, version: 2, publicVersion: 2 });
+      await settle(id);
     });
   });
 
