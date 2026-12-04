@@ -70,3 +70,5 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .landing.mobile .lp-hero { grid-template-columns: 1fr; gap: 20px; padding: 24px 16px; }
 .landing.mobile .lp-hero h1 { font-size: 1.8rem; } .landing.mobile .lp-sub { font-size: 1rem; }
 .landing.mobile .lp-sec { padding: 16px; } .landing.mobile .lp-gallery { grid-template-columns: 1fr 1fr; padding: 16px; } .landing.mobile .lp-foot { padding: 16px; }
+.grid > * { min-width: 0; } /* a wide child (the desktop preview) must not stretch the column; it is scaled to fit instead */
+.pv, .pv-stage { max-width: 100%; }

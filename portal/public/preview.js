@@ -41,7 +41,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
  */
 export function createPreview(ctx) {
   const { t } = ctx;
-  let view = "desktop", schema = {}, values = {}, frame = null, ro = null;
+  let view = (typeof innerWidth === "number" && innerWidth < 700) ? "mobile" : "desktop", schema = {}, values = {}, frame = null, ro = null;
   const box = el("div", "pv"), bar = el("div", "pv-bar"), stage = el("div", "pv-stage");
   const btn = (key, text) => { const b = el("button", "ghost pv-btn", text); b.type = "button"; b.addEventListener("click", () => { view = key; sync(); draw(); }); return b; };
   const bDesk = btn("desktop", t("pvDesktop")), bMob = btn("mobile", t("pvMobile"));
@@ -52,7 +52,8 @@ export function createPreview(ctx) {
   function fit() {
     if (!frame) return;
     const logical = view === "mobile" ? 390 : 1200, w = stage.clientWidth || logical, s = Math.min(1, w / logical);
-    frame.style.width = `${logical}px`; frame.style.transformOrigin = ctx.lang === "he" ? "top right" : "top left"; frame.style.transform = `scale(${s})`;
+    frame.style.width = `${logical}px`; frame.style.marginInline = s >= 1 ? "auto" : "0"; /* a phone narrower than the box is centered */
+    frame.style.transformOrigin = ctx.lang === "he" ? "top right" : "top left"; frame.style.transform = `scale(${s})`;
     stage.style.height = `${Math.ceil(frame.offsetHeight * s) + 2}px`;
   }
   function draw() {

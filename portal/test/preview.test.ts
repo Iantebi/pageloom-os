@@ -50,6 +50,11 @@ describe("landing preview on the screen (static checks; the look is checked in t
   it("images come only from the API as blob: URLs, links open safely, and no third-party address is in the preview code", () => {
     expect(src).toContain("ctx.loadBlob"); expect(src).toContain('rel = "noopener noreferrer"'); expect(src).not.toMatch(/https?:\/\/[a-z]/i);
   });
+  it("the scaling code is live: no line comment can swallow the transform (it is what makes the desktop view fit the box)", () => {
+    const line = src.split("\n").find(l => l.includes("frame.style.transform"))!;
+    expect(line).toBeTruthy(); expect(line).not.toContain("//");
+    expect(src.split("\n").find(l => l.includes("transformOrigin"))!).not.toContain("//");
+  });
   it("the CSP does not need to change for it (no inline style attributes, no new hosts)", () => {
     expect(UI_CSP).toContain("img-src 'self' blob:"); expect(UI_CSP).toContain("style-src 'self'");
     expect(uiCsp({ apiKey: "k", authDomain: "d", projectId: "p" })).not.toContain("unsafe-inline");
