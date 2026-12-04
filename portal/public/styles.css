@@ -47,3 +47,26 @@ fieldset.area > legend { font-weight: 600; padding: 0 6px; }
 .pubstate .sub { color: var(--muted); font-size: .9rem; margin-top: 2px; }
 .chg { color: var(--warn); font-size: .82rem; font-weight: 600; }
 button:disabled { cursor: not-allowed; opacity: .6; }
+
+/* preview of the landing page (demo template) */
+.pv-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
+.pv-label { color: var(--muted); font-size: .9rem; }
+.pv-btn[aria-pressed="true"] { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+.pv-stage { overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: #e9ebf2; padding: 0; }
+.landing { background: #fff; color: #1b1f2a; font-size: 16px; line-height: 1.5; }
+.landing .ph { color: #8a91a3; font-style: italic; }
+.lp-bar { display: flex; justify-content: space-between; align-items: center; padding: 16px 40px; border-bottom: 1px solid #e3e6ee; }
+.lp-nav { color: #5a6275; font-size: .9rem; }
+.lp-hero { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; padding: 56px 40px; }
+.lp-hero h1 { font-size: 2.8rem; line-height: 1.15; margin: 0 0 16px; overflow-wrap: anywhere; }
+.lp-sub { font-size: 1.2rem; color: #4a5266; margin: 0 0 20px; overflow-wrap: anywhere; }
+.lp-cta { display: inline-block; background: var(--brand); color: var(--brand-ink); padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 600; }
+.lp-media img { width: 100%; height: auto; display: block; border-radius: 12px; }
+.lp-img { aspect-ratio: 4 / 3; border: 2px dashed #c5cad8; border-radius: 12px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; }
+.lp-sec { padding: 24px 40px; border-top: 1px solid #eef0f5; } .lp-sec h2 { font-size: 1.4rem; margin: 0 0 8px; } .lp-sec p { margin: 0; overflow-wrap: anywhere; }
+.lp-gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 24px 40px; } .lp-gallery img { width: 100%; border-radius: 8px; }
+.lp-foot { padding: 20px 40px; color: #6b7388; font-size: .85rem; border-top: 1px solid #e3e6ee; background: #f7f8fb; }
+.landing.mobile .lp-bar { padding: 12px 16px; } .landing.mobile .lp-nav { display: none; }
+.landing.mobile .lp-hero { grid-template-columns: 1fr; gap: 20px; padding: 24px 16px; }
+.landing.mobile .lp-hero h1 { font-size: 1.8rem; } .landing.mobile .lp-sub { font-size: 1rem; }
+.landing.mobile .lp-sec { padding: 16px; } .landing.mobile .lp-gallery { grid-template-columns: 1fr 1fr; padding: 16px; } .landing.mobile .lp-foot { padding: 16px; }

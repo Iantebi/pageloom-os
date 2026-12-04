@@ -1,6 +1,7 @@
 import { applyLang, errText, fieldGroup, fieldHelp, fieldLabel, lang, t, toggleLang } from "/i18n.js";
 import * as A from "/auth-client.js";
 import { draftState } from "/status.js";
+import { createPreview } from "/preview.js";
 
 // Security: the ID token lives in memory only (never localStorage), and every user-supplied value is
 // rendered with textContent or property assignment - no HTML-string injection anywhere in this file.
@@ -190,7 +191,8 @@ function renderEditor(root, c, versions) {
     areaOf(def).append(h("div", { class: "field" }, h("label", { for: fid }, label(id, def), def.required ? h("span", { title: t("requiredMark"), "aria-label": t("requiredMark") }, " *") : null), help ? h("div", { class: "help", id: `${fid}_h` }, help) : null, input, h("div", { class: "hint" }, h("span", {}, lockedForMe ? t("protectedField") : ""), count)));
     if (help) input.setAttribute("aria-describedby", `${fid}_h`);
   }
-  const prev = h("div", { class: "preview", id: "preview" }); const renderPrev = () => renderPreview(prev); previewFns.push(renderPrev, refreshState); renderPrev();
+  const pv = createPreview({ t, lang, name: current.tenantName, loadBlob, labelOf: (id, def) => label(id, def) }), prev = pv.el; prev.id = "preview";
+  const renderPrev = () => pv.update(schema, values); previewFns.push(renderPrev, refreshState); renderPrev();
   window.__flush = () => flush(setStatus, msgBox);
   pub.addEventListener("click", () => confirmPublish(pub, setStatus, msgBox, root));
   const vlist = h("ul", { class: "versions" }, versions.length ? versions.map(v => h("li", {}, h("span", {}, `${t("version")} ${v.version} · ${new Date(v.publishedAt).toLocaleString(lang === "he" ? "he-IL" : "en-GB")}`), h("button", { type: "button", class: "ghost", onclick: ev => confirmRestore(ev.target, v.version, root, msgBox) }, t("restore")))) : [h("li", {}, t("noVersions"))]);
@@ -200,15 +202,6 @@ function renderEditor(root, c, versions) {
   refreshState();
 }
 
-function safeHref(v) { try { const u = new URL(v); return ["https:", "mailto:", "tel:"].includes(u.protocol) ? u.href : null; } catch { return null; } }
-function renderPreview(box) {
-  box.replaceChildren();
-  const imgId = Object.keys(schema).find(k => schema[k].type === "image");
-  if (values.headline) box.append(h("h3", {}, values.headline));
-  if (imgId && values[imgId]) { const img = h("img", { alt: "" }); box.append(img); loadBlob(values[imgId]).then(u => { if (u) img.src = u; }); }
-  const linkId = Object.keys(schema).find(k => schema[k].type === "link"), href = linkId && values[linkId] ? safeHref(values[linkId]) : null;
-  if (href) box.append(h("a", { class: "cta", href, rel: "noopener noreferrer", target: "_blank" }, href));
-}
 const blobCache = new Map();
 async function loadBlob(assetId) {
   const key = `${current.tenantId}/${assetId}`; if (blobCache.has(key)) return blobCache.get(key);
