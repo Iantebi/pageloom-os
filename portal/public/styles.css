@@ -40,3 +40,10 @@ ul.versions { list-style:none; margin:0; padding:0; } ul.versions li { display:f
 .help { color: var(--muted); font-size: .88rem; margin: 2px 0 6px; }
 fieldset.area { border: 1px solid var(--line); border-radius: 10px; margin: 0 0 16px; padding: 10px 14px 0; }
 fieldset.area > legend { font-weight: 600; padding: 0 6px; }
+
+.pubstate { border: 1px solid var(--line); border-inline-start-width: 6px; border-radius: 10px; padding: 10px 14px; margin: 0 0 14px; }
+.pubstate strong { display: block; font-size: 1.02rem; }
+.pubstate.never { border-color: var(--warn); } .pubstate.changed { border-color: var(--warn); } .pubstate.same { border-color: var(--ok); }
+.pubstate .sub { color: var(--muted); font-size: .9rem; margin-top: 2px; }
+.chg { color: var(--warn); font-size: .82rem; font-weight: 600; }
+button:disabled { cursor: not-allowed; opacity: .6; }

@@ -1,9 +1,10 @@
 import { applyLang, errText, fieldGroup, fieldHelp, fieldLabel, lang, t, toggleLang } from "/i18n.js";
 import * as A from "/auth-client.js";
+import { draftState } from "/status.js";
 
 // Security: the ID token lives in memory only (never localStorage), and every user-supplied value is
 // rendered with textContent or property assignment - no HTML-string injection anywhere in this file.
-let me = null, current = null, saveTimer = null, saving = null, dirtyIds = new Set(), draftVersion = 0, values = {}, schema = {}, uploading = 0;
+let me = null, current = null, saveTimer = null, saving = null, dirtyIds = new Set(), draftVersion = 0, values = {}, schema = {}, uploading = 0, published = null;
 const main = document.getElementById("main"), live = document.getElementById("live");
 const $ = id => document.getElementById(id);
 
@@ -149,7 +150,7 @@ async function loadSite() {
   clearTimeout(saveTimer); dirtyIds = new Set();
   try {
     const c = await api("GET", `${siteBase()}/content`);
-    schema = c.schema; values = { ...c.draft.values }; draftVersion = c.draft.version;
+    schema = c.schema; values = { ...c.draft.values }; draftVersion = c.draft.version; published = c.published;
     const v = await api("GET", `${siteBase()}/versions`);
     renderEditor(root, c, v);
   } catch (e) { if (e.message !== "UNAUTH") root.replaceChildren(banner("error", errText(e.code))); }
@@ -160,6 +161,22 @@ function renderEditor(root, c, versions) {
   const status = h("span", { id: "saveState", class: "status", role: "status" }), msgBox = h("div", { id: "msgs" }), pub = h("button", { type: "button", id: "pubBtn" }, t("publish"));
   const setStatus = (kind, text) => { status.className = `status ${kind}`; status.textContent = text; };
   setStatus("saved", t("saved"));
+  published = c.published ?? null;
+  const stateBox = h("div", { id: "pubState", role: "status" });
+  const when = iso => iso ? new Date(iso).toLocaleString(lang === "he" ? "he-IL" : "en-GB") : "";
+  const refreshState = () => {
+    const st = draftState(schema, values, published), live = st.version ? `${st.version}${st.publishedAt ? ` ${t("stOn")} ${when(st.publishedAt)}` : ""}` : "";
+    stateBox.className = `pubstate ${st.kind}`; stateBox.replaceChildren();
+    if (st.kind === "never") stateBox.append(h("strong", {}, "◐ " + t("stNever")), h("div", { class: "sub" }, t("stNeverSub")));
+    else if (st.kind === "changed") stateBox.append(h("strong", {}, "● " + t("stChanged")), h("div", { class: "sub" }, `${t("stChangedSub")} (${t("version")} ${live}).`), h("div", { class: "sub" }, `${t("stAreas")}: ${st.changed.map(id => label(id, schema[id])).join(", ")}`));
+    else stateBox.append(h("strong", {}, `✓ ${t("stSame")} ${live}`), h("div", { class: "sub" }, t("stSameSub")));
+    for (const id of Object.keys(schema)) {
+      const host = document.getElementById(`f_${id}`)?.closest(".field"); if (!host) continue;
+      host.querySelector(".chg")?.remove();
+      if (st.changed.includes(id)) host.querySelector("label")?.after(h("span", { class: "chg" }, ` · ${t("fieldChanged")}`));
+    }
+    pub.disabled = st.kind === "same"; pub.title = st.kind === "same" ? t("nothingToPublish") : "";
+  };
   const fields = h("div", {}), groups = new Map();
   const previewFns = [];
   const areaOf = def => { const g = fieldGroup(def); if (!groups.has(g)) { const box = h("fieldset", { class: "area" }, h("legend", {}, g)); groups.set(g, box); fields.append(box); } return groups.get(g); };
@@ -173,13 +190,14 @@ function renderEditor(root, c, versions) {
     areaOf(def).append(h("div", { class: "field" }, h("label", { for: fid }, label(id, def), def.required ? h("span", { title: t("requiredMark"), "aria-label": t("requiredMark") }, " *") : null), help ? h("div", { class: "help", id: `${fid}_h` }, help) : null, input, h("div", { class: "hint" }, h("span", {}, lockedForMe ? t("protectedField") : ""), count)));
     if (help) input.setAttribute("aria-describedby", `${fid}_h`);
   }
-  const prev = h("div", { class: "preview", id: "preview" }); const renderPrev = () => renderPreview(prev); previewFns.push(renderPrev); renderPrev();
+  const prev = h("div", { class: "preview", id: "preview" }); const renderPrev = () => renderPreview(prev); previewFns.push(renderPrev, refreshState); renderPrev();
   window.__flush = () => flush(setStatus, msgBox);
   pub.addEventListener("click", () => confirmPublish(pub, setStatus, msgBox, root));
   const vlist = h("ul", { class: "versions" }, versions.length ? versions.map(v => h("li", {}, h("span", {}, `${t("version")} ${v.version} · ${new Date(v.publishedAt).toLocaleString(lang === "he" ? "he-IL" : "en-GB")}`), h("button", { type: "button", class: "ghost", onclick: ev => confirmRestore(ev.target, v.version, root, msgBox) }, t("restore")))) : [h("li", {}, t("noVersions"))]);
   root.replaceChildren(h("div", { class: "grid" },
-    h("section", { class: "card", "aria-labelledby": "edH" }, h("h2", { id: "edH" }, t("editing")), h("p", { class: "help" }, t("editHelp")), msgBox, fields, h("div", { class: "row" }, pub, status), h("p", { class: "help" }, t("publishHelp"))),
+    h("section", { class: "card", "aria-labelledby": "edH" }, h("h2", { id: "edH" }, t("editing")), stateBox, h("p", { class: "help" }, t("editHelp")), msgBox, fields, h("div", { class: "row" }, pub, status), h("p", { class: "help" }, t("publishHelp"))),
     h("div", {}, h("section", { class: "card", "aria-labelledby": "pvH" }, h("h2", { id: "pvH" }, t("preview")), prev), h("section", { class: "card", "aria-labelledby": "vH" }, h("h2", { id: "vH" }, t("versions")), vlist))));
+  refreshState();
 }
 
 function safeHref(v) { try { const u = new URL(v); return ["https:", "mailto:", "tel:"].includes(u.protocol) ? u.href : null; } catch { return null; } }
