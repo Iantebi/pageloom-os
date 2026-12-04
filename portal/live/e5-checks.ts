@@ -26,10 +26,15 @@ const ok = (cond: unknown, msg: string) => { if (!cond) throw new Error(msg); };
 // Random dummy password, never printed. Alphabet without look-alike characters (0/O, 1/l/I) and without '-' '_' at the edges, so a person can type it from the file.
 const ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const password = () => `Aa1${Array.from(randomBytes(20), b => ALPHABET[b % ALPHABET.length]).join("")}`;
+// A landing-page schema with friendly names, short help, page areas and preview places, so the browser check shows the real client panel.
+const bi = (he: string, en: string) => ({ he, en }), OPEN = bi("אזור פתיחה", "Opening area");
 const SCHEMA = {
-  headline: { type: "text", maxLength: 60, required: true, clientEditable: true },
-  hero: { type: "image", maxLength: 0, clientEditable: true },
-  seoTitle: { type: "text", maxLength: 70, clientEditable: false },
+  headline: { type: "text", maxLength: 60, required: true, clientEditable: true, label: bi("כותרת ראשית", "Main headline"), help: bi("הכותרת הגדולה בראש הדף. עדיף משפט קצר וברור.", "The big title at the top of the page."), group: OPEN, previewRole: "hero-title" },
+  subtitle: { type: "text", maxLength: 120, clientEditable: true, label: bi("כותרת משנה", "Subheadline"), group: OPEN, previewRole: "hero-subtitle" },
+  hero: { type: "image", maxLength: 0, clientEditable: true, label: bi("תמונה ראשית", "Main image"), group: OPEN, previewRole: "hero-image" },
+  ctaText: { type: "text", maxLength: 30, clientEditable: true, label: bi("טקסט הכפתור", "Button text"), group: OPEN, previewRole: "hero-cta-text" },
+  cta: { type: "link", maxLength: 200, clientEditable: true, label: bi("קישור לכפתור", "Button link"), group: OPEN, previewRole: "hero-cta" },
+  seoTitle: { type: "text", maxLength: 70, clientEditable: false, label: bi("כותרת SEO", "SEO title"), group: bi("הגדרות מתקדמות", "Advanced"), previewRole: "none" },
 };
 const png = (w: number, h: number, c: string) => sharp({ create: { width: w, height: h, channels: 3, background: c } }).png().toBuffer();
 const claims = (t: string) => JSON.parse(Buffer.from(t.split(".")[1]!, "base64url").toString()) as { firebase?: { sign_in_second_factor?: string } };
