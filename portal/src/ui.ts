@@ -20,9 +20,10 @@ export function assertWebAuth(w: WebAuth) {
   if (w.emulatorHost !== undefined && !LOOPBACK_HOST.test(w.emulatorHost)) throw new Error("webAuth.emulatorHost must be a loopback host:port"); // never let config widen the CSP to arbitrary hosts
 }
 /** The CSP only gains the two Firebase Auth hosts (and the loopback emulator) when real sign-in is configured. */
-export function uiCsp(w?: WebAuth): string {
-  if (!w) return UI_CSP;
-  const hosts = ["'self'", "https://identitytoolkit.googleapis.com", "https://securetoken.googleapis.com", ...(w.emulatorHost ? [`http://${w.emulatorHost}`] : [])];
+export function uiCsp(w?: WebAuth, directUploads = false): string {
+  if (!w && !directUploads) return UI_CSP;
+  // Direct (signed-URL) uploads go from the browser to Cloud Storage, so that ONE host is allowed - only when that mode is on.
+  const hosts = ["'self'", ...(w ? ["https://identitytoolkit.googleapis.com", "https://securetoken.googleapis.com"] : []), ...(w?.emulatorHost ? [`http://${w.emulatorHost}`] : []), ...(directUploads ? ["https://storage.googleapis.com"] : [])];
   return UI_CSP.replace("connect-src 'self'", `connect-src ${hosts.join(" ")}`);
 }
 export function registerConfig(app: Express, w: WebAuth | undefined, devLogin: boolean) {

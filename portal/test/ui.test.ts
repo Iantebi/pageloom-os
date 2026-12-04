@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { uiCsp } from "../src/ui.js";
 import { makeUser, resetAll, seedTenant, startServer } from "./helpers.js";
 
 const pub = (f: string) => readFileSync(new URL(`../public/${f}`, import.meta.url), "utf8");
@@ -108,5 +109,25 @@ describe("sign-in screen tells the failures apart (static checks; the behaviour 
     expect(key).toMatch(/return "loginUnavailable"/); // anything unknown is NOT blamed on the user's password
     const enter = /async function enterApp[\s\S]*?\n\}/.exec(js)![0];
     expect(enter).toContain("renderLoadFailed"); expect(enter).toContain("403");
+  });
+});
+
+describe("image upload from the screen: signed (direct-to-bucket) uploads in production", () => {
+  const js = pub("app.js"), i18n = pub("i18n.js");
+  const W = { apiKey: "k", authDomain: "d", projectId: "p" };
+  it("when the server returns a signed slot the screen PUTs to it (signed headers, no auth header); the through-the-API route is only the fallback", () => {
+    const field = /file\.addEventListener\("change"[\s\S]*?finally/.exec(js)![0];
+    expect(field).toMatch(/if \(init\.upload\) await putSigned\(init\.upload, f\)/);
+    expect(field).toContain("/blob"); // development fallback stays
+    const put = /async function putSigned[\s\S]*?\n\}/.exec(js)![0];
+    expect(put).toContain("slot.url"); expect(put).toContain("headers: slot.headers"); expect(put).toContain('credentials: "omit"');
+    expect(put).not.toMatch(/authorization/i);
+    for (const k of ["UPLOAD_NETWORK", "UPLOAD_REJECTED"]) expect(i18n.split(`${k}:`).length - 1, k).toBe(2);
+  });
+  it("the CSP allows Cloud Storage for connections only when signed uploads are on, and nothing else changes", () => {
+    expect(uiCsp(W, true)).toContain("connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://storage.googleapis.com;");
+    expect(uiCsp(W)).not.toContain("storage.googleapis.com");
+    expect(uiCsp(undefined)).not.toContain("storage.googleapis.com");
+    expect(uiCsp(W, true)).toContain("default-src 'none'"); expect(uiCsp(W, true)).toContain("script-src 'self'");
   });
 });

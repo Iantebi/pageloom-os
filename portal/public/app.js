@@ -194,6 +194,14 @@ async function loadBlob(assetId) {
   try { const blob = await api("GET", `${siteBase()}/assets/${encodeURIComponent(assetId)}/file`); const u = URL.createObjectURL(blob); blobCache.set(key, u); return u; } catch { return null; }
 }
 
+/** PUT the bytes to the signed URL exactly as the server signed it (method + headers). No Authorization header: the URL itself is the permission. */
+async function putSigned(slot, file) {
+  let r;
+  try { r = await fetch(slot.url, { method: slot.method || "PUT", headers: slot.headers, body: file, cache: "no-store", credentials: "omit" }); }
+  catch { const e = new Error("UPLOAD_NETWORK"); e.code = "UPLOAD_NETWORK"; throw e; }
+  if (!r.ok) { const e = new Error("UPLOAD_REJECTED"); e.code = "UPLOAD_REJECTED"; e.status = r.status; throw e; }
+}
+
 function imageField(id, def, fid, locked, setStatus, msgBox, previewFns) {
   const holder = h("div", {}), info = h("span", { class: "status" }, values[id] ? "" : t("noImage"));
   const refresh = async () => { holder.replaceChildren(); if (values[id]) { const u = await loadBlob(values[id]); if (u) holder.append(h("img", { class: "thumb", src: u, alt: "" })); } info.textContent = values[id] ? "" : t("noImage"); };
@@ -203,7 +211,8 @@ function imageField(id, def, fid, locked, setStatus, msgBox, previewFns) {
     const f = file.files[0]; if (!f) return; msgBox.replaceChildren(); info.textContent = t("uploading"); uploading++;
     try {
       const init = await api("POST", `${siteBase()}/assets`, { size: f.size });
-      await api("PUT", `${siteBase()}/assets/${init.assetId}/blob`, null, f);
+      if (init.upload) await putSigned(init.upload, f); // production: straight to the quarantine bucket with the short-lived signed URL
+      else await api("PUT", `${siteBase()}/assets/${init.assetId}/blob`, null, f); // development: through the API
       const fin = await api("POST", `${siteBase()}/assets/${init.assetId}/finalize`);
       if (fin.status !== "clean") { info.textContent = ""; msgBox.replaceChildren(banner("error", errText(fin.reason))); return; }
       values[id] = init.assetId; markDirty(id, setStatus, msgBox); await refresh(); info.textContent = t("imageOk"); say(t("imageOk")); previewFns.forEach(fn => fn());

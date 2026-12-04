@@ -38,7 +38,7 @@ export function createApp(deps: Partial<Deps> = {}) {
   const byUid = (r: Request) => (r as Req).principal?.uid ?? (r as Req).identity?.uid ?? "anon", byIp = (r: Request) => r.ip ?? "unknown";
 
   if (deps.webAuth) assertWebAuth(deps.webAuth);
-  const csp = uiCsp(deps.webAuth);
+  const csp = uiCsp(deps.webAuth, !!deps.uploads);
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "64kb" }));
