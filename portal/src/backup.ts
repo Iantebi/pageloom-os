@@ -44,6 +44,41 @@ async function exportTenantFile(tenantId: string, store: ObjectStore): Promise<B
 }
 export async function exportTenant(tenantId: string, store: ObjectStore): Promise<string> { return (await exportTenantFile(tenantId, store)).id; }
 
+/**
+ * Restore lock (top-level collection, so it survives the tenant subtree being replaced). It makes a restore that is CUT OFF
+ * (instance killed, timeout) recoverable: while the lease is valid every request for that tenant gets 503 (so nobody reads
+ * or backs up a half-replaced tenant); once the lease has run out, the next request for the tenant - or the next restore -
+ * puts the tenant back exactly as the pre-restore backup says (documents AND the public pointer), and removes the lock.
+ * Cloud Run's request timeout is 150 s, so a lease of 4 minutes cannot expire under a live restore.
+ */
+const LOCKS = "restoreLocks", LEASE_MS = 4 * 60_000;
+interface Lock { backupId: string; hadTenant: boolean; preRestoreBackupId: string | null; leaseUntil: number }
+/** Test-only seam: a hook may throw this to simulate the process dying at that point (no cleanup of any kind runs). */
+export class SimulatedCrash extends Error {}
+export interface RestoreHooks { onPhase?: (p: "scanned" | "deleted" | "loaded" | "pointer") => void | Promise<void>; leaseMs?: number }
+
+async function recover(tenantId: string, lock: Lock, store: ObjectStore) {
+  const ref = db.doc(`tenants/${tenantId}`);
+  if (!lock.hadTenant) await db.recursiveDelete(ref); // there was nothing before: drop the partial copy
+  else if (lock.preRestoreBackupId) { // the restore got past its undo point: put that state back
+    const raw = await store.get("backup", `${tenantId}/${lock.preRestoreBackupId}.json`);
+    if (!raw) throw new ContentError(503, "RESTORE_RECOVERY_FAILED", "Interrupted restore could not be recovered automatically");
+    const pre = JSON.parse(raw.toString("utf8")) as BackupFile;
+    if (pre.tenantId !== tenantId) throw new ContentError(503, "RESTORE_RECOVERY_FAILED", "Interrupted restore could not be recovered automatically");
+    await db.recursiveDelete(ref); await load(ref, pre.tree);
+    const pointer = pre.media.find(m => m.zone === "published" && m.path.startsWith(`${tenantId}/`) && PUBLISHED_JSON(tenantId).test(m.path) && m.path.endsWith("/latest.json"));
+    if (pointer) await store.put("published", pointer.path, Buffer.from(pointer.b64, "base64"), "application/json");
+  } // else: crashed before anything was changed - only the lock is left
+  await db.doc(`${LOCKS}/${tenantId}`).delete();
+}
+/** Called before any tenant request and before a restore: 503 while a restore runs, automatic recovery when one was cut off. */
+export async function ensureNotRestoring(tenantId: string, store: ObjectStore) {
+  const snap = await db.doc(`${LOCKS}/${tenantId}`).get(); if (!snap.exists) return;
+  const lock = snap.data() as Lock;
+  if (lock.leaseUntil > Date.now()) throw new ContentError(503, "RESTORE_IN_PROGRESS", "A restore of this tenant is running; try again in a moment");
+  await recover(tenantId, lock, store);
+}
+
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const CLEAN_PATH = (t: string) => new RegExp(`^${t}/(${UUID})\\.webp$`);
 const PUBLISHED_IMAGE = (t: string) => new RegExp(`^${t}/[A-Za-z0-9._-]+/v[0-9]+/(${UUID})\\.webp$`);
@@ -61,7 +96,7 @@ const invalid = (why: string) => new ContentError(409, "BACKUP_INVALID", `Backup
  *   4. only then Firestore: delete the tenant subtree and load the backup's documents.
  * A failure in 1-3 leaves the existing tenant (Firestore and every object that was there) exactly as it was.
  */
-export async function restoreTenant(tenantId: string, backupId: string, store: ObjectStore, processor: Processor) {
+export async function restoreTenant(tenantId: string, backupId: string, store: ObjectStore, processor: Processor, hooks: RestoreHooks = {}) {
   if (!TENANT_ID.test(tenantId)) throw new ContentError(404, "NOT_FOUND", "Tenant not found"); // reserved ids ("_accounts") are never a tenant
   if (!ID.test(backupId)) throw new ContentError(400, "INVALID_BACKUP", "Invalid backup id");
   const raw = await store.get("backup", `${tenantId}/${backupId}.json`); // path includes tenantId: another tenant's backup is simply not found
@@ -83,9 +118,27 @@ export async function restoreTenant(tenantId: string, backupId: string, store: O
       else throw invalid("unexpected published object name");
     } else throw invalid("unexpected media zone");
   }
+  // 1b. one restore at a time per tenant; a cut-off earlier restore is recovered first (a retry therefore always starts from a whole tenant)
+  await ensureNotRestoring(tenantId, store);
+  const lockRef = db.doc(`${LOCKS}/${tenantId}`), hadTenant = (await db.doc(`tenants/${tenantId}`).get()).exists;
+  try { await lockRef.create({ backupId, hadTenant, preRestoreBackupId: null, leaseUntil: Date.now() + (hooks.leaseMs ?? LEASE_MS) } satisfies Lock); }
+  catch { throw new ContentError(409, "RESTORE_IN_PROGRESS", "A restore of this tenant is already running"); }
+  try {
+    const result = await runRestore();
+    await lockRef.delete().catch(() => { /* the lease runs out; recovery then finds the tenant whole and only removes the lock */ });
+    return result;
+  } catch (e) {
+    if (e instanceof SimulatedCrash) throw e; // a dead process cleans nothing up
+    if (e instanceof ContentError && e.code === "RESTORE_INCOMPLETE") await lockRef.update({ leaseUntil: 0 }).catch(() => undefined); // recover on the next access
+    else await lockRef.delete().catch(() => undefined);
+    throw e;
+  }
+
+  async function runRestore() {
   // 2. undo point
-  const before = (await db.doc(`tenants/${tenantId}`).get()).exists ? await exportTenantFile(tenantId, store) : null; // also the in-memory state to roll back to
+  const before = hadTenant ? await exportTenantFile(tenantId, store) : null; // also the in-memory state to roll back to
   const preRestoreBackupId = before?.id ?? null;
+  if (preRestoreBackupId) await lockRef.update({ preRestoreBackupId });
   // 3. media, through quarantine + the scan service
   let reprocessed = 0, alreadyPresent = 0;
   const cleanOutcome = new Map<string, { width: number; height: number; outBytes: number }>();
@@ -105,6 +158,7 @@ export async function restoreTenant(tenantId: string, backupId: string, store: O
     if (!src) throw invalid("a published image has no clean copy"); // nothing from the backup reaches the public zone unscanned
     await store.put("published", p.path, src, "image/webp"); publishedWritten++;
   }
+  await hooks.onPhase?.("scanned");
   // 4. Immutable version files first (extra files are harmless: nothing points at them yet), then Firestore (the only destructive
   //    step), then latest.json LAST - it is the pointer the public site follows, so the site always shows a complete version.
   const isLatest = (p: string) => p.endsWith("/latest.json");
@@ -114,11 +168,14 @@ export async function restoreTenant(tenantId: string, backupId: string, store: O
     for (const j of pubJson.filter(j => !isLatest(j.path))) await store.put("published", j.path, j.bytes, "application/json");
   } catch { throw new ContentError(502, "RESTORE_WRITE_FAILED", "Published data could not be written; nothing was changed, try again"); }
   try {
-    await db.recursiveDelete(ref);
+    await db.recursiveDelete(ref); await hooks.onPhase?.("deleted");
     restoredDocs = await load(ref, file.tree);
     for (const [assetId, o] of cleanOutcome) { const a = db.doc(`tenants/${tenantId}/assets/${assetId}`); if ((await a.get()).exists) await a.update(o); }
+    await hooks.onPhase?.("loaded");
     for (const j of pubJson.filter(j => isLatest(j.path))) await store.put("published", j.path, j.bytes, "application/json");
-  } catch {
+    await hooks.onPhase?.("pointer");
+  } catch (e) {
+    if (e instanceof SimulatedCrash) throw e;
     // Put the tenant back exactly as it was (an unchanged latest.json still points at a complete version). If even that fails,
     // the backup is intact and media is in place, so the same restore can simply be run again; the undo point is named.
     try { await db.recursiveDelete(ref); if (before) await load(ref, before.tree); }
@@ -126,4 +183,5 @@ export async function restoreTenant(tenantId: string, backupId: string, store: O
     throw new ContentError(502, "RESTORE_WRITE_FAILED", "Restore could not be completed; the previous state was put back, try again");
   }
   return { restoredDocs, restoredMedia: clean.length + pubImages.length + pubJson.length, mediaReprocessed: reprocessed, mediaAlreadyPresent: alreadyPresent, publishedImagesWritten: publishedWritten, preRestoreBackupId };
+  }
 }

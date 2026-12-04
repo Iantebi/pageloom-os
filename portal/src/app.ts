@@ -6,7 +6,7 @@ import { auth, db } from "./firebase.js";
 import { ContentError, getContent, listVersions, publish, restore, saveDraft } from "./content.js";
 import { registerAssetRoutes } from "./assets.js";
 import { exportAccounts, restoreAccounts } from "./accounts.js";
-import { exportTenant, restoreTenant } from "./backup.js";
+import { ensureNotRestoring, exportTenant, restoreTenant } from "./backup.js";
 import { guarded, makeAuthenticate, type Req } from "./http.js";
 import type { UploadSlots } from "./upload-url.js";
 import { claimInvitation, createInvitation } from "./invitations.js";
@@ -67,6 +67,7 @@ export function createApp(deps: Partial<Deps> = {}) {
   app.use("/api", makeAuthenticate({ verify, mfaMode }), rateLimit("api", lim("api"), byUid, true));
   app.get("/api/me", meHandler);
 
+  app.locals.restoreGate = (t: string) => ensureNotRestoring(t, store);
   const site = "/api/tenants/:tenantId/sites/:siteId";
   app.get(`${site}/content`, guarded("content.read", (_r, _p, t, s) => getContent(t, s)));
   app.put(`${site}/draft`, guarded("content.edit", (r, p, t, s) => saveDraft(t, s, p, r.body)));

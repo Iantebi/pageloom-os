@@ -2,6 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { DocumentReference } from "firebase-admin/firestore";
+import { restoreTenant, SimulatedCrash } from "../src/backup.js";
+import { processQuarantined } from "../src/processing.js";
 import { MemoryStore, failClosedScanner, testMarkerScanner, type Scanner, type Zone } from "../src/storage.js";
 import { db, makeUser, resetAll, seedTenant, startServer } from "./helpers.js";
 
@@ -161,6 +163,46 @@ describe("tenant restore: images come back through quarantine and the scanner", 
       expect((await store.get("published", "tX/main/latest.json"))!.toString()).toBe(latestBefore);
       expect(await view()).toMatchObject({ status: 200, version: 2, headline: "second", publicVersion: 2, publicHeadline: "second" });
       await settle(id);
+    });
+
+    describe("the process is cut off (no code runs afterwards) at every step", () => {
+      const lock = () => db.doc("restoreLocks/tX");
+      const cutOff = async (id: string, point: "scanned" | "deleted" | "loaded" | "pointer") => {
+        await expect(restoreTenant("tX", id, store, a => processQuarantined(store, testMarkerScanner, a), { onPhase: p => { if (p === point) throw new SimulatedCrash(); } })).rejects.toBeInstanceOf(SimulatedCrash);
+        expect((await lock().get()).exists).toBe(true); // what a dead process leaves behind
+      };
+      const publicSiteIsWhole = async () => { // whatever the pointer says, the version it names exists, parses and is complete
+        const latest = JSON.parse((await store.get("published", "tX/main/latest.json"))!.toString()), v = JSON.parse((await store.get("published", `tX/main/v${latest.version}.json`))!.toString());
+        expect(v.version).toBe(latest.version); expect(typeof v.values.headline).toBe("string"); return latest.version as number;
+      };
+      it.each(["scanned", "deleted", "loaded", "pointer"] as const)("cut off after '%s': nobody is served a half-replaced tenant; once the lease ends the first request recovers v2 in portal AND site; a retry completes", async point => {
+        const { id } = await arrange(); await cutOff(id, point);
+        const during = await api.call(client.token, "GET", `${S("tX")}/content`); expect(during.status).toBe(503); expect(during.body.error.code).toBe("RESTORE_IN_PROGRESS");
+        expect([1, 2]).toContain(await publicSiteIsWhole());
+        expect((await restore(id)).status).toBe(503); // a second restore cannot run over it while the first may still be alive
+        await lock().update({ leaseUntil: 0 }); // the lease runs out
+        expect(await view()).toMatchObject({ status: 200, version: 2, headline: "second", publicVersion: 2, publicHeadline: "second" }); // recovered by the first request
+        expect((await lock().get()).exists).toBe(false);
+        await settle(id);
+        expect((await lock().get()).exists).toBe(false);
+      });
+      it("a retry straight after the lease ended (no client request in between) recovers first, then completes", async () => {
+        const { id } = await arrange(); await cutOff(id, "deleted"); await lock().update({ leaseUntil: 0 });
+        await settle(id);
+      });
+      it("a tenant that did not exist before and was cut off halfway is dropped on recovery, and the retry rebuilds it", async () => {
+        const id = await backup();
+        await db.recursiveDelete(db.doc("tenants/tX")); for (const z of ["clean", "published"] as const) for (const p of store.paths(z)) await store.delete(z, p);
+        await cutOff(id, "loaded"); await lock().update({ leaseUntil: 0 });
+        expect((await api.call(client.token, "GET", `${S("tX")}/content`)).status).toBe(404); // recovered to "not there", not to a half tenant
+        expect((await lock().get()).exists).toBe(false);
+        await settle(id);
+      });
+      it("two restores at the same moment: only one runs (the lock is created atomically)", async () => {
+        const id = await backup(); const rs = await Promise.all([restore(id), restore(id)]);
+        expect(rs.filter(r => r.status === 200).length).toBe(1); expect(rs.filter(r => r.status !== 200).every(r => [409, 503].includes(r.status))).toBe(true);
+        expect((await lock().get()).exists).toBe(false);
+      });
     });
 
     it("a version file cannot be written (before Firestore is touched): nothing changes, retry completes", async () => {

@@ -49,6 +49,9 @@ export function guarded(action: Action, handler: (req: Req, p: Principal, tenant
     const p = req.principal!;
     const tenantId = String(req.params.tenantId ?? ""), siteId = String(req.params.siteId ?? "");
     try {
+      // a tenant whose restore is running (or was cut off) is never served half-replaced: 503, or automatic recovery first. Only for people
+      // who belong to that tenant, and before authorize() (a half-replaced tenant would otherwise look like 404): nobody else learns of it.
+      if (tenantId && action !== "backup.restore" && (p.role === "owner" || p.member.tenantIds?.includes(tenantId))) await (req.app.locals.restoreGate as ((t: string) => Promise<void>) | undefined)?.(tenantId);
       const d = await authorize(p, action, tenantId);
       if (!d.ok) { await audit({ actorUid: p.uid, tenantId, action, outcome: "denied", detail: { code: d.code } }); return void res.status(d.status).json({ error: { code: d.code } }); }
       const data = await handler(req, p, tenantId, siteId);

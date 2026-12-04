@@ -4,7 +4,7 @@ import type { ObjectStore } from "./storage.js";
 import type { Schema } from "./types.js";
 
 export class ContentError extends Error {
-  constructor(readonly status: 400 | 403 | 404 | 409 | 413 | 502, readonly code: string, message: string) { super(message); }
+  constructor(readonly status: 400 | 403 | 404 | 409 | 413 | 502 | 503, readonly code: string, message: string) { super(message); }
 }
 
 const siteRef = (tenantId: string, siteId: string) => db.doc(`tenants/${tenantId}/sites/${siteId}`);
