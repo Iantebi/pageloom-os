@@ -23,7 +23,7 @@ export interface GuardInput {
 export interface GuardFs { exists(p: string): boolean; read(p: string): string }
 const realFs: GuardFs = { exists: existsSync, read: p => readFileSync(p, "utf8") };
 
-export interface Args { credentials?: string; apiKey?: string; cleanupRun?: string; resumeCleanup?: string; journalDir?: string; maxMinutes?: number }
+export interface Args { credentials?: string; apiKey?: string; cleanupRun?: string; resumeCleanup?: string; journalDir?: string; maxMinutes?: number; keepOnPass?: boolean }
 export function parseArgs(argv: string[]): Args {
   const out: Args = {};
   for (let i = 0; i < argv.length; i++) {
@@ -38,6 +38,7 @@ export function parseArgs(argv: string[]): Args {
     else if (a.startsWith("--resume-cleanup=")) out.resumeCleanup = a.slice("--resume-cleanup=".length);
     else if (a === "--journal-dir" && next) { out.journalDir = next; i++; }
     else if (a.startsWith("--journal-dir=")) out.journalDir = a.slice("--journal-dir=".length);
+    else if (a === "--keep-on-pass") out.keepOnPass = true;
     else if (a === "--max-minutes" && next) { out.maxMinutes = Number(next); i++; }
   }
   return out;

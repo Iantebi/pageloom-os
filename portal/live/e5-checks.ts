@@ -32,7 +32,8 @@ const SCHEMA = {
 const png = (w: number, h: number, c: string) => sharp({ create: { width: w, height: h, channels: 3, background: c } }).png().toBuffer();
 const claims = (t: string) => JSON.parse(Buffer.from(t.split(".")[1]!, "base64url").toString()) as { firebase?: { sign_in_second_factor?: string } };
 
-export async function runE5Checks(ctx: E5Ctx): Promise<{ results: Result[]; observed: string[] }> {
+export interface E5Account { label: string; email: string; password: string; tenantId: string }
+export async function runE5Checks(ctx: E5Ctx): Promise<{ results: Result[]; observed: string[]; accounts: E5Account[] }> {
   const { manifest: m, auth, db, endpoints: ep } = ctx;
   const results: Result[] = [], observed: string[] = [];
   const rec = async (name: string, fn: () => Promise<void>) => {
@@ -154,5 +155,7 @@ export async function runE5Checks(ctx: E5Ctx): Promise<{ results: Result[]; obse
       const [files] = await ctx.admin(BUCKETS.published).getFiles({ prefix: `${T[k]}/`, autoPaginate: true }); ok(files.length > 0 && files.every(f => f.name.startsWith(`${T[k]}/`)), `${k}: unexpected objects`);
     }
   });
-  return { results, observed };
+  // the two dummy CLIENT logins (no second factor) so a person can repeat the journey in a browser; the runner decides whether to keep them
+  const accounts: E5Account[] = [{ label: "client A", email: m.emailFor("ca"), password: pw.ca!, tenantId: T.a }, { label: "client B", email: m.emailFor("cb"), password: pw.cb!, tenantId: T.b }];
+  return { results, observed, accounts };
 }

@@ -13,7 +13,7 @@
  * Exit codes: 0 all passed and cleanup verified; 1 a check or cleanup failed (or something not tested); 2 refused; 4 silent end; 5 watchdog.
  */
 import { randomBytes } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { guardCompletion, startWatchdog } from "./completion.js";
 import { PILOT_PROJECT, RefusalError, assertLiveGuard, defaultAdcPaths, parseArgs } from "./guard.js";
@@ -69,11 +69,20 @@ async function main(): Promise<number> {
   const runId = randomBytes(5).toString("hex"), manifest = new RunManifest(runId, join(journalDir, `${runId}.json`));
   manifest.save(); // the journal exists on disk BEFORE anything is created
   console.log(`[run]      id ${runId}; everything created is named ${manifest.prefix}-*`);
-  let out: Awaited<ReturnType<typeof runE5Checks>> = { results: [], observed: [] }, failedRun = false;
+  let out: Awaited<ReturnType<typeof runE5Checks>> = { results: [], observed: [], accounts: [] }, failedRun = false;
   try {
     out = await runE5Checks({ endpoints: { identity: "https://identitytoolkit.googleapis.com", securetoken: "https://securetoken.googleapis.com", apiKey }, manifest, auth, db, log: l => console.log(l), admin, web: WEB });
   } catch (e) { failedRun = true; console.error(`[run]      aborted: ${(e as Error).message.slice(0, 200)}`); if (process.env.PORTAL_LIVE_DEBUG) console.error(((e as Error).stack ?? "").split(String.fromCharCode(10)).slice(0, 10).join(String.fromCharCode(10))); }
-  finally { if (await finish(manifest, "cleanup")) failedRun = true; }
+  // --keep-on-pass: when EVERY check passed, stop before the cleanup so a person can try the portal in a browser with the dummy clients.
+  // A failed or aborted run is always cleaned up immediately. The held run stays "running" in the journal (it blocks new runs) until
+  // it is cleaned with --resume-cleanup <id>.
+  const allPassed = !failedRun && out.results.length > 0 && out.results.every(r => r.ok);
+  if (args.keepOnPass && allPassed) {
+    const file = join(journalDir, `${runId}-browser-test-accounts.txt`);
+    writeFileSync(file, ["PageLoom pilot - DUMMY client logins for the browser check (run " + runId + ")", "Sign in at " + WEB, ...out.accounts.map(a => `${a.label}: ${a.email}  password: ${a.password}  (tenant ${a.tenantId})`), "", "Everything is deleted by the cleanup: node node_modules/tsx/dist/cli.mjs live/e5-run.ts --resume-cleanup " + runId + " (credentials and api-key as for the run)"].join("\n"), { mode: 0o600 });
+    console.log(`[hold]     all checks passed; cleanup NOT run yet. Dummy client logins: ${file}`);
+    console.log(`[hold]     later: --resume-cleanup ${runId}`);
+  } else if (await finish(manifest, "cleanup")) failedRun = true;
   for (const o of out.observed) console.log(`  observed: ${o}`);
   const passed = out.results.filter(r => r.ok), notTested = out.results.filter(r => r.status === "not-tested"), failed = out.results.filter(r => !r.ok && r.status !== "not-tested");
   console.log(`[result]   ${passed.length} passed, ${failed.length} failed, ${notTested.length} not tested (of ${out.results.length})${failedRun ? "; RUN OR CLEANUP PROBLEM" : ""}`);
