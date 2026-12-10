@@ -281,8 +281,12 @@ latest 2026-12-06T03:00:25Z, threshold 204h) and `verify-watchdog-freshness.mjs`
   values were **not** compared.
 - Cleanup: database deleted (12:50 UTC, list verified empty); both temporary bucket grants removed
   and the bucket policy verified to contain no binding for the target's service agent.
-- Not done: the older production database `pageloom-restore-drill-20260903` (3 top-level
-  collections) is still present and needs its own approved deletion.
+- Old drill database: the leftover production database `pageloom-restore-drill-20260903` (3
+  top-level collections) was deleted on 2026-12-10 13:06 UTC, with explicit approval, after the
+  restore above was verified and a read-only dependency check found nothing using it (no code or
+  config reference, no Cloud Run service, Scheduler job or function, no access in the last 30
+  days, no backup schedule). Production now holds only the `(default)` database (`eur3`), which
+  was not touched.
 
 **Rollback**: because the restore only ever writes into the isolated `--target-project`
 (never into `pageloom-os-production`, enforced as above), there is no production rollback to
