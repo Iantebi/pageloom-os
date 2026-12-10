@@ -4,6 +4,7 @@ import { audit } from "./audit.js";
 import { authorize } from "./authorize.js";
 import { ContentError } from "./content.js";
 import { db } from "./firebase.js";
+import { registerPublicSite } from "./public-site.js";
 import type { Action, Principal } from "./types.js";
 
 const fieldDef = z.object({
@@ -51,6 +52,7 @@ export async function provisionTenant(actorUid: string, body: unknown, authorize
   if (!existing.exists) {
     await tenantRef.create({ name: input.name, status: "provisioning", editingDisabled: false, createdBy: actorUid, createdAt: new Date().toISOString() });
     await db.doc(`tenants/${tenantId}/sites/main`).create({ schema: input.schema });
+    await registerPublicSite(tenantId, "main");
   }
   let checks: number;
   try { checks = await runIsolationSelfCheck(tenantId, authorizeFn); }

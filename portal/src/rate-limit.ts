@@ -11,6 +11,7 @@ export const DEFAULT_LIMITS = {
   inviteClaim: { windowMs: 3_600_000, max: 10 }, // per user AND per IP: blunts token guessing
   login: { windowMs: 60_000, max: 10 },          // dev login only
   provision: { windowMs: 3_600_000, max: 20 },
+  public: { windowMs: 60_000, max: 240 },        // public published-content reads, per IP (fails closed)
 } satisfies Record<string, LimitConfig>;
 export type LimitName = keyof typeof DEFAULT_LIMITS;
 export type Limits = Record<LimitName, LimitConfig>;

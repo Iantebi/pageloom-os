@@ -12,6 +12,7 @@ import type { UploadSlots } from "./upload-url.js";
 import { claimInvitation, createInvitation } from "./invitations.js";
 import { DEFAULT_LIMITS, rateLimit, type LimitName, type Limits } from "./rate-limit.js";
 import { provisionTenant } from "./tenants.js";
+import { registerPublicRoutes } from "./public-site.js";
 import { assertWebAuth, meHandler, registerConfig, registerDevLogin, registerStatic, uiCsp, uiHeaders, type WebAuth } from "./ui.js";
 import { processQuarantined, type Processor } from "./processing.js";
 import { failClosedScanner, MemoryStore, type ObjectStore, type Scanner } from "./storage.js";
@@ -46,6 +47,7 @@ export function createApp(deps: Partial<Deps> = {}) {
     if (!req.path.startsWith("/api")) { uiHeaders(res, csp); return next(); }
     res.set({ "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'", "Strict-Transport-Security": "max-age=63072000; includeSubDomains" }); next();
   });
+  registerPublicRoutes(app, store, lim("public")); // published content only; registered before the SPA/static handlers
   registerConfig(app, deps.webAuth, deps.devLogin === true);
   registerStatic(app);
   if (deps.devLogin === true) { app.use("/dev/login", rateLimit("login", lim("login"), byIp)); registerDevLogin(app); }

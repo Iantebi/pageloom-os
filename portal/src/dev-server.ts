@@ -1,6 +1,9 @@
 // Local demo server: emulators + DUMMY data only (refuses non-demo projects via firebase.ts).
 import { auth, db } from "./firebase.js";
 import { createApp } from "./app.js";
+import { registerPublicSite } from "./public-site.js";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
 import { MemoryStore, testMarkerScanner } from "./storage.js";
 import type { Member, Schema } from "./types.js";
 
@@ -14,9 +17,11 @@ const schema: Schema = {
   aboutText: { type: "text", maxLength: 400, clientEditable: true, label: area("טקסט על העסק", "About text"), help: area("כמה משפטים על העסק שלך.", "A few sentences about your business."), group: area("אזור אודות", "About area") },
   seoTitle: { type: "text", maxLength: 70, clientEditable: false, label: area("כותרת SEO", "SEO title"), group: area("הגדרות מתקדמות", "Advanced"), previewRole: "none" },
 };
+const DEMO_PUBLIC_IDS: Record<string, string> = { tA: "demo-public-site-a-0000000000000", tB: "demo-public-site-b-0000000000000", tC: "demo-public-site-c-0000000000000" };
 for (const [id, name] of [["tA", "מספרת דמו א׳"], ["tB", "מסעדת דמו ב׳"], ["tC", "סטודיו דמו ג׳"]] as const) {
   await db.doc(`tenants/${id}`).set({ name });
   await db.doc(`tenants/${id}/sites/main`).set({ schema });
+  await registerPublicSite(id, "main", DEMO_PUBLIC_IDS[id]); // fixed dummy public ids so the demo landing page can find its site
 }
 const users: [string, Member][] = [
   ["owner", { role: "owner", tenantIds: [] }], ["admin", { role: "admin", tenantIds: ["tA", "tB"] }],
@@ -24,4 +29,12 @@ const users: [string, Member][] = [
 ];
 for (const [name, m] of users) { const u = await auth.createUser({ email: `${name}@example.test`, password: "Dummy-pass-123!", emailVerified: true }); await db.doc(`members/${u.uid}`).set(m); }
 const port = Number(process.env.PORTAL_PORT ?? 8787);
+// Demo "client site" on a DIFFERENT origin (like a real client domain): a static landing page that reads published content only.
+const sitePort = Number(process.env.PORTAL_SITE_PORT ?? 8788), apiOrigin = `http://127.0.0.1:${port}`;
+createServer(async (req, res) => {
+  const u = new URL(req.url ?? "/", "http://x");
+  if (u.pathname !== "/" && u.pathname !== "/index.html") { res.writeHead(404).end(); return; }
+  const html = (await readFile(new URL("../demo-site/index.html", import.meta.url), "utf8")).replace("__API_ORIGIN__", apiOrigin).replace("__DEFAULT_SITE__", DEMO_PUBLIC_IDS.tA!);
+  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }).end(html);
+}).listen(sitePort, "127.0.0.1", () => console.log(`DEMO CLIENT SITE http://127.0.0.1:${sitePort}/?site=${DEMO_PUBLIC_IDS.tA}  (B: ${DEMO_PUBLIC_IDS.tB})`));
 createApp({ store: new MemoryStore(), scanner: testMarkerScanner, devLogin: false, mfaMode: process.env.PORTAL_DEV_MFA === "staff" ? "staff" : "off" /* demo default: off; set PORTAL_DEV_MFA=staff to see the enrollment screen */, webAuth: { apiKey: "demo-api-key", authDomain: "localhost", projectId: "demo-pageloom-portal", emulatorHost: process.env.FIREBASE_AUTH_EMULATOR_HOST } }).listen(port, "127.0.0.1", () => console.log(`PORTAL DEMO http://127.0.0.1:${port}  (dummy users: owner|admin|clienta|clientb|clientc @example.test / Dummy-pass-123!)`));
