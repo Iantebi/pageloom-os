@@ -39,7 +39,7 @@ const SCHEMA = {
 const png = (w: number, h: number, c: string) => sharp({ create: { width: w, height: h, channels: 3, background: c } }).png().toBuffer();
 const claims = (t: string) => JSON.parse(Buffer.from(t.split(".")[1]!, "base64url").toString()) as { firebase?: { sign_in_second_factor?: string } };
 
-export interface E5Account { label: string; email: string; password: string; tenantId: string }
+export interface E5Account { label: string; email: string; password: string; tenantId: string; publicId?: string }
 export async function runE5Checks(ctx: E5Ctx): Promise<{ results: Result[]; observed: string[]; accounts: E5Account[] }> {
   const { manifest: m, auth, db, endpoints: ep } = ctx;
   const results: Result[] = [], observed: string[] = [];
@@ -53,6 +53,9 @@ export async function runE5Checks(ctx: E5Ctx): Promise<{ results: Result[]; obse
   const T = { a: m.tenantFor("a"), b: m.tenantFor("b") }, pw: Record<string, string> = {};
   const MARK = { a: `Headline A ${m.prefix}`.slice(0, 60), b: `Headline B ${m.prefix}`.slice(0, 60) };
   for (const id of Object.values(T)) { m.trackTenant(id); await db.doc(`tenants/${id}`).set({ name: `Livecheck ${id}`, status: "active" }); await db.doc(`tenants/${id}/sites/main`).set({ schema: SCHEMA }); }
+  // public id mapping per site (what the public route resolves); removed again by cleanupRun
+  const publicIds: Record<string, string> = {};
+  for (const id of Object.values(T)) { const pid = randomBytes(24).toString("base64url"); await db.doc(`publicSites/${pid}`).create({ tenantId: id, siteId: "main", createdAt: new Date().toISOString() }); await db.doc(`tenants/${id}/sites/main`).set({ publicId: pid }, { merge: true }); publicIds[id] = pid; }
   const members = { ca: { role: "client", tenantIds: [T.a] }, cb: { role: "client", tenantIds: [T.b] }, admin: { role: "admin", tenantIds: [T.a, T.b] } } as const;
   for (const [tag, member] of Object.entries(members)) {
     const email = m.emailFor(tag); pw[tag] = password(); m.expectEmail(email);
@@ -163,6 +166,6 @@ export async function runE5Checks(ctx: E5Ctx): Promise<{ results: Result[]; obse
     }
   });
   // the two dummy CLIENT logins (no second factor) so a person can repeat the journey in a browser; the runner decides whether to keep them
-  const accounts: E5Account[] = [{ label: "client A", email: m.emailFor("ca"), password: pw.ca!, tenantId: T.a }, { label: "client B", email: m.emailFor("cb"), password: pw.cb!, tenantId: T.b }];
+  const accounts: E5Account[] = [{ label: "client A", email: m.emailFor("ca"), password: pw.ca!, tenantId: T.a, publicId: publicIds[T.a] }, { label: "client B", email: m.emailFor("cb"), password: pw.cb!, tenantId: T.b, publicId: publicIds[T.b] }];
   return { results, observed, accounts };
 }

@@ -81,7 +81,7 @@ async function main(): Promise<number> {
     const file = join(journalDir, `${runId}-browser-test-accounts.txt`);
     // One value per line, nothing else on the line: select a line (triple-click) and paste it as it is.
     const lines = ["PageLoom pilot - DUMMY client logins for the browser check (run " + runId + ")", "Sign in at: " + WEB, ""];
-    for (const a of out.accounts) lines.push(`${a.label}`, "  email:", `${a.email}`, "  password:", `${a.password}`, "");
+    for (const a of out.accounts) lines.push(`${a.label}`, "  email:", `${a.email}`, "  password:", `${a.password}`, "  public site id:", `${a.publicId ?? ""}`, "");
     lines.push("Cleanup (deletes everything of this run): node node_modules/tsx/dist/cli.mjs live/e5-run.ts --resume-cleanup " + runId + " (credentials and api-key as for the run)");
     writeFileSync(file, lines.join("\r\n"), { mode: 0o600 });
     console.log(`[hold]     all checks passed; cleanup NOT run yet. Dummy client logins: ${file}`);

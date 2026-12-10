@@ -108,6 +108,8 @@ export async function cleanupRun(m: RunManifest, auth: Auth, db: Firestore, o: C
 
   for (const id of m.tenantIds) await step(`tenant:${id}`, async () => {
     if (!id.startsWith(`${m.prefix}-`)) throw new Error("tenant outside run naming");
+    // public id mappings of this run's tenants (publicSites/{publicId}), found by their exact tenantId
+    for (const d of (await db.collection("publicSites").where("tenantId", "==", id).get()).docs) await d.ref.delete();
     await db.recursiveDelete(db.doc(`tenants/${id}`)); r.deletedTenants++;
   });
   for (const uid of m.uids.keys()) await step(`member:${uid}`, async () => { await db.doc(`members/${uid}`).delete(); r.deletedMembers++; });
