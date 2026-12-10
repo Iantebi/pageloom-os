@@ -247,6 +247,41 @@ same document count and top-level collections as the source export's known state
 sample document reads back with all fields intact. Record the actual counts/evidence here
 (or in a dated addition to §10) the next time this is run for real.
 
+**Bucket permission the import needs (found in the 2026-12-10 drill)**: the *target* project's
+Firestore service agent (`service-<target project number>@gcp-sa-firestore.iam.gserviceaccount.com`)
+must be able to read the production backup bucket. `roles/storage.objectViewer` alone is **not**
+enough — the import fails with `PERMISSION_DENIED: Service account does not have access to Google
+Cloud Storage file` until `roles/storage.legacyBucketReader` (bucket metadata + object listing) is
+also granted. Both are read-only, bucket-level, for that one service account. Granting and removing
+them is a production IAM change and needs the explicit approval required by the repository
+`CLAUDE.md`; remove both as soon as the drill's data has been verified and the database deleted.
+
+**Windows**: `gcloud` is `gcloud.cmd` there. `lib/exec.mjs` runs it through the shell only after
+checking every argument against a strict allow-list (no shell metacharacters), so the verification
+and restore-drill scripts work on Windows without losing the no-injection guarantee. Before this
+fix they failed with `spawnSync gcloud ENOENT`. Two more bugs, found when the first one was fixed and
+`verify-firestore-backup.mjs` was run for real, are fixed in the same change: it listed
+`gs://<bucket>/firestore/` (which lists nothing — exports are in dated sub-folders; it now lists
+`firestore/**`), and it read camelCase timestamps while `gcloud` returns `creation_time` /
+`update_time` (it now accepts both). On 2026-12-10 it reports `fresh`, 919 objects, latest
+2026-12-10T00:31:03Z. `verify-storage-transfer.mjs` and `verify-watchdog-freshness.mjs` were
+not re-run against real output in this change.
+
+### Drill evidence: 2026-12-10
+
+- Source: `gs://pageloom-os-production-backups/firestore/2026-12-10` (daily export, `SUCCESSFUL`,
+  00:30–00:31 UTC). Target: project `pageloom-portal-backup`, temporary database
+  `pageloom-restore-drill-20261210`, location `eur3` (same as production), PITR off.
+- Import operation `SUCCESSFUL` (12:48:45–12:49:04 UTC).
+- Verification (read-only): top-level collection document counts in the restored database matched
+  live production exactly — `discoveryInvites` 1, `discoverySessions` 11, `organizations` 1,
+  `rateLimits` 125, `systemAdministrators` 2, `systemOperations` 1. Sub-collections and field
+  values were **not** compared.
+- Cleanup: database deleted (12:50 UTC, list verified empty); both temporary bucket grants removed
+  and the bucket policy verified to contain no binding for the target's service agent.
+- Not done: the older production database `pageloom-restore-drill-20260903` (3 top-level
+  collections) is still present and needs its own approved deletion.
+
 **Rollback**: because the restore only ever writes into the isolated `--target-project`
 (never into `pageloom-os-production`, enforced as above), there is no production rollback to
 perform — production is untouched throughout. "Rollback" for the drill itself means deleting
