@@ -264,8 +264,10 @@ fix they failed with `spawnSync gcloud ENOENT`. Two more bugs, found when the fi
 `gs://<bucket>/firestore/` (which lists nothing — exports are in dated sub-folders; it now lists
 `firestore/**`), and it read camelCase timestamps while `gcloud` returns `creation_time` /
 `update_time` (it now accepts both). On 2026-12-10 it reports `fresh`, 919 objects, latest
-2026-12-10T00:31:03Z. `verify-storage-transfer.mjs` and `verify-watchdog-freshness.mjs` were
-not re-run against real output in this change.
+2026-12-10T00:31:03Z. The other two scripts were also run for real on 2026-12-10 (read-only) and
+needed no change: `verify-storage-transfer.mjs` reports `fresh` (16 operations, all successful,
+latest 2026-12-06T03:00:25Z, threshold 204h) and `verify-watchdog-freshness.mjs` reports
+`heartbeatFound: true` (last 2026-12-10 08:43:05Z) with `concerningEvents: []`.
 
 ### Drill evidence: 2026-12-10
 
