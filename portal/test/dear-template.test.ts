@@ -28,6 +28,12 @@ describe.skipIf(!built)("dear-ra-mona built page (local only)", () => {
     expect(keys).toEqual(["aboutText", "ctaText", "headline", "hero", "subtitle"]);
     expect([...html.matchAll(/<script[^>]*>/g)].map(m => m[0])).toEqual(['<script type="module" src="pageloom-connect.js">']);
   });
+  it("is self-contained: no client-host (Base44) URL, every picture is a local file that exists", () => {
+    expect(html).not.toMatch(/base44|cloudfront/i);
+    const imgs = [...html.matchAll(/src="(img\/[A-Za-z0-9]+\.webp)"/g)].map(m => m[1]!);
+    expect(imgs.length).toBe(7);
+    for (const i of imgs) expect(existsSync(new URL(`../templates/dear-ra-mona/dist/${i}`, import.meta.url)), i).toBe(true);
+  });
   it("keeps every button target unmarked: WhatsApp, phone, mail and Instagram links carry no data-pl", () => {
     const anchors = [...html.matchAll(/<a [^>]*>/g)].map(m => m[0]);
     for (const a of anchors.filter(a => /wa\.me|tel:|mailto:|instagram\.com|href="#contact"/.test(a))) expect(a, a.slice(0, 80)).not.toMatch(/data-pl/);

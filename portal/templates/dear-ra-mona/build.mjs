@@ -4,7 +4,7 @@
 //   3. compiles the original Tailwind config + index.css, 4. copies the shared connector.
 // usage (from this folder):  npm install   then   node build.mjs
 import { build } from "esbuild";
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { cpSync, copyFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
@@ -50,6 +50,12 @@ once(/<img src="[^"]*" alt="שולחן יצירה לאור נרות/.exec(html)?
 once('<p>מתנות שנקנות', '<p data-pl="aboutText">מתנות שנקנות');
 once('לקבלת הצעת מחיר<svg', '<span data-pl-label-for="ctaText">לקבלת הצעת מחיר</span><svg');
 
+// --- images: the fixed pictures are our own static files (assets/img, made by fetch-images.mjs); no client-host URL may remain ---
+const imgMapFile = path.join(here, "assets", "image-map.json");
+if (!existsSync(imgMapFile)) { console.error("assets/ missing: run node fetch-images.mjs first"); process.exit(2); }
+for (const [from, to] of Object.entries(JSON.parse(readFileSync(imgMapFile, "utf8")))) { const n = html.split(from).length - 1; if (n < 1) { console.error("image not used any more: " + to); process.exit(1); } html = html.split(from).join(to); }
+const left = html.match(/https?:\/\/[^"\s]*(base44|cloudfront)[^"\s]*/g); if (left) { console.error("external client-host URLs remain:", [...new Set(left)].length); process.exit(1); }
+
 const page = `<!doctype html>
 <html lang="he" dir="rtl" data-pl-api="__API_ORIGIN__" data-pl-site="">
 <head>
@@ -66,6 +72,7 @@ ${html}
 </html>
 `;
 writeFileSync(path.join(here, "dist", "index.html"), page);
+cpSync(path.join(here, "assets", "img"), path.join(here, "dist", "img"), { recursive: true });
 copyFileSync(path.join(here, "..", "landing-basic", "pageloom-connect.js"), path.join(here, "dist", "pageloom-connect.js"));
 execFileSync(process.execPath, [path.join(here, "node_modules", "tailwindcss", "lib", "cli.js"), "-c", path.join(here, "source", "tailwind.config.js"), "-i", path.join(src, "index.css"), "-o", path.join(here, "dist", "style.css"), "--content", path.join(here, "dist", "index.html"), "--minify"], { cwd: here, stdio: "inherit" });
 console.log(`built dist/: index.html ${page.length} bytes, marks: headline subtitle hero aboutText ctaText`);

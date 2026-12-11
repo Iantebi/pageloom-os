@@ -8,8 +8,9 @@ backup policy). Git-ignored here: `source/`, `dist/`, `node_modules/`, `.build/`
 1. Extract the private backup (read-only source: `pageloom-os-backups/base44-source-20261210/dear-ra-mona/dear-ra-mona.tgz`)
    into an empty folder, then copy into `source/`: `src/components/dear/`, `src/lib/dear-content.js`,
    `src/lib/site-content.js`, `src/index.css`, `tailwind.config.js` (keeping the same relative paths).
-2. `npm install` (build tooling only), then `node build.mjs` -> `dist/index.html`, `style.css`, `pageloom-connect.js`.
-3. Local view: `portal/run-demo.ps1`, then `http://127.0.0.1:8788/dear/?site=<public id>`.
+2. `node fetch-images.mjs` (downloads the 7 used pictures from the client's public Base44 file host, once, into git-ignored `assets/img` as WebP; they are not in the source backup).
+3. `npm install` (build tooling only), then `node build.mjs` -> `dist/index.html`, `style.css`, `pageloom-connect.js`.
+4. Local view: `portal/run-demo.ps1`, then `http://127.0.0.1:8788/dear/?site=<public id>`.
 
 ## What is editable from the panel (schema.json)
 headline (first line of the h1), subtitle (hero paragraph), hero (hero background image), ctaText (text of the main hero button),
@@ -23,4 +24,4 @@ Instagram, `#contact`), is fixed markup the connector never touches.
 ## Differences from the live Base44 page (to review before connecting the real site)
 - The source `/` route renders an English "Drift" hero above the Hebrew sections (left-over from another template); this copy uses `DearHero` (decided).
 - The enquiry form (server function on Base44) is replaced by a short note; FAQ/testimonial widgets are static markup.
-- Images still point at the Base44 file host. Move them to our own storage before relying on this site independently.
+- Images are now our own static WebP files (`dist/img`); the hero is still replaceable from the panel. Confirm the client owns the photos before the real site goes live.

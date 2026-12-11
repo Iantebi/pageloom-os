@@ -40,9 +40,11 @@ createServer(async (req, res) => {
     res.writeHead(200, { "Content-Type": isJs ? "text/javascript; charset=utf-8" : "text/html; charset=utf-8", "Cache-Control": "no-store" }).end(body); return;
   }
   // The DEAR•RA•MONA template copy (built locally into the git-ignored templates/dear-ra-mona/dist, see its README).
-  const dear = /^\/dear\/(|index\.html|style\.css|pageloom-connect\.js)$/.exec(u.pathname);
+  const dear = /^\/dear\/(|index\.html|style\.css|pageloom-connect\.js|img\/[A-Za-z0-9]+\.webp)$/.exec(u.pathname);
   if (dear) {
-    const file = dear[1] || "index.html", type = file.endsWith(".css") ? "text/css" : file.endsWith(".js") ? "text/javascript" : "text/html";
+    const file = dear[1] || "index.html";
+    if (file.startsWith("img/")) { try { res.writeHead(200, { "Content-Type": "image/webp", "Cache-Control": "no-store" }).end(await readFile(new URL(`../templates/dear-ra-mona/dist/${file}`, import.meta.url))); } catch { res.writeHead(404).end(); } return; }
+    const type = file.endsWith(".css") ? "text/css" : file.endsWith(".js") ? "text/javascript" : "text/html";
     try { res.writeHead(200, { "Content-Type": `${type}; charset=utf-8`, "Cache-Control": "no-store" }).end((await readFile(new URL(`../templates/dear-ra-mona/dist/${file}`, import.meta.url), "utf8")).replace("__API_ORIGIN__", apiOrigin)); }
     catch { res.writeHead(404).end("build the template first: templates/dear-ra-mona/README.md"); }
     return;
