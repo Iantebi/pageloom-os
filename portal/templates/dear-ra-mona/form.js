@@ -4,7 +4,7 @@
 const SITE_ID = /^[A-Za-z0-9_-]{32}$/;
 const MSG = {
   name: "נשמח לדעת איך קוראים לך.", phone: "אפשר להשאיר מספר טלפון תקין, כדי שאוכל לחזור אלייך.", email: "כתובת האימייל לא נראית תקינה.",
-  message: "כמה מילים על מה שאת מחפשת יעזרו לי לחזור אלייך מדויקת.", failed: "משהו לא עבד בשליחה. אפשר לנסות שוב, או לכתוב לי בוואטסאפ.", busy: "נשלחו הרבה פניות ממכשיר זה. אפשר לנסות שוב מאוחר יותר, או לכתוב לי בוואטסאפ.",
+  message: "כמה מילים על מה שאת מחפשת יעזרו לי לחזור אלייך מדויקת.", consent: "כדי לשלוח צריך לאשר שהפרטים יישמרו לצורך מענה לפנייה.", failed: "משהו לא עבד בשליחה. אפשר לנסות שוב, או לכתוב לי בוואטסאפ.", busy: "נשלחו הרבה פניות ממכשיר זה. אפשר לנסות שוב מאוחר יותר, או לכתוב לי בוואטסאפ.",
 };
 
 /** Pure: returns the payload to send, or { error } with the message to show. Same rules as the original page. */
@@ -14,7 +14,7 @@ export function buildPayload(v) {
   if (!/^[0-9+\-\s()]{7,20}$/.test(phone)) return { error: MSG.phone };
   if (email && !/^\S+@\S+\.\S+$/.test(email)) return { error: MSG.email };
   if (message.length < 5) return { error: MSG.message };
-  // The page shows "details are kept only to answer the enquiry" next to the button; sending is the visitor's own action.
+  if (v.consent !== true) return { error: MSG.consent }; // an explicit tick is required; it is never assumed
   return { payload: { name, phone, ...(email ? { email } : {}), message, consent: true, website: v.website || "" } };
 }
 
@@ -27,7 +27,7 @@ export function wire(root = document) {
   const val = id => form.querySelector("#" + id)?.value ?? "";
   form.addEventListener("submit", async e => {
     e.preventDefault(); show("");
-    const r = buildPayload({ name: val("dear-name"), phone: val("dear-phone"), email: val("dear-email"), message: val("dear-message"), website: val("dear-website") });
+    const r = buildPayload({ name: val("dear-name"), phone: val("dear-phone"), email: val("dear-email"), message: val("dear-message"), website: val("dear-website"), consent: form.querySelector("#dear-consent")?.checked === true });
     if (r.error) return show(r.error);
     if (!SITE_ID.test(siteId)) return show(MSG.failed);
     btn.disabled = true; btn.textContent = "שולחת...";

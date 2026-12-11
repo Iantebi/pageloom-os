@@ -64,7 +64,7 @@ once('לקבלת הצעת מחיר<svg', '<span data-pl-label-for="ctaText">לק
 
 // --- enquiry form: the original markup stays; form.js (shared logic, no client content) wires it to the portal ---
 once(/<form [^>]*>/.exec(html)?.[0] ?? "<<no form>>", (/<form [^>]*>/.exec(html)?.[0] ?? "").replace("<form ", "<form data-pl-form=\"enquiry\" "));
-once(/<button type="submit"/.exec(html)?.[0] ?? "<<no button>>", "<p role=\"alert\" data-pl-form-error hidden class=\"mt-4 text-[0.9rem] leading-relaxed text-[hsl(var(--destructive))]\"></p><button type=\"submit\"");
+once(/<button type="submit"/.exec(html)?.[0] ?? "<<no button>>", "<label for=\"dear-consent\" class=\"mt-5 flex items-start gap-3 text-[0.85rem] leading-relaxed text-[hsl(var(--umber))]/70\"><input id=\"dear-consent\" type=\"checkbox\" required aria-required=\"true\" class=\"mt-1 h-4 w-4 shrink-0 accent-[hsl(var(--cherry))]\"><span>אני מאשרת שהפרטים שאמלא יישמרו לצורך מענה לפנייה בלבד. <span aria-hidden=\"true\">*</span></span></label><p role=\"alert\" data-pl-form-error hidden class=\"mt-4 text-[0.9rem] leading-relaxed text-[hsl(var(--destructive))]\"></p><button type=\"submit\"");
 if (!/role="status"/.test(sentHtml) || !/<h3 /.test(sentHtml)) { console.error("sent-state markup not found"); process.exit(1); }
 html += `<template id="pl-enquiry-sent">${sentHtml}</template>`;
 

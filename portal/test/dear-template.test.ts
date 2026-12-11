@@ -35,7 +35,7 @@ describe.skipIf(!built)("dear-ra-mona built page (local only)", () => {
     for (const i of imgs) expect(existsSync(new URL(`../templates/dear-ra-mona/dist/${i}`, import.meta.url)), i).toBe(true);
   });
   it("has the real enquiry form wired for form.js (all five fields, honeypot, error slot, thank-you template), and no leftover stub", () => {
-    for (const id of ["dear-name", "dear-phone", "dear-email", "dear-message", "dear-website"]) expect(html).toContain(`id="${id}"`);
+    for (const id of ["dear-name", "dear-phone", "dear-email", "dear-message", "dear-consent", "dear-website"]) expect(html).toContain(`id="${id}"`);
     expect(html).toContain('data-pl-form="enquiry"'); expect(html).toContain('data-pl-form-error'); expect(html).toContain('<template id="pl-enquiry-sent">');
     expect(html).not.toContain("data-pl-stub");
   });
@@ -47,12 +47,13 @@ describe.skipIf(!built)("dear-ra-mona built page (local only)", () => {
   });
 });
 
-describe("form.js payload rules (same as the original page)", () => {
-  it("accepts a valid enquiry, omits an empty email, always carries consent and the honeypot", async () => {
+describe("form.js payload rules (same as the original page, plus an explicit consent tick)", () => {
+  it("accepts a valid enquiry, omits an empty email, and needs consent === true", async () => {
     // @ts-expect-error plain browser module (no types); its top level only wires a form when a document exists
-    const { buildPayload } = (await import("../templates/dear-ra-mona/form.js")) as { buildPayload: (v: Record<string, string>) => { payload?: Record<string, unknown>; error?: string } };
-    expect(buildPayload({ name: " דנה ", phone: "050-1234567", email: "", message: "שלום וברכה" }).payload).toEqual({ name: "דנה", phone: "050-1234567", message: "שלום וברכה", consent: true, website: "" });
-    expect(buildPayload({ name: "דנה", phone: "050-1234567", email: "a@b.co", message: "שלום וברכה" }).payload).toMatchObject({ email: "a@b.co" });
-    for (const bad of [{ name: "א" }, { phone: "abc" }, { email: "x" }, { message: "קצר" }]) expect(buildPayload({ name: "דנה", phone: "050-1234567", email: "", message: "שלום וברכה", ...bad }).error).toBeTruthy();
+    const { buildPayload } = (await import("../templates/dear-ra-mona/form.js")) as { buildPayload: (v: Record<string, unknown>) => { payload?: Record<string, unknown>; error?: string } };
+    const ok = { name: " דנה ", phone: "050-1234567", email: "", message: "שלום וברכה", consent: true };
+    expect(buildPayload(ok).payload).toEqual({ name: "דנה", phone: "050-1234567", message: "שלום וברכה", consent: true, website: "" });
+    expect(buildPayload({ ...ok, email: "a@b.co" }).payload).toMatchObject({ email: "a@b.co" });
+    for (const bad of [{ name: "א" }, { phone: "abc" }, { email: "x" }, { message: "קצר" }, { consent: false }, { consent: undefined }, { consent: "true" }]) expect(buildPayload({ ...ok, ...bad }).error).toBeTruthy();
   });
 });
