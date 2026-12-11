@@ -76,3 +76,9 @@ export function registerEnquiryRoutes(app: Express, limits: { enquiryIp: LimitCo
     } catch { fail(res, 500, "INTERNAL"); }
   });
 }
+
+/** Newest first, capped. Only the known plain-text fields leave the server (never the ip hash); the caller must render them as text. */
+export async function listEnquiries(tenantId: string) {
+  const snap = await db.collection(`tenants/${tenantId}/enquiries`).orderBy("createdAt", "desc").limit(100).get();
+  return snap.docs.map(d => { const v = d.data() as Partial<Enquiry>; return { id: d.id, name: v.name ?? "", email: v.email ?? "", phone: v.phone ?? "", occasion: v.occasion ?? "", guests: v.guests ?? "", location: v.location ?? "", message: v.message ?? "", status: v.status ?? "new", createdAt: v.createdAt ?? "" }; });
+}

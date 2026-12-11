@@ -12,7 +12,7 @@ import type { UploadSlots } from "./upload-url.js";
 import { claimInvitation, createInvitation } from "./invitations.js";
 import { DEFAULT_LIMITS, rateLimit, type LimitName, type Limits } from "./rate-limit.js";
 import { provisionTenant } from "./tenants.js";
-import { registerEnquiryRoutes } from "./enquiries.js";
+import { listEnquiries, registerEnquiryRoutes } from "./enquiries.js";
 import { registerPublicRoutes } from "./public-site.js";
 import { assertWebAuth, meHandler, registerConfig, registerDevLogin, registerStatic, uiCsp, uiHeaders, type WebAuth } from "./ui.js";
 import { processQuarantined, type Processor } from "./processing.js";
@@ -75,6 +75,7 @@ export function createApp(deps: Partial<Deps> = {}) {
   const site = "/api/tenants/:tenantId/sites/:siteId";
   app.get(`${site}/content`, guarded("content.read", (_r, _p, t, s) => getContent(t, s)));
   app.put(`${site}/draft`, guarded("content.edit", (r, p, t, s) => saveDraft(t, s, p, r.body)));
+  app.get("/api/tenants/:tenantId/enquiries", guarded("enquiries.read", (_r, _p, t) => listEnquiries(t))); // read-only; same access as the site's own content
   app.post(`${site}/publish`, guarded("content.publish", (_r, p, t, s) => publish(t, s, p, store), 201));
   app.get(`${site}/versions`, guarded("content.read", (_r, _p, t, s) => listVersions(t, s)));
   app.post(`${site}/restore/:version`, guarded("content.restore", (r, p, t, s) => {

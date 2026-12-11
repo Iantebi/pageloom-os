@@ -72,3 +72,5 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .landing.mobile .lp-sec { padding: 16px; } .landing.mobile .lp-gallery { grid-template-columns: 1fr 1fr; padding: 16px; } .landing.mobile .lp-foot { padding: 16px; }
 .grid > * { min-width: 0; } /* a wide child (the desktop preview) must not stretch the column; it is scaled to fit instead */
 .pv, .pv-stage { max-width: 100%; }
+
+ul.enqs li.enq { display:block; } .enq-head { display:flex; justify-content:space-between; gap:8px; } .enq-contact { margin:2px 0; unicode-bidi:plaintext; text-align:start; } .enq-msg { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }

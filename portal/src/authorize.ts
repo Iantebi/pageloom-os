@@ -6,9 +6,9 @@ import { db } from "./firebase.js";
  * Tenant scope is always checked against the server-side membership, never against a client claim.
  */
 const ROLE_ACTIONS: Record<Member["role"], ReadonlySet<Action>> = {
-  owner: new Set<Action>(["content.read", "content.edit", "content.publish", "content.restore", "audit.read", "tenant.freeze", "tenant.create", "invite.create", "backup.run", "backup.restore", "accounts.backup", "accounts.restore"]),
-  admin: new Set<Action>(["content.read", "content.edit", "content.publish", "content.restore", "audit.read", "tenant.freeze", "invite.create"]),
-  client: new Set<Action>(["content.read", "content.edit", "content.publish", "content.restore"]),
+  owner: new Set<Action>(["enquiries.read", "content.read", "content.edit", "content.publish", "content.restore", "audit.read", "tenant.freeze", "tenant.create", "invite.create", "backup.run", "backup.restore", "accounts.backup", "accounts.restore"]),
+  admin: new Set<Action>(["enquiries.read", "content.read", "content.edit", "content.publish", "content.restore", "audit.read", "tenant.freeze", "invite.create"]),
+  client: new Set<Action>(["enquiries.read", "content.read", "content.edit", "content.publish", "content.restore"]),
 };
 
 export function hasTenantAccess(member: Member, tenantId: string): boolean {

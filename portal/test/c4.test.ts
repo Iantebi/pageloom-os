@@ -89,7 +89,7 @@ describe("tenant provisioning (owner-only, idempotent, self-checked)", () => {
   let newId = "";
   it("creates an active tenant after the isolation self-check, and retries are idempotent", async () => {
     const r = await api.call(owner.token, "POST", "/api/tenants", def);
-    expect(r.status).toBe(201); expect(r.body.data.status).toBe("active"); expect(r.body.data.checks).toBe(2 /* tenants */ * 2 /* roles */ * 9 /* actions */);
+    expect(r.status).toBe(201); expect(r.body.data.status).toBe("active"); expect(r.body.data.checks).toBe(2 /* tenants */ * 2 /* roles */ * 10 /* actions */);
     newId = r.body.data.tenantId;
     const again = await api.call(owner.token, "POST", "/api/tenants", def);
     expect(again.body.data).toMatchObject({ tenantId: newId, reused: true });

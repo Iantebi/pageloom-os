@@ -21,7 +21,7 @@ const provisionInput = z.object({
   schema: z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,31}$/), fieldDef).refine(s => { const n = Object.keys(s).length; return n >= 1 && n <= 50; }),
 }).strict();
 
-const TENANT_ACTIONS: Action[] = ["content.read", "content.edit", "content.publish", "content.restore", "audit.read", "tenant.freeze", "invite.create", "backup.run", "backup.restore"];
+const TENANT_ACTIONS: Action[] = ["enquiries.read", "content.read", "content.edit", "content.publish", "content.restore", "audit.read", "tenant.freeze", "invite.create", "backup.run", "backup.restore"];
 type AuthorizeFn = typeof authorize;
 const synthetic = (role: "client" | "admin", tenantId: string): Principal => ({ uid: `selfcheck-${role}`, role, member: { role, tenantIds: [tenantId] }, mfaOk: true });
 

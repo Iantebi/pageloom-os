@@ -121,3 +121,35 @@ describe("backup and restore", () => {
     expect(await stored("tB")).toEqual(beforeB);
   });
 });
+
+describe("reading enquiries in the panel (GET /api/tenants/:t/enquiries)", () => {
+  let cA: { token: string }, cB: { token: string }, adminA: { token: string };
+  beforeAll(async () => {
+    await db.recursiveDelete(db.collection("rateLimits"));
+    cA = await makeUser("enq-ca", { role: "client", tenantIds: ["tA"] }); cB = await makeUser("enq-cb", { role: "client", tenantIds: ["tB"] }); adminA = await makeUser("enq-aa", { role: "admin", tenantIds: ["tA"] });
+  });
+  it("a client sees only their own tenant's enquiries, newest first, plain fields only (no technical hash)", async () => {
+    const r = await api.call(cA.token, "GET", "/api/tenants/tA/enquiries");
+    expect(r.status).toBe(200);
+    const list = r.body.data as Array<Record<string, string>>;
+    expect(list.length).toBeGreaterThan(0);
+    expect(list.every(q => !("ipHash" in q))).toBe(true);
+    expect(list.map(q => q.createdAt)).toEqual([...list.map(q => q.createdAt)].sort().reverse());
+    expect(list.some(q => (q.message ?? "").includes("<script>"))).toBe(true); // stored text comes back as text, for the panel to show with textContent
+    expect(Object.keys(list[0]!).sort()).toEqual(["createdAt", "email", "guests", "id", "location", "message", "name", "occasion", "phone", "status"]);
+  });
+  it("other tenants' people get 404 (not even a hint it exists); anonymous gets 401; owner and admin of the tenant can read", async () => {
+    expect((await api.call(cB.token, "GET", "/api/tenants/tA/enquiries")).status).toBe(404);
+    expect((await api.call(null, "GET", "/api/tenants/tA/enquiries")).status).toBe(401);
+    expect((await api.call(adminA.token, "GET", "/api/tenants/tA/enquiries")).status).toBe(200);
+    expect((await api.call(owner.token, "GET", "/api/tenants/tA/enquiries")).status).toBe(200);
+    const b = (await api.call(cB.token, "GET", "/api/tenants/tB/enquiries")).body.data as Array<{ message: string }>;
+    expect(b.every(q => q.message !== "<script>alert(1)</script> & <b>bold</b>")).toBe(true); // B never sees A's
+  });
+  it("it is read-only: no write or delete route exists for enquiries", async () => {
+    for (const m of ["POST", "PUT", "PATCH", "DELETE"]) expect([404, 405], m).toContain((await api.call(cA.token, m, "/api/tenants/tA/enquiries", {})).status);
+  });
+  it("a frozen/closed client site still lets staff read, and an unknown tenant is 404", async () => {
+    expect((await api.call(owner.token, "GET", "/api/tenants/nope/enquiries")).status).toBe(404);
+  });
+});

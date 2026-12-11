@@ -153,9 +153,24 @@ async function loadSite() {
     const c = await api("GET", `${siteBase()}/content`);
     schema = c.schema; values = { ...c.draft.values }; draftVersion = c.draft.version; published = c.published;
     const v = await api("GET", `${siteBase()}/versions`);
+    await loadEnquiries();
     renderEditor(root, c, v);
   } catch (e) { if (e.message !== "UNAUTH") root.replaceChildren(banner("error", errText(e.code))); }
 }
+
+let enquiries = [], enquiriesFailed = false;
+async function loadEnquiries() {
+  enquiriesFailed = false;
+  try { enquiries = await api("GET", `/api/tenants/${encodeURIComponent(current.tenantId)}/enquiries`); }
+  catch (e) { if (e.message === "UNAUTH") throw e; enquiries = []; enquiriesFailed = true; } // the editor must keep working even if this list cannot load
+}
+const enquiryItem = q => h("li", { class: "enq" },
+  h("div", { class: "enq-head" }, h("strong", {}, q.name), h("span", { class: "help" }, q.createdAt ? new Date(q.createdAt).toLocaleString(lang === "he" ? "he-IL" : "en-GB") : "")),
+  h("div", { class: "enq-contact", dir: "ltr" }, [q.phone, q.email].filter(Boolean).join(" · ")),
+  [q.occasion, q.guests && `${t("enqGuests")}: ${q.guests}`, q.location].filter(Boolean).length ? h("div", { class: "help" }, [q.occasion, q.guests && `${t("enqGuests")}: ${q.guests}`, q.location].filter(Boolean).join(" · ")) : null,
+  h("p", { class: "enq-msg" }, q.message));
+const enquiriesCard = () => h("section", { class: "card", "aria-labelledby": "enqH" }, h("h2", { id: "enqH" }, t("enquiries")),
+  enquiriesFailed ? banner("error", t("enqFailed")) : h("ul", { class: "versions enqs" }, enquiries.length ? enquiries.map(enquiryItem) : [h("li", {}, t("noEnquiries"))]));
 
 const label = fieldLabel;
 function renderEditor(root, c, versions) {
@@ -198,7 +213,7 @@ function renderEditor(root, c, versions) {
   const vlist = h("ul", { class: "versions" }, versions.length ? versions.map(v => h("li", {}, h("span", {}, `${t("version")} ${v.version} · ${new Date(v.publishedAt).toLocaleString(lang === "he" ? "he-IL" : "en-GB")}`), h("button", { type: "button", class: "ghost", onclick: ev => confirmRestore(ev.target, v.version, root, msgBox) }, t("restore")))) : [h("li", {}, t("noVersions"))]);
   root.replaceChildren(h("div", { class: "grid" },
     h("section", { class: "card", "aria-labelledby": "edH" }, h("h2", { id: "edH" }, t("editing")), stateBox, h("p", { class: "help" }, t("editHelp")), msgBox, fields, h("div", { class: "row" }, pub, status), h("p", { class: "help" }, t("publishHelp"))),
-    h("div", {}, h("section", { class: "card", "aria-labelledby": "pvH" }, h("h2", { id: "pvH" }, t("preview")), prev), h("section", { class: "card", "aria-labelledby": "vH" }, h("h2", { id: "vH" }, t("versions")), vlist))));
+    h("div", {}, h("section", { class: "card", "aria-labelledby": "pvH" }, h("h2", { id: "pvH" }, t("preview")), prev), h("section", { class: "card", "aria-labelledby": "vH" }, h("h2", { id: "vH" }, t("versions")), vlist), enquiriesCard())));
   refreshState();
 }
 
