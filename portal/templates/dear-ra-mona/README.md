@@ -16,9 +16,11 @@ headline (first line of the h1), subtitle (hero paragraph), hero (hero backgroun
 aboutText (first paragraph of the story section). Everything else, including every button target (WhatsApp, phone, e-mail,
 Instagram, `#contact`), is fixed markup the connector never touches.
 
+## Decisions (owner, 2026-12-11)
+- Hero: the Hebrew `DearHero` stays; the English Drift video hero is not used.
+- The gold second headline line stays fixed text (only the first line is editable).
+
 ## Differences from the live Base44 page (to review before connecting the real site)
-- The source `/` route renders an English "Drift" video hero (`DriftHero`) above the Hebrew sections, which looks like left-over
-  from another template. This copy uses the Hebrew `DearHero` instead.
+- The source `/` route renders an English "Drift" hero above the Hebrew sections (left-over from another template); this copy uses `DearHero` (decided).
 - The enquiry form (server function on Base44) is replaced by a short note; FAQ/testimonial widgets are static markup.
 - Images still point at the Base44 file host. Move them to our own storage before relying on this site independently.
-- The gold second line of the headline ("מצאי מקום לסיפור שלך") is fixed text.
