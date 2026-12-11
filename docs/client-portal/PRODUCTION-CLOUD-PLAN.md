@@ -100,3 +100,19 @@
 3. **תקציב:** `portal-backup-35ILS` הקיים מכסה את הפרויקט הזה, ו־`portal-prod-35ILS` מכסה את הייצור. אין צורך בהרחבה.
 4. **הרשאות בין פרויקטים:** חשבון השירות של הייצור יקבל על הדלי רק `objectCreator` ו־`objectViewer` (כמו בפיילוט), ללא מחיקה או דריסה.
 5. **סיכון משותף:** פרויקט אחד משרת גם פיילוט וגם ייצור. מחיקה, שינוי lien או שינוי IAM בו משפיעים על שניהם, ולכן כל שינוי בו ייעשה בשלב מסומן בנפרד.
+
+## 11. P2a בפירוט: Firestore בייצור (בקשה לאישור; טרם בוצע)
+**בדיקות שנעשו (קריאה בלבד, 2026-12-11):** בפיילוט: מסד `(default)`, `europe-west1`, Native, מוגן מפני מחיקה, PITR מופעל, `freeTier: true`. בייצור: Firestore API עדיין כבוי ואין מסד.
+**ממצא חדש (דורש תיקון ב־P2a):** שאילתת יומן הביקורת (`/api/tenants/:t/audit`: `where tenantId == … orderBy at desc`) דורשת **אינדקס מורכב** ב־Firestore אמיתי. באמולטור הוא לא נדרש, ולכן לא נתפס בבדיקות. בפיילוט אין שום אינדקס מורכב, כלומר הנקודה הזו כנראה נכשלת שם (נקודה של צוות בלבד, לא של הלקוח). ב־P2a ייווצר האינדקס בייצור, ובנפרד (באישור משלו) אפשר ליצור אותו בפיילוט. שאילתות הגרסאות, הפניות והנכסים משתמשות באינדקסים חד־שדיים אוטומטיים.
+**הפקודות, לפי סדר (כולן עם `--project=pageloom-portal-prod` מפורש; ברירת המחדל של gcloud היא `pageloom-os-production`):**
+1. `gcloud services enable firestore.googleapis.com firebaserules.googleapis.com firebase.googleapis.com --project=pageloom-portal-prod`
+2. `firebase projects:addfirebase pageloom-portal-prod`: נדרש לפריסת החוקים ולשלבים P2b ו־P5 (כמו בפיילוט).
+3. `gcloud firestore databases create --database="(default)" --location=europe-west1 --type=firestore-native --delete-protection --enable-pitr --project=pageloom-portal-prod` (אמת דגלים מול `--help` לפני הרצה).
+4. מתוך `portal/`: `firebase deploy --only firestore:rules --project pageloom-portal-prod --dry-run` ואז בפועל. תוכן החוקים: `allow read, write: if false` לכל הנתיבים (רק Admin SDK). לא נפרסים Hosting או Storage, ולכן ה־`firebase.json` (שבו `hosting.site` קבוע לפיילוט) לא נוגע בייצור.
+5. `gcloud firestore indexes composite create --collection-group=auditLog --query-scope=collection --field-config=field-path=tenantId,order=ascending --field-config=field-path=at,order=descending --project=pageloom-portal-prod`
+**אימות (קריאה בלבד):** תיאור המסד (אזור, Native, הגנת מחיקה, PITR), רשימת APIs מופעלים (4 בלבד: budgets, firestore, firebaserules, firebase), גרסת החוקים, האינדקס במצב READY, וקריאה לא מאומתת ל־REST של Firestore בפרויקט נדחית (401/403). IAM לא השתנה.
+**עלות:** מסד ראשון בפרויקט זכאי למכסה החינמית (1 GiB, 50K קריאות ו־20K כתיבות ביום). מסד ריק עם PITR: כמעט 0 ₪. הוא יגדל עם השימוש, והתקציב (35 ₪) והתראותיו ממשיכים לשמור.
+**ביטול:** ביטול הגנת המחיקה (`gcloud firestore databases update --no-delete-protection`) ומחיקת המסד הריק, כיבוי ה־APIs, או מחיקת הפרויקט. אין נתונים בשלב זה.
+**לא ייעשה:** Identity Platform (P2b), חשבונות שירות (P3), דליים (P4), פריסה (P5), נתונים, IAM, או נגיעה בפיילוט/`pageloom-os-production`/`pageloom-portal-backup`.
+**נקודה לפני P5 (לא P2a):** `firebase.json` מכיל `hosting.site: "pageloom-portal-pilot"`. לפני פריסת Hosting בייצור יש להפוך זאת לפרמטר (או לקובץ תצורה נפרד לייצור), אחרת הפקודה תכוון לאתר הפיילוט. אתקן בקוד מקומי לפני P5.
+**נוסח האישור הנדרש:** `APPROVE PORTAL PROD: P2a FIRESTORE (project=pageloom-portal-prod, region=europe-west1)`
