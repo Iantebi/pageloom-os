@@ -1,0 +1,88 @@
+{
+  "headline": {
+    "type": "text",
+    "maxLength": 60,
+    "clientEditable": true,
+    "label": {
+      "he": "כותרת ראשית",
+      "en": "Main headline"
+    },
+    "help": {
+      "he": "השורה הראשונה והגדולה בראש הדף. השורה הזהובה מתחתיה קבועה.",
+      "en": "The big first line at the top. The gold line under it is fixed."
+    },
+    "group": {
+      "he": "אזור פתיחה",
+      "en": "Opening area"
+    },
+    "required": true
+  },
+  "subtitle": {
+    "type": "text",
+    "maxLength": 300,
+    "clientEditable": true,
+    "label": {
+      "he": "כותרת משנה",
+      "en": "Intro paragraph"
+    },
+    "help": {
+      "he": "הפסקה שמתחת לכותרת: מי את ומה את עושה.",
+      "en": "The paragraph under the headline: who you are and what you do."
+    },
+    "group": {
+      "he": "אזור פתיחה",
+      "en": "Opening area"
+    }
+  },
+  "hero": {
+    "type": "image",
+    "maxLength": 0,
+    "clientEditable": true,
+    "label": {
+      "he": "תמונה ראשית",
+      "en": "Main image"
+    },
+    "help": {
+      "he": "התמונה ברקע אזור הפתיחה.",
+      "en": "The background image of the opening area."
+    },
+    "group": {
+      "he": "אזור פתיחה",
+      "en": "Opening area"
+    }
+  },
+  "ctaText": {
+    "type": "text",
+    "maxLength": 30,
+    "clientEditable": true,
+    "label": {
+      "he": "טקסט הכפתור הראשי",
+      "en": "Main button text"
+    },
+    "help": {
+      "he": "המילים על הכפתור הראשי. היעד של הכפתור קבוע ולא משתנה.",
+      "en": "The words on the main button. Where it leads is fixed."
+    },
+    "group": {
+      "he": "אזור פתיחה",
+      "en": "Opening area"
+    }
+  },
+  "aboutText": {
+    "type": "text",
+    "maxLength": 400,
+    "clientEditable": true,
+    "label": {
+      "he": "טקסט אודות",
+      "en": "About text"
+    },
+    "help": {
+      "he": "הפסקה הראשונה בסיפור שבהמשך הדף.",
+      "en": "The first paragraph of the story further down the page."
+    },
+    "group": {
+      "he": "אזור אודות",
+      "en": "About area"
+    }
+  }
+}

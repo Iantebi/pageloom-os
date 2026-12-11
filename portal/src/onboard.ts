@@ -11,7 +11,7 @@ import { provisionTenant } from "./tenants.js";
  * then create a personal invitation. Pure server-side logic shared by the command line tool and the tests; it never sends mail.
  * The raw invitation token exists only in the return value - hand the link to the client yourself (or through a mail tool you trust).
  */
-const TEMPLATES = ["landing-basic"] as const;
+const TEMPLATES = ["landing-basic", "dear-ra-mona"] as const;
 export type TemplateName = (typeof TEMPLATES)[number];
 export const templateSchema = (t: string) => {
   if (!(TEMPLATES as readonly string[]).includes(t)) throw new Error(`unknown template "${t}" (known: ${TEMPLATES.join(", ")})`);

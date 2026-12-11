@@ -23,3 +23,9 @@ ui-debug.log*
 *.local
 *.log
 .DS_Store
+
+# Client template material (real client content: never commit; see portal/templates/dear-ra-mona/README.md)
+portal/templates/dear-ra-mona/source/
+portal/templates/dear-ra-mona/dist/
+portal/templates/dear-ra-mona/node_modules/
+portal/templates/dear-ra-mona/.build/

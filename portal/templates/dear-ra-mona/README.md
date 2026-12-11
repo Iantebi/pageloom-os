@@ -1,0 +1,24 @@
+# DEAR•RA•MONA template (first real client template)
+
+**The content of this template is client material and is NOT committed** (public repository; see the root `CLAUDE.md`
+backup policy). Git-ignored here: `source/`, `dist/`, `node_modules/`, `.build/`. Committed: `build.mjs`, `package.json`,
+`schema.json`, this file.
+
+## Rebuild
+1. Extract the private backup (read-only source: `pageloom-os-backups/base44-source-20261210/dear-ra-mona/dear-ra-mona.tgz`)
+   into an empty folder, then copy into `source/`: `src/components/dear/`, `src/lib/dear-content.js`,
+   `src/lib/site-content.js`, `src/index.css`, `tailwind.config.js` (keeping the same relative paths).
+2. `npm install` (build tooling only), then `node build.mjs` -> `dist/index.html`, `style.css`, `pageloom-connect.js`.
+3. Local view: `portal/run-demo.ps1`, then `http://127.0.0.1:8788/dear/?site=<public id>`.
+
+## What is editable from the panel (schema.json)
+headline (first line of the h1), subtitle (hero paragraph), hero (hero background image), ctaText (text of the main hero button),
+aboutText (first paragraph of the story section). Everything else, including every button target (WhatsApp, phone, e-mail,
+Instagram, `#contact`), is fixed markup the connector never touches.
+
+## Differences from the live Base44 page (to review before connecting the real site)
+- The source `/` route renders an English "Drift" video hero (`DriftHero`) above the Hebrew sections, which looks like left-over
+  from another template. This copy uses the Hebrew `DearHero` instead.
+- The enquiry form (server function on Base44) is replaced by a short note; FAQ/testimonial widgets are static markup.
+- Images still point at the Base44 file host. Move them to our own storage before relying on this site independently.
+- The gold second line of the headline ("מצאי מקום לסיפור שלך") is fixed text.
