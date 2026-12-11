@@ -15,7 +15,7 @@
 ## 1. החלטות שנדרשות ממך לפני P1
 | # | החלטה | המלצה |
 |---|---|---|
-| 1 | מזהי הפרויקטים | `pageloom-portal-prod` ופרויקט גיבוי נפרד `pageloom-portal-prod-backup` |
+| 1 | מזהי הפרויקטים (נקבע, ראו סעיף 7) | `pageloom-portal-prod` ופרויקט גיבוי נפרד `pageloom-portal-prod-backup` |
 | 2 | חשבון חיוב ותקרה | אותו חשבון עסקי (`01A8E2-7B52CC-B34876`, ₪), תקציב מסונן לפרויקט, התחלה ב־35 ₪ לחודש עם התראות 30/50/80/100%, ובחינה מחדש אחרי החודש הראשון |
 | 3 | אזור | `europe-west1` (כמו בפיילוט) |
 | 4 | כתובות | כתובת לפאנל (למשל `portal.<דומיין>`) וכתובת לאתר הלקוחה. הדומיינים נקבעים אצלך, ו־DNS הוא שלב נפרד (P8) |
@@ -56,3 +56,26 @@
 
 ## 6. איך נתקדם
 אני אציג כל שלב עם הפקודות המדויקות, הרשאות ועלות מעודכנת, ואחכה לנוסח האישור של אותו שלב. אין שרשור של שלבים בלי אישור, ואין הסקה מאישור קודם.
+
+## 7. החלטות שנקבעו (2026-12-11, לפי ההמלצות בסעיף 1)
+פרויקטים `pageloom-portal-prod` ו־`pageloom-portal-prod-backup` · חשבון חיוב `01A8E2-7B52CC-B34876` (₪), תקציב 35 ₪ לחודש מסונן לשני הפרויקטים, התראות 30/50/80/100% ותחזית 100% · אזור `europe-west1` · הנתיב הציבורי דרך Hosting כמטמון · הזמנות ידניות בשלב הראשון · נעילת Retention בגיבוי רק אחרי חודש גיבויים תקינים ובאישור נפרד · שמות הדומיינים (סעיף 1 פריט 4) טרם נמסרו ונדרשים רק ב־P8. **זו קביעת החלטות בלבד ואינה אישור של אף שלב.**
+
+## 8. P1 בפירוט (בקשה לאישור; טרם בוצע)
+מה ייעשה, לפי סדר, ורק אחרי הנוסח המדויק בסוף הסעיף. הפקודות מבוססות על E0 של הפיילוט (שבוצע בהצלחה), עם התיקונים שנלמדו שם.
+0. אימות לפני כל שינוי (קריאה בלבד): החשבון הפעיל ב־gcloud הוא `pageloom.studio@gmail.com`, הוא `billing.admin` של החשבון, החשבון פתוח ובשקלים, ומזהי הפרויקטים פנויים.
+1. `gcloud projects create pageloom-portal-prod --name="PageLoom Portal Prod" --no-enable-cloud-apis` ואותו דבר ל־`pageloom-portal-prod-backup` (ללא Organization, כמו בפיילוט; אם יופיע Organization או Folder אעצור ואשאל).
+2. `gcloud billing projects link <פרויקט> --billing-account=01A8E2-7B52CC-B34876` לשניהם.
+3. `gcloud services enable billingbudgets.googleapis.com --project=pageloom-portal-prod`: ה־API היחיד שיופעל ב־P1.
+4. `gcloud billing budgets create --billing-account=01A8E2-7B52CC-B34876 --display-name=portal-prod-35ILS --budget-amount=35ILS` עם סינון לשני הפרויקטים, ספי 30/50/80/100% ותחזית 100%, ברירת המחדל של Google (מייל למנהלי החיוב). הקריאה תרוץ עם `--billing-project=pageloom-portal-prod`.
+5. אימות בקריאה בלבד: `billing projects describe` לשניהם, `billing budgets list`, ורשימת ה־APIs המופעלים (רק `billingbudgets`).
+
+**לא ייעשה ב־P1:** הפעלת שירותים אחרים, חשבונות שירות, דליים, Firestore, Identity Platform, פריסה, DNS, או נתונים כלשהם. לא נוגעים בתקציבים הקיימים בחשבון ולא ב־`pageloom-os-production` או בפיילוט.
+
+**הערות ביצוע מהפיילוט:** פקודות עם שמות שמכילים רווח ירוצו ב־PowerShell; יצירת התקציב עשויה להידחות כמה דקות עד שהרשאות הפרויקט מתפשטות (ניסיון חוזר, לא עקיפה).
+
+**ביטול:** מחיקת התקציב, `gcloud billing projects unlink` ו־`gcloud projects delete` לשניהם (שחזור 30 יום). לא נוצרים נתונים.
+
+**עלות:** פרויקטים ריקים ללא שירותים אינם מחויבים. התקרה 35 ₪ לחודש היא תקציב והתראה, לא חסימה אוטומטית.
+
+**נוסח האישור הנדרש (בהודעה נפרדת שלך):**
+`APPROVE PORTAL PROD: P1 PROJECT + BUDGET (billing=01A8E2-7B52CC-B34876, cap=35 ILS, projects=pageloom-portal-prod,pageloom-portal-prod-backup)`
