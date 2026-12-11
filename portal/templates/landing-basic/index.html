@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="he" dir="rtl" data-pl-api="__API_ORIGIN__" data-pl-site="">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>סטודיו דוגמה · תבנית PageLoom</title>
+<style>
+  :root{--ink:#1c2b2a;--accent:#b4532a;--paper:#fbf7f1;--card:#fff;--line:#e8dfd2}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--paper);line-height:1.6}
+  header.top{display:flex;justify-content:space-between;align-items:center;padding:16px 6vw;background:var(--ink);color:#fff}
+  header.top b{letter-spacing:.04em}
+  header.top nav a{color:#fff;opacity:.85;margin-inline-start:20px;text-decoration:none;font-size:.95rem}
+  .hero{display:grid;grid-template-columns:1.1fr 1fr;gap:40px;align-items:center;padding:56px 6vw}
+  .hero h1{font-size:clamp(2rem,5vw,3.2rem);line-height:1.15;margin:0 0 14px}
+  .hero p.lead{font-size:1.2rem;margin:0 0 24px;color:#41524f}
+  .btn{display:inline-block;padding:13px 28px;background:var(--accent);color:#fff;border-radius:999px;text-decoration:none;font-weight:600}
+  .hero figure{margin:0}
+  .hero img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:24px;box-shadow:0 18px 40px rgba(28,43,42,.18);background:var(--line)}
+  section.about{margin:0 6vw 48px;padding:32px;background:var(--card);border:1px solid var(--line);border-radius:20px}
+  section.about h2{margin:0 0 10px}
+  footer{padding:24px 6vw;background:var(--ink);color:#d9d2c5;font-size:.9rem;display:flex;justify-content:space-between}
+  @media (max-width:720px){.hero{grid-template-columns:1fr;padding:32px 6vw}header.top nav{display:none}}
+</style>
+</head>
+<body>
+<header class="top"><b>סטודיו דוגמה</b><nav><a href="#about">אודות</a><a href="#contact">צור קשר</a></nav></header>
+<main>
+  <section class="hero">
+    <div>
+      <h1 data-pl="headline">הכותרת הראשית שלך תופיע כאן</h1>
+      <p class="lead" data-pl="subtitle">משפט קצר שמסביר מה אתם עושים ולמי.</p>
+      <a class="btn" id="contact" href="#" data-pl="cta"><span data-pl-label-for="ctaText">יצירת קשר</span></a>
+    </div>
+    <figure><img data-pl="hero" alt="" src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='600'%3E%3Crect width='800' height='600' fill='%23e8dfd2'/%3E%3C/svg%3E"></figure>
+  </section>
+  <section class="about" id="about"><h2>אודות</h2><p data-pl="aboutText">כמה משפטים על העסק יופיעו כאן.</p></section>
+</main>
+<footer><span>© סטודיו דוגמה</span><span data-pl-status>טוען…</span></footer>
+<script type="module" src="pageloom-connect.js"></script>
+</body>
+</html>

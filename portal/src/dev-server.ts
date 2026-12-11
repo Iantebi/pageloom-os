@@ -33,6 +33,12 @@ const port = Number(process.env.PORTAL_PORT ?? 8787);
 const sitePort = Number(process.env.PORTAL_SITE_PORT ?? 8788), apiOrigin = `http://127.0.0.1:${port}`;
 createServer(async (req, res) => {
   const u = new URL(req.url ?? "/", "http://x");
+  // The PageLoom template copy (design file + connector), served from this "client domain" with the portal origin injected.
+  if (u.pathname === "/template/" || u.pathname === "/template/pageloom-connect.js") {
+    const isJs = u.pathname.endsWith(".js"), file = isJs ? "pageloom-connect.js" : "index.html";
+    const body = (await readFile(new URL(`../templates/landing-basic/${file}`, import.meta.url), "utf8")).replace("__API_ORIGIN__", apiOrigin);
+    res.writeHead(200, { "Content-Type": isJs ? "text/javascript; charset=utf-8" : "text/html; charset=utf-8", "Cache-Control": "no-store" }).end(body); return;
+  }
   if (u.pathname !== "/" && u.pathname !== "/index.html") { res.writeHead(404).end(); return; }
   const html = (await readFile(new URL("../demo-site/index.html", import.meta.url), "utf8")).replace("__API_ORIGIN__", apiOrigin).replace("__DEFAULT_SITE__", DEMO_PUBLIC_IDS.tA!);
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }).end(html);
