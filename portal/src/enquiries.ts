@@ -1,0 +1,78 @@
+import { createHash } from "node:crypto";
+import type { Express, Request, Response } from "express";
+import { z } from "zod";
+import { audit } from "./audit.js";
+import { db } from "./firebase.js";
+import { rateLimit, type LimitConfig } from "./rate-limit.js";
+
+/**
+ * Public enquiry form -> stored under the owning tenant: tenants/{t}/enquiries/{id}.
+ *   POST /public/:publicId/enquiry   (JSON only, no sign-in)
+ * The public id is resolved server-side (publicSites/{id}); a body can never name a tenant. Plain text only: nothing is ever
+ * interpreted as HTML, and the panel must render it with textContent. Abuse limits: per IP, per site, size cap, honeypot, consent.
+ * A browser may call it only from an origin listed in the site's `allowedOrigins` (preflight is refused otherwise).
+ */
+const ID = /^[A-Za-z0-9_-]{32}$/;
+const clean = (max: number) => z.string().max(max).transform(s => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim());
+export const enquiryInput = z.object({
+  name: clean(100).pipe(z.string().min(1)),
+  email: clean(254).pipe(z.union([z.literal(""), z.string().email()])).optional(),
+  phone: clean(30).pipe(z.union([z.literal(""), z.string().regex(/^[0-9+\-() ]{5,30}$/)])).optional(),
+  occasion: clean(60).optional(),
+  guests: clean(20).optional(),
+  location: clean(100).optional(),
+  message: clean(2000).optional(),
+  consent: z.literal(true),
+  website: z.string().max(200).optional(), // honeypot: real visitors never fill it
+}).strict().refine(v => !!v.email || !!v.phone, { message: "MISSING_CONTACT", path: ["email"] });
+
+export interface Enquiry { name: string; email: string; phone: string; occasion: string; guests: string; location: string; message: string; status: "new"; createdAt: string; ipHash: string }
+
+const fail = (res: Response, status: number, code: string) => void res.status(status).set("Cache-Control", "no-store").json({ error: { code } });
+
+export function registerEnquiryRoutes(app: Express, limits: { enquiryIp: LimitConfig; enquirySite: LimitConfig }) {
+  const route = "/public/:publicId/enquiry";
+  const ipKey = (r: Request) => r.ip ?? "unknown", siteKey = (r: Request) => String(r.params.publicId);
+  const allowed = async (publicId: string): Promise<{ tenantId: string; origins: string[] } | null> => {
+    if (!ID.test(publicId)) return null;
+    const map = (await db.doc(`publicSites/${publicId}`).get()).data();
+    if (!map || typeof map.tenantId !== "string" || typeof map.siteId !== "string") return null;
+    const origins = (await db.doc(`tenants/${map.tenantId}/sites/${map.siteId}`).get()).data()?.allowedOrigins;
+    return { tenantId: map.tenantId, origins: Array.isArray(origins) ? origins.filter((o): o is string => typeof o === "string") : [] };
+  };
+  const cors = (res: Response, origin: string | undefined, origins: string[]) => {
+    res.set("Vary", "Origin");
+    if (origin && origins.includes(origin)) res.set({ "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "600" });
+  };
+
+  app.options(route, async (req, res) => {
+    try { const s = await allowed(String(req.params.publicId)); cors(res, req.get("Origin"), s?.origins ?? []); res.status(204).end(); }
+    catch { res.status(204).end(); }
+  });
+
+  app.post(route, rateLimit("enquiryIp", limits.enquiryIp, ipKey), rateLimit("enquirySite", limits.enquirySite, siteKey), async (req: Request, res: Response) => {
+    res.set({ "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'" });
+    try {
+      const site = await allowed(String(req.params.publicId));
+      if (!site) return fail(res, 404, "NOT_FOUND");
+      cors(res, req.get("Origin"), site.origins);
+      if (!req.is("application/json")) return fail(res, 415, "JSON_REQUIRED");
+      const parsed = enquiryInput.safeParse(req.body);
+      if (!parsed.success) {
+        const missing = parsed.error.issues.some(i => i.message === "MISSING_CONTACT");
+        return fail(res, 400, missing ? "MISSING_CONTACT" : "INVALID_ENQUIRY");
+      }
+      const v = parsed.data;
+      if (v.website) return void res.status(201).json({ data: { ok: true } }); // bot: pretend success, store nothing
+      const tenant = (await db.doc(`tenants/${site.tenantId}`).get()).data();
+      if (!tenant || tenant.status !== "active") return fail(res, 404, "NOT_FOUND");
+      const doc: Enquiry = {
+        name: v.name, email: v.email ?? "", phone: v.phone ?? "", occasion: v.occasion ?? "", guests: v.guests ?? "", location: v.location ?? "", message: v.message ?? "",
+        status: "new", createdAt: new Date().toISOString(), ipHash: createHash("sha256").update(`${site.tenantId}:${req.ip ?? ""}`).digest("hex").slice(0, 16),
+      };
+      const ref = await db.collection(`tenants/${site.tenantId}/enquiries`).add(doc);
+      await audit({ actorUid: null, tenantId: site.tenantId, action: "enquiry.create", outcome: "allowed", detail: { id: ref.id } }).catch(() => undefined);
+      res.status(201).json({ data: { ok: true } });
+    } catch { fail(res, 500, "INTERNAL"); }
+  });
+}
