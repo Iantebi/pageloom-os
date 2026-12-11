@@ -79,3 +79,15 @@
 
 **נוסח האישור הנדרש (בהודעה נפרדת שלך):**
 `APPROVE PORTAL PROD: P1 PROJECT + BUDGET (billing=01A8E2-7B52CC-B34876, cap=35 ILS, projects=pageloom-portal-prod,pageloom-portal-prod-backup)`
+
+## 9. סטטוס P1: **בוצע חלקית** (2026-12-11, באישור `APPROVE PORTAL PROD: P1 PROJECT + BUDGET …`)
+**בדיקות קריאה לפני ההרצה:** החשבון הפעיל `pageloom.studio@gmail.com` (נוסף ל־`core/project` ברירת המחדל הוא `pageloom-os-production`, ולכן כל פקודה רצה עם `--project` מפורש); חשבון החיוב `PageLoom` פתוח ובשקלים, עם `roles/billing.admin`; אין Organization.
+**ממצא כפילות:** כבר קיים `pageloom-portal-backup` (מספר 642158234912, נוצר 2026-12-03), פרויקט הגיבוי של הפיילוט: חיוב מחובר, `firestore`, `firebaserules`, `storage`, דלי `pageloom-portal-backup-data` (europe-west1, retention 14 ימים **לא נעול**), תקציב נפרד `portal-backup-35ILS`. לכן **`pageloom-portal-prod-backup` לא נוצר**, לפי ההוראה לעצור.
+**מה נוצר:**
+- פרויקט `pageloom-portal-prod` (מספר 528826610064, ללא Organization, בעלים `pageloom.studio@gmail.com`), חיוב מחובר.
+- API יחיד מופעל: `billingbudgets.googleapis.com`.
+- תקציב `portal-prod-35ILS` (מזהה `866356f4-8ee5-45b7-bb2d-d70dd54b12a7`): 35 ₪ לחודש, מסונן ל־`pageloom-portal-prod` בלבד, התראות ב־30/50/80/100% ותחזית 100%, ברירת המחדל של Google (מייל למנהלי החיוב).
+**סטייה מהנוסח המאושר:** התקציב מכסה פרויקט אחד ולא שניים (פרויקט הגיבוי החדש לא נוצר). אפשר להרחיב אותו אחרי ההחלטה.
+**לא שונה:** `pageloom-os-production` (`billingbudgets` נשאר כבוי), הפיילוט, `pageloom-portal-backup`, התקציבים הקיימים. לא נוצרו חשבונות שירות, דליים, נתונים או IAM נוסף.
+**הערת ביצוע:** יצירת התקציב נכשלה בניסיון הראשון בגלל הפצת הרשאות, והצליחה בניסיון השני אחרי דקה.
+**החלטה פתוחה לפני P4/P6:** להשתמש ב־`pageloom-portal-backup` הקיים כפרויקט הגיבוי של הייצור (צריך להפריד לפי קידומת דלי, ולהחליט אם retention של 14 יום מספיק), או ליצור `pageloom-portal-prod-backup` נפרד, ולהרחיב בהתאם את התקציב.
