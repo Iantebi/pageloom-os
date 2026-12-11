@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "firebase emulators:exec --only auth,firestore,storage --project demo-pageloom-portal \"vitest run\"",
     "test:unit": "vitest run test/unit",
+    "onboard": "tsx scripts/onboard-client.ts",
     "scan:secrets": "node scripts/scan-secrets.mjs",
     "build:client": "node scripts/build-client.mjs",
     "live-check": "tsx live/run.ts",
