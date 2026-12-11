@@ -116,3 +116,53 @@
 **לא ייעשה:** Identity Platform (P2b), חשבונות שירות (P3), דליים (P4), פריסה (P5), נתונים, IAM, או נגיעה בפיילוט/`pageloom-os-production`/`pageloom-portal-backup`.
 **נקודה לפני P5 (לא P2a):** `firebase.json` מכיל `hosting.site: "pageloom-portal-pilot"`. לפני פריסת Hosting בייצור יש להפוך זאת לפרמטר (או לקובץ תצורה נפרד לייצור), אחרת הפקודה תכוון לאתר הפיילוט. אתקן בקוד מקומי לפני P5.
 **נוסח האישור הנדרש:** `APPROVE PORTAL PROD: P2a FIRESTORE (project=pageloom-portal-prod, region=europe-west1)`
+
+## 12. P2a: **בוצע** (2026-12-11, באישור המשתמש בהודעה: "אני מאשר לבצע את P2a כפי שהוא מוגדר בסעיף 11")
+**נוצר ואומת בפרויקט `pageloom-portal-prod` בלבד:**
+- APIs: `firestore`, `firebaserules`, `firebase`. מסד `(default)`: `europe-west1`, Native, Standard, **הגנת מחיקה מופעלת, PITR מופעל**.
+- Firebase נוסף לפרויקט (`firebase projects:addfirebase`).
+- חוקי Firestore נפרסו אחרי `--dry-run`: `allow read, write: if false`. בדיקה לא מאומתת מול ה־REST של Firestore מחזירה 403.
+- אינדקס מורכב ל־`auditLog` (`tenantId` עולה, `at` יורד): READY.
+**סטייה מהתוכנית (חשוב):** `addfirebase` הפעיל אוטומטית כ־30 APIs נוספים (בהם `identitytoolkit`, `firebasehosting`, `bigquery*`, `pubsub`, `logging`, `monitoring`, `fcm` ועוד) והוסיף ל־IAM את חשבונות השירות של Firebase (`firebase.managementServiceAgent`, `firebase.sdkAdminServiceAgent`, `iam.serviceAccountTokenCreator`). זו התנהגות של Firebase, כמו בפיילוט. `identitytoolkit` פעיל אך **לא הוגדר** (P2b). לא כיביתי דבר. לא נוצרו משתמשים, נתונים, חשבונות שירות או דליים.
+**לא שונה:** `pageloom-os-production`, הפיילוט, `pageloom-portal-backup`.
+**ביטול:** `gcloud firestore databases update --no-delete-protection` ואז מחיקת המסד, או מחיקת הפרויקט.
+
+## 13. הכנה לפריסה (נעשה מקומית בלבד; לא נפרס)
+**בדיקות קריאה:** פרויקט הייצור מכיל Firestore + חוקים + אינדקס, בלי Storage, Cloud Run, Hosting או חשבונות שירות. דלי הגיבוי הקיים `pageloom-portal-backup-data`: PAP נאכף, UBLA, soft-delete 7 ימים, retention 14 ימים לא נעול, מחזור חיים (גרסאות לא־עדכניות נמחקות אחרי 45 יום).
+**ממצא עיקרי:** קוד השרת היה נעול על הפיילוט בלבד (`server.ts`, `scan-server.ts`, `firebase.ts`, `server-config.ts`), ולכן לא היה אפשר להריץ אותו בייצור. תוקן מקומית:
+- `server-config.ts`: רשימת היתר של שני פרויקטים בלבד (`pageloom-portal-pilot`, `pageloom-portal-prod`); `liveProject()` דורש ש־`GCLOUD_PROJECT` ומתג `PORTAL_LIVE_PROJECT` (או `PORTAL_LIVE_PILOT` הישן, כך שהפיילוט הרץ לא נשבר) יצביעו על אותו פרויקט מותר. כל פרויקט אחר, כולל `pageloom-os-production`, נדחה בהפעלה. חשבונות, דליים ו־authDomain נגזרים מהפרויקט.
+- הגיבוי בדלי המשותף: ל־GcsStore נוספה קידומת קבועה לאזור, וייצור כותב תחת `prod/` (הפיילוט נשאר ללא קידומת). הקידומת נבדקת ומוסתרת מהקוד הקורא.
+- `deploy/cloudbuild-*.yaml`: דלי הלוגים הפך לפרמטר `_BUILD_BUCKET`. `firebase.prod.json`: תצורה לייצור עם `hosting.site: pageloom-portal-prod` (פריסה בעתיד עם `--config firebase.prod.json`).
+- בדיקות חדשות (`server-config.test.ts`); הסוויטה המלאה עוברת: 35 קבצים, 300 בדיקות; tsc נקי.
+**חזרה לגרסה קודמת (לכל שלב פריסה):**
+1. Cloud Run: `gcloud run services update-traffic <service> --to-revisions=<הקודמת>=100 --region europe-west1 --project pageloom-portal-prod` (השם נרשם לפני כל פריסה).
+2. Hosting: `firebase hosting:rollback --project pageloom-portal-prod --config firebase.prod.json` (או `hosting:clone` מגרסה קודמת). זכור את `pinTag` של Hosting אחרי פריסת שירות.
+3. חוקי Firestore: פריסה מחדש של הגרסה הקודמת מ־git (`firebase deploy --only firestore:rules`).
+4. נתונים: שחזור דייר מהגיבוי (`restoreTenant`) או PITR של Firestore (7 ימים).
+5. כל שלב מתועד עם שם הגרסה הקודמת לפני ההרצה.
+**חסר עדיין לפני P4:** תנאי IAM בדלי הגיבוי (קידומת `prod/` ל־`portal-api` של הייצור): מותנה בבדיקה שהדלי תומך בכך (UBLA תומך ב־IAM conditions). אם לא, דלי נפרד.
+
+## 14. הכנה לרימונה: מה כבר מכוסה ומה חסר
+**מכוסה ונבדק (לא נבדק מחדש):** הזמנה, הרשמה, אימות, כניסה, איפוס סיסמה (`onboarding-auth.test.ts`), קליטת פניות והצגתן בפאנל, תיבת הסכמה, כלי הקמה `npm run onboard`.
+**לא נוסף קוד חדש לנתיב ההזמנה, האיפוס והפניות:** לא נמצא פער שניתן לסגור מקומית. מה שנשאר הוא החלטות והגדרות ענן (למטה).
+**החלטות שדורשות תשובה ממך לפני ההשקה:**
+1. נוסח ההסכמה בטופס מול מדיניות הפרטיות שלה, ואישור זכויות התמונות.
+2. תנאי שימוש ומדיניות פרטיות לפאנל (ומי מחזיק את תוכן הלקוחה).
+3. התראת פנייה חדשה: מייל (דורש שירות שליחה ואישור) או בדיקה ידנית בפאנל.
+4. תקופת שמירת פניות, והאם צריך "טופל"/מחיקה.
+5. הגנת ספאם נוספת (App Check/CAPTCHA) לפני תעבורה אמיתית.
+6. סשן שלא נשמר ברענון: מקובל?
+7. דומיינים לפאנל ולאתר, ושולח מייל האיפוס/אימות (תבניות ב־P2b).
+8. Retention של הגיבוי (30–35 יום) ונעילתו רק אחרי חודש.
+9. דלי ובניה: אישור ליצירת `pageloom-portal-prod-build` (דלי לוגי בנייה, כמו בפיילוט).
+
+## 15. נוסחי האישור לשלבים הבאים (לפי סדר הביצוע; כל אחד בהודעה נפרדת)
+1. `APPROVE PORTAL PROD: P2b IDENTITY PLATFORM (project=pageloom-portal-prod)`
+2. `APPROVE PORTAL PROD: P3 SERVICE ACCOUNTS + IAM (project=pageloom-portal-prod)`
+3. `APPROVE PORTAL PROD: P4 BUCKETS (project=pageloom-portal-prod, backup=prefix prod/ in pageloom-portal-backup-data)`
+4. `APPROVE PORTAL PROD DEPLOY: P5 SCAN + API + HOSTING (project=pageloom-portal-prod)`
+5. `APPROVE PORTAL PROD: P6 MONITORING + BACKUP`
+6. `APPROVE PORTAL PROD: P7 OWNER + DRY RUN`
+7. `APPROVE PORTAL PROD: P8 DOMAINS (portal=<כתובת>, site=<כתובת>)`
+8. `APPROVE PORTAL PROD: P9 FIRST CLIENT (name=<שם>)`
+נוסח P2a שנדרש בתוכנית (`APPROVE PORTAL PROD: P2a FIRESTORE (project=pageloom-portal-prod, region=europe-west1)`) לא נשלח כלשונו; בוצע על סמך האישור הכתוב בהודעה, ואם תרצה נוסח מדויק לרישום, שלח אותו.

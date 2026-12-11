@@ -28,7 +28,10 @@ export class GcsStore implements ObjectStore {
   constructor(
     private readonly buckets: Partial<Record<Zone, string>>,
     private readonly bucketOf: (name: string) => GcsBucket = n => getStorage().bucket(n) as unknown as GcsBucket,
+    /** Optional fixed object-name prefix per zone (e.g. "prod/" in the shared backup bucket). Callers never see it. */
+    private readonly prefixes: Partial<Record<Zone, string>> = {},
   ) {
+    for (const p of Object.values(prefixes)) if (!/^[a-z0-9][a-z0-9-]{0,30}\/$/.test(p)) throw new Error("GcsStore: a zone prefix must look like \"prod/\"");
     for (const z of ["quarantine", "clean", "published"] as const) {
       const n = buckets[z];
       if (!n || !BUCKET_NAME.test(n)) throw new Error(`GcsStore: a valid bucket name is required for zone "${z}"`);
@@ -41,17 +44,19 @@ export class GcsStore implements ObjectStore {
     return this.bucketOf(n);
   }
 
+  private key(zone: Zone, path: string): string { return (this.prefixes[zone] ?? "") + assertSafeKey(path); }
+
   async put(zone: Zone, path: string, data: Buffer, contentType: string) {
-    await this.bucket(zone).file(assertSafeKey(path)).save(data, { contentType, resumable: false });
+    await this.bucket(zone).file(this.key(zone, path)).save(data, { contentType, resumable: false });
   }
 
   async head(zone: Zone, path: string): Promise<{ size: number } | null> {
-    try { const [m] = await this.bucket(zone).file(assertSafeKey(path)).getMetadata(); return { size: Number(m.size ?? 0) }; }
+    try { const [m] = await this.bucket(zone).file(this.key(zone, path)).getMetadata(); return { size: Number(m.size ?? 0) }; }
     catch (e) { if (notFound(e)) return null; throw e; }
   }
 
   async get(zone: Zone, path: string, opts: { maxBytes?: number } = {}): Promise<Buffer | null> {
-    const file = this.bucket(zone).file(assertSafeKey(path)), max = opts.maxBytes;
+    const file = this.bucket(zone).file(this.key(zone, path)), max = opts.maxBytes;
     if (max === undefined) {
       try { return (await file.download())[0]; } catch (e) { if (notFound(e)) return null; throw e; }
     }
@@ -71,10 +76,11 @@ export class GcsStore implements ObjectStore {
     return Buffer.concat(chunks);
   }
 
-  async delete(zone: Zone, path: string) { await this.bucket(zone).file(assertSafeKey(path)).delete({ ignoreNotFound: true }); }
+  async delete(zone: Zone, path: string) { await this.bucket(zone).file(this.key(zone, path)).delete({ ignoreNotFound: true }); }
 
   async list(zone: Zone, prefix: string): Promise<string[]> {
-    const [files] = await this.bucket(zone).getFiles({ prefix: assertSafePrefix(prefix), autoPaginate: true });
-    return files.map(f => f.name);
+    const pre = this.prefixes[zone] ?? "";
+    const [files] = await this.bucket(zone).getFiles({ prefix: pre + assertSafePrefix(prefix), autoPaginate: true });
+    return files.map(f => f.name.slice(pre.length));
   }
 }

@@ -2,6 +2,7 @@
 # Run: gcloud builds submit --region europe-west1 --config deploy/cloudbuild-scan.yaml --substitutions _TAG=<tag> ...
 substitutions:
   _TAG: e3a-1
+  _BUILD_BUCKET: pageloom-portal-pilot-build   # production: pass --substitutions _BUILD_BUCKET=pageloom-portal-prod-build
 steps:
   - id: build
     name: gcr.io/cloud-builders/docker
@@ -10,7 +11,7 @@ steps:
     name: gcr.io/cloud-builders/docker
     args: ["run", "-e", "SCAN_SELFTEST=1", "europe-west1-docker.pkg.dev/$PROJECT_ID/portal/portal-scan:$_TAG"]
 images: ["europe-west1-docker.pkg.dev/$PROJECT_ID/portal/portal-scan:$_TAG"]
-logsBucket: gs://pageloom-portal-pilot-build/logs
+logsBucket: gs://${_BUILD_BUCKET}/logs
 options:
   logging: GCS_ONLY
 timeout: 1500s
