@@ -38,6 +38,8 @@ export async function onboardClient(raw: OnboardInput): Promise<OnboardResult> {
   const site = (await db.doc(`tenants/${t.tenantId}/sites/main`).get()).data();
   const publicId = site?.publicId;
   if (typeof publicId !== "string") throw new Error("the new site has no public id (provisioning is incomplete); nothing was invited");
+  // The client's own site may post enquiries from its origin (and nobody else's). Set only when a site address is given.
+  if (i.siteUrl) await db.doc(`tenants/${t.tenantId}/sites/main`).set({ allowedOrigins: [new URL(i.siteUrl).origin] }, { merge: true });
   const inv = await createInvitation(t.tenantId, i.actor, { email });
   await audit({ actorUid: i.actor, tenantId: t.tenantId, action: "onboard.invite", outcome: "allowed", detail: { reusedTenant: t.reused } });
   const base = i.baseUrl.replace(/\/+$/, "");

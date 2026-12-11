@@ -19,9 +19,10 @@ const schema: Schema = {
 };
 const DEMO_PUBLIC_IDS: Record<string, string> = { tA: "demo-public-site-a-0000000000000", tB: "demo-public-site-b-0000000000000", tC: "demo-public-site-c-0000000000000" };
 for (const [id, name] of [["tA", "מספרת דמו א׳"], ["tB", "מסעדת דמו ב׳"], ["tC", "סטודיו דמו ג׳"]] as const) {
-  await db.doc(`tenants/${id}`).set({ name });
+  await db.doc(`tenants/${id}`).set({ name, status: "active" });
   await db.doc(`tenants/${id}/sites/main`).set({ schema });
   await registerPublicSite(id, "main", DEMO_PUBLIC_IDS[id]); // fixed dummy public ids so the demo landing page can find its site
+  await db.doc(`tenants/${id}/sites/main`).set({ allowedOrigins: [`http://127.0.0.1:${process.env.PORTAL_SITE_PORT ?? 8788}`] }, { merge: true }); // the demo client site may post enquiries
 }
 const users: [string, Member][] = [
   ["owner", { role: "owner", tenantIds: [] }], ["admin", { role: "admin", tenantIds: ["tA", "tB"] }],
@@ -40,7 +41,7 @@ createServer(async (req, res) => {
     res.writeHead(200, { "Content-Type": isJs ? "text/javascript; charset=utf-8" : "text/html; charset=utf-8", "Cache-Control": "no-store" }).end(body); return;
   }
   // The DEAR•RA•MONA template copy (built locally into the git-ignored templates/dear-ra-mona/dist, see its README).
-  const dear = /^\/dear\/(|index\.html|style\.css|pageloom-connect\.js|img\/[A-Za-z0-9]+\.webp)$/.exec(u.pathname);
+  const dear = /^\/dear\/(|index\.html|style\.css|pageloom-connect\.js|form\.js|img\/[A-Za-z0-9]+\.webp)$/.exec(u.pathname);
   if (dear) {
     const file = dear[1] || "index.html";
     if (file.startsWith("img/")) { try { res.writeHead(200, { "Content-Type": "image/webp", "Cache-Control": "no-store" }).end(await readFile(new URL(`../templates/dear-ra-mona/dist/${file}`, import.meta.url))); } catch { res.writeHead(404).end(); } return; }

@@ -23,5 +23,6 @@ Instagram, `#contact`), is fixed markup the connector never touches.
 
 ## Differences from the live Base44 page (to review before connecting the real site)
 - The source `/` route renders an English "Drift" hero above the Hebrew sections (left-over from another template); this copy uses `DearHero` (decided).
-- The enquiry form (server function on Base44) is replaced by a short note; FAQ/testimonial widgets are static markup.
+- The enquiry form keeps its original markup and texts; `form.js` posts it to the portal (`POST /public/<id>/enquiry`) instead of Base44. The thank-you panel is rendered from the original component. The original had no consent checkbox, only the line "details are kept only to answer the enquiry" next to the button, and form.js sends `consent: true` on that basis: confirm this wording with the client (privacy policy) before going live. FAQ/testimonial widgets are static markup.
+- The site must be listed in the site's `allowedOrigins` (the onboarding tool sets it from `--site-url`).
 - Images are now our own static WebP files (`dist/img`); the hero is still replaceable from the panel. Confirm the client owns the photos before the real site goes live.

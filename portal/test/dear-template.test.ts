@@ -26,7 +26,7 @@ describe.skipIf(!built)("dear-ra-mona built page (local only)", () => {
   it("carries exactly the five marks and only the connector script", () => {
     const keys = [...html.matchAll(/data-pl(?:-label-for)?="([A-Za-z]+)"/g)].map(m => m[1]).sort();
     expect(keys).toEqual(["aboutText", "ctaText", "headline", "hero", "subtitle"]);
-    expect([...html.matchAll(/<script[^>]*>/g)].map(m => m[0])).toEqual(['<script type="module" src="pageloom-connect.js">']);
+    expect([...html.matchAll(/<script[^>]*>/g)].map(m => m[0])).toEqual(['<script type="module" src="pageloom-connect.js">', '<script type="module" src="form.js">']);
   });
   it("is self-contained: no client-host (Base44) URL, every picture is a local file that exists", () => {
     expect(html).not.toMatch(/base44|cloudfront/i);
@@ -34,10 +34,25 @@ describe.skipIf(!built)("dear-ra-mona built page (local only)", () => {
     expect(imgs.length).toBe(7);
     for (const i of imgs) expect(existsSync(new URL(`../templates/dear-ra-mona/dist/${i}`, import.meta.url)), i).toBe(true);
   });
+  it("has the real enquiry form wired for form.js (all five fields, honeypot, error slot, thank-you template), and no leftover stub", () => {
+    for (const id of ["dear-name", "dear-phone", "dear-email", "dear-message", "dear-website"]) expect(html).toContain(`id="${id}"`);
+    expect(html).toContain('data-pl-form="enquiry"'); expect(html).toContain('data-pl-form-error'); expect(html).toContain('<template id="pl-enquiry-sent">');
+    expect(html).not.toContain("data-pl-stub");
+  });
   it("keeps every button target unmarked: WhatsApp, phone, mail and Instagram links carry no data-pl", () => {
     const anchors = [...html.matchAll(/<a [^>]*>/g)].map(m => m[0]);
     for (const a of anchors.filter(a => /wa\.me|tel:|mailto:|instagram\.com|href="#contact"/.test(a))) expect(a, a.slice(0, 80)).not.toMatch(/data-pl/);
     expect(anchors.filter(a => /wa\.me/.test(a)).length).toBeGreaterThan(0);
     expect(anchors.some(a => /tel:/.test(a))).toBe(true);
+  });
+});
+
+describe("form.js payload rules (same as the original page)", () => {
+  it("accepts a valid enquiry, omits an empty email, always carries consent and the honeypot", async () => {
+    // @ts-expect-error plain browser module (no types); its top level only wires a form when a document exists
+    const { buildPayload } = (await import("../templates/dear-ra-mona/form.js")) as { buildPayload: (v: Record<string, string>) => { payload?: Record<string, unknown>; error?: string } };
+    expect(buildPayload({ name: " דנה ", phone: "050-1234567", email: "", message: "שלום וברכה" }).payload).toEqual({ name: "דנה", phone: "050-1234567", message: "שלום וברכה", consent: true, website: "" });
+    expect(buildPayload({ name: "דנה", phone: "050-1234567", email: "a@b.co", message: "שלום וברכה" }).payload).toMatchObject({ email: "a@b.co" });
+    for (const bad of [{ name: "א" }, { phone: "abc" }, { email: "x" }, { message: "קצר" }]) expect(buildPayload({ name: "דנה", phone: "050-1234567", email: "", message: "שלום וברכה", ...bad }).error).toBeTruthy();
   });
 });

@@ -17,7 +17,8 @@ mkdirSync(path.join(here, ".build"), { recursive: true }); mkdirSync(path.join(h
 const STUBS = {
   "@/components/ui/image": `import React from "react"; export const Image = ({ src, alt = "", className, loading }) => React.createElement("img", { src, alt, className, loading });`,
   "@/components/site/Reveal": `import React from "react"; export default function Reveal({ children, className, as: Tag = "div" }) { return React.createElement(Tag, { className: ["reveal is-visible", className].filter(Boolean).join(" ") }, children); }`,
-  "./DearEnquiryForm": `import React from "react"; export default function DearEnquiryForm() { return React.createElement("div", { "data-pl-stub": "enquiry-form", className: "border border-[hsl(var(--gold))]/40 p-6 text-[hsl(var(--background))]/80" }, "טופס יצירת הקשר יחובר בשלב הבא. בינתיים אפשר לפנות בוואטסאפ, בטלפון או במייל."); }`,
+  "@tanstack/react-start": `export const useServerFn = f => f;`,
+  "@/lib/server-fns": `export const submitEnquiry = () => {};`,
   "@tanstack/react-router": `import React from "react"; export const Link = ({ to, href, children, ...p }) => React.createElement("a", { href: to ?? href, ...p }, children);`,
 };
 const entry = `
@@ -33,14 +34,25 @@ export const html = renderToStaticMarkup(h("div", { dir: "rtl", lang: "he", clas
   h("main", { id: "main" }, h(DearHero), h(DearProblem), h(DearOffer), h(DearGallery), h(DearProcess), h(DearTestimonials), h(DearWhy), h(DearFaq), h(DearContact)),
   h(DearFooter), h(DearMobileBar)));
 `;
-await build({
-  stdin: { contents: entry, resolveDir: here, loader: "jsx" }, bundle: true, format: "esm", platform: "node", jsx: "automatic", outfile: path.join(here, ".build", "render.mjs"), logLevel: "error", banner: { js: "import { createRequire as __cr } from \"node:module\"; const require = __cr(import.meta.url);" },
-  plugins: [{ name: "stubs", setup(b) {
-    b.onResolve({ filter: /.*/ }, a => { if (STUBS[a.path]) return { path: a.path, namespace: "stub" }; if (a.path.startsWith("@/")) return { path: path.join(src, a.path.slice(2)) + (/\.\w+$/.test(a.path) ? "" : (existsSync(path.join(src, a.path.slice(2) + ".js")) ? ".js" : ".jsx")) }; });
-    b.onLoad({ filter: /.*/, namespace: "stub" }, a => ({ contents: STUBS[a.path], loader: "jsx", resolveDir: here }));
-  } }],
-});
+const bundle = async (contents, outName, { sentState = false } = {}) => {
+  await build({
+    stdin: { contents, resolveDir: here, loader: "jsx" }, bundle: true, format: "esm", platform: "node", jsx: "automatic", outfile: path.join(here, ".build", outName), logLevel: "error", banner: { js: "import { createRequire as __cr } from \"node:module\"; const require = __cr(import.meta.url);" },
+    plugins: [{ name: "stubs", setup(b) {
+      b.onResolve({ filter: /.*/ }, a => {
+        // sentState: renders the form's own "sent" branch (state "idle" -> "sent") so the thank-you markup comes from the real source, not a copy
+        if (sentState && a.path === "react" && /DearEnquiryForm\.jsx$/.test(a.importer)) return { path: "react-sent", namespace: "stub" };
+        if (STUBS[a.path]) return { path: a.path, namespace: "stub" };
+        if (a.path.startsWith("@/")) return { path: path.join(src, a.path.slice(2)) + (/\.\w+$/.test(a.path) ? "" : (existsSync(path.join(src, a.path.slice(2) + ".js")) ? ".js" : ".jsx")) };
+      });
+      b.onLoad({ filter: /.*/, namespace: "stub" }, a => ({ contents: a.path === "react-sent" ? `export const useState = init => [init === "idle" ? "sent" : init, () => {}];` : STUBS[a.path], loader: "jsx", resolveDir: here }));
+    } }],
+  });
+  return import(pathToFileURL(path.join(here, ".build", outName)).href + "?t=" + Date.now());
+};
+await bundle(entry, "render.mjs");
 let { html } = await import(pathToFileURL(path.join(here, ".build", "render.mjs")).href + "?t=" + Date.now());
+const sentEntry = `import React from "react"; import { renderToStaticMarkup } from "react-dom/server"; import F from "@/components/dear/DearEnquiryForm"; export const html = renderToStaticMarkup(React.createElement(F));`;
+const sentHtml = (await bundle(sentEntry, "render-sent.mjs", { sentState: true })).html;
 
 // --- PageLoom marks: exact, once each. The five editable places; nothing else gets a mark. ---
 const once = (from, to) => { const n = html.split(from).length - 1; if (n !== 1) { console.error(`mark failed (${n} matches, need 1): ${from.slice(0, 80)}`); process.exit(1); } html = html.replace(from, () => to); };
@@ -49,6 +61,12 @@ once('<p class="mt-6 max-w-[36rem] ', '<p data-pl="subtitle" class="mt-6 max-w-[
 once(/<img src="[^"]*" alt="שולחן יצירה לאור נרות/.exec(html)?.[0] ?? "<<no hero img>>", /<img src="[^"]*" alt="שולחן יצירה לאור נרות/.exec(html)?.[0].replace("<img ", "<img data-pl=\"hero\" ") ?? "");
 once('<p>מתנות שנקנות', '<p data-pl="aboutText">מתנות שנקנות');
 once('לקבלת הצעת מחיר<svg', '<span data-pl-label-for="ctaText">לקבלת הצעת מחיר</span><svg');
+
+// --- enquiry form: the original markup stays; form.js (shared logic, no client content) wires it to the portal ---
+once(/<form [^>]*>/.exec(html)?.[0] ?? "<<no form>>", (/<form [^>]*>/.exec(html)?.[0] ?? "").replace("<form ", "<form data-pl-form=\"enquiry\" "));
+once(/<button type="submit"/.exec(html)?.[0] ?? "<<no button>>", "<p role=\"alert\" data-pl-form-error hidden class=\"mt-4 text-[0.9rem] leading-relaxed text-[hsl(var(--destructive))]\"></p><button type=\"submit\"");
+if (!/role="status"/.test(sentHtml) || !/<h3 /.test(sentHtml)) { console.error("sent-state markup not found"); process.exit(1); }
+html += `<template id="pl-enquiry-sent">${sentHtml}</template>`;
 
 // --- images: the fixed pictures are our own static files (assets/img, made by fetch-images.mjs); no client-host URL may remain ---
 const imgMapFile = path.join(here, "assets", "image-map.json");
@@ -68,11 +86,13 @@ const page = `<!doctype html>
 <body>
 ${html}
 <script type="module" src="pageloom-connect.js"></script>
+<script type="module" src="form.js"></script>
 </body>
 </html>
 `;
 writeFileSync(path.join(here, "dist", "index.html"), page);
 cpSync(path.join(here, "assets", "img"), path.join(here, "dist", "img"), { recursive: true });
 copyFileSync(path.join(here, "..", "landing-basic", "pageloom-connect.js"), path.join(here, "dist", "pageloom-connect.js"));
+copyFileSync(path.join(here, "form.js"), path.join(here, "dist", "form.js"));
 execFileSync(process.execPath, [path.join(here, "node_modules", "tailwindcss", "lib", "cli.js"), "-c", path.join(here, "source", "tailwind.config.js"), "-i", path.join(src, "index.css"), "-o", path.join(here, "dist", "style.css"), "--content", path.join(here, "dist", "index.html"), "--minify"], { cwd: here, stdio: "inherit" });
 console.log(`built dist/: index.html ${page.length} bytes, marks: headline subtitle hero aboutText ctaText`);

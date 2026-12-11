@@ -33,6 +33,7 @@ describe("onboardClient", () => {
     expect((await db.doc(`tenants/${first.tenantId}`).get()).data()).toMatchObject({ status: "active", name: "סטודיו בדיקה" });
     expect((await db.doc(`publicSites/${first.publicId}`).get()).data()).toMatchObject({ tenantId: first.tenantId, siteId: "main" });
     expect((await db.doc(`tenants/${first.tenantId}/sites/main`).get()).data()!.schema.headline).toMatchObject({ type: "text", required: true });
+    expect((await db.doc(`tenants/${first.tenantId}/sites/main`).get()).data()!.allowedOrigins).toEqual(["http://127.0.0.1:8788"]); // only the site's own origin may post enquiries
     expect((await db.collection("auditLog").where("action", "==", "onboard.invite").get()).size).toBe(1);
   });
 
