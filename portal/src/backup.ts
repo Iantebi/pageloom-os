@@ -86,6 +86,36 @@ const PUBLISHED_JSON = (t: string) => new RegExp(`^${t}/[A-Za-z0-9._-]+/(?:v[0-9
 const invalid = (why: string) => new ContentError(409, "BACKUP_INVALID", `Backup is not restorable: ${why}`);
 
 /**
+ * The link between a client and their public site: the site document carries `publicId` (so it is inside every tenant backup) and
+ * `publicSites/{publicId}` -> {tenantId, siteId} is the lookup the public route uses. The lookup lives OUTSIDE the tenant subtree, so a
+ * restore re-creates it from the backup's site documents (works for the disaster case where the whole database was lost, too).
+ */
+const PUBLIC_ID = /^[A-Za-z0-9_-]{32}$/;
+function publicIdsIn(tree: Node): { publicId: string; siteId: string }[] {
+  const out: { publicId: string; siteId: string }[] = [];
+  for (const s of tree.subs?.sites ?? []) { const p = s.data?.publicId; if (typeof p === "string") out.push({ publicId: p, siteId: s.id }); }
+  return out;
+}
+/** Before any write: a malformed id is a broken backup; an id that already belongs to ANOTHER tenant must never be taken over. */
+async function checkPublicIds(tenantId: string, ids: { publicId: string; siteId: string }[]) {
+  for (const { publicId, siteId } of ids) {
+    if (!PUBLIC_ID.test(publicId) || !TENANT_ID.test(siteId)) throw invalid("malformed public site id");
+    const cur = (await db.doc(`publicSites/${publicId}`).get()).data();
+    if (cur && (cur.tenantId !== tenantId || cur.siteId !== siteId)) throw invalid("a public site id in the backup belongs to another site");
+  }
+}
+/** Re-creates missing mappings; returns the ones it created so a rollback can remove exactly those. */
+async function ensurePublicSites(tenantId: string, ids: { publicId: string; siteId: string }[]): Promise<string[]> {
+  const created: string[] = [];
+  for (const { publicId, siteId } of ids) {
+    const ref = db.doc(`publicSites/${publicId}`);
+    if ((await ref.get()).exists) continue;
+    await ref.create({ tenantId, siteId, createdAt: new Date().toISOString(), restored: true }); created.push(publicId);
+  }
+  return created;
+}
+
+/**
  * Restore ONE tenant from a backup. Order matters (nothing destructive happens until everything it needs is ready):
  *   1. validate the whole backup (tenant, paths, media names) - no write at all;
  *   2. pre-restore backup of the current state (when the tenant exists), so the restore is undoable;
@@ -118,6 +148,7 @@ export async function restoreTenant(tenantId: string, backupId: string, store: O
       else throw invalid("unexpected published object name");
     } else throw invalid("unexpected media zone");
   }
+  const publicIds = publicIdsIn(file.tree); await checkPublicIds(tenantId, publicIds);
   // 1b. one restore at a time per tenant; a cut-off earlier restore is recovered first (a retry therefore always starts from a whole tenant)
   await ensureNotRestoring(tenantId, store);
   const lockRef = db.doc(`${LOCKS}/${tenantId}`), hadTenant = (await db.doc(`tenants/${tenantId}`).get()).exists;
@@ -162,7 +193,7 @@ export async function restoreTenant(tenantId: string, backupId: string, store: O
   // 4. Immutable version files first (extra files are harmless: nothing points at them yet), then Firestore (the only destructive
   //    step), then latest.json LAST - it is the pointer the public site follows, so the site always shows a complete version.
   const isLatest = (p: string) => p.endsWith("/latest.json");
-  let restoredDocs = 0;
+  let restoredDocs = 0, createdMappings: string[] = [];
   const ref = db.doc(`tenants/${tenantId}`);
   try {
     for (const j of pubJson.filter(j => !isLatest(j.path))) await store.put("published", j.path, j.bytes, "application/json");
@@ -171,6 +202,7 @@ export async function restoreTenant(tenantId: string, backupId: string, store: O
     await db.recursiveDelete(ref); await hooks.onPhase?.("deleted");
     restoredDocs = await load(ref, file.tree);
     for (const [assetId, o] of cleanOutcome) { const a = db.doc(`tenants/${tenantId}/assets/${assetId}`); if ((await a.get()).exists) await a.update(o); }
+    createdMappings = await ensurePublicSites(tenantId, publicIds); // the public address of each site works again before the pointer is moved
     await hooks.onPhase?.("loaded");
     for (const j of pubJson.filter(j => isLatest(j.path))) await store.put("published", j.path, j.bytes, "application/json");
     await hooks.onPhase?.("pointer");
@@ -178,7 +210,7 @@ export async function restoreTenant(tenantId: string, backupId: string, store: O
     if (e instanceof SimulatedCrash) throw e;
     // Put the tenant back exactly as it was (an unchanged latest.json still points at a complete version). If even that fails,
     // the backup is intact and media is in place, so the same restore can simply be run again; the undo point is named.
-    try { await db.recursiveDelete(ref); if (before) await load(ref, before.tree); }
+    try { for (const id of createdMappings) await db.doc(`publicSites/${id}`).delete(); await db.recursiveDelete(ref); if (before) await load(ref, before.tree); }
     catch { throw new ContentError(502, "RESTORE_INCOMPLETE", `Restore did not finish and the previous state could not be put back; run the same restore again (undo point ${preRestoreBackupId ?? "none"})`); }
     throw new ContentError(502, "RESTORE_WRITE_FAILED", "Restore could not be completed; the previous state was put back, try again");
   }
