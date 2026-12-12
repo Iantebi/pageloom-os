@@ -7,10 +7,10 @@
 | Phase | Scope | State |
 |---|---|---|
 | 1 | Data model, authorization, server-side round lock, approval record, API | **done** (24 emulator tests) |
-| 2 | Attachments through the existing signed-upload, quarantine and scan pipeline | pending approval |
-| 3 | Overlay and loader (token-gated) on a dummy page, Hebrew RTL / English LTR, mobile and desktop | pending |
-| 4 | Admin dashboard, submit notification, approval export | pending |
-| 5 | Isolated prototype demo with dummy data | pending |
+| 2 | Attachments through the existing signed-upload, quarantine and scan pipeline | **done** (9 tests) |
+| 3 | Overlay and loader (token-gated) on a dummy page, Hebrew RTL / English LTR, mobile and desktop | **done** (12 tests + browser check) |
+| 4 | Admin dashboard, submit notification, approval export | **done** (8 tests + browser check) |
+| 5 | Isolated prototype demo with dummy data, hand-over notes, Ramona go-live checklist | **done**: see [FEEDBACK-DEMO-AND-GOLIVE.md](FEEDBACK-DEMO-AND-GOLIVE.md) |
 
 ## Data (Firestore, deny-all to browsers; Admin SDK only)
 - `tenants/{t}/feedback/{siteId}`: `maxRounds` (2), `roundsOpened`.
@@ -32,8 +32,7 @@
 `GET /` · `POST /rounds` (staff) · `GET|POST /rounds/:n/items` · `PUT|DELETE /rounds/:n/items/:id` · `POST /rounds/:n/submit` · `PUT /rounds/:n/items/:id/status` (staff) · `POST /rounds/:n/complete` (staff) · `POST /approval`.
 
 ## Known gaps (planned)
-- Attachment ids are format-checked only; ownership and scan state are verified in phase 2.
-- Submit notification (log-based alert) is phase 4.
+- (Resolved) attachment ownership/scan state are verified since phase 2; the submit notification is a structured log line since phase 4 (the alert on it is a cloud change, not yet approved).
 - The approval documents consent but is not a legal e-signature: legal review before contractual use.
 - The Firestore emulator does not start from Claude's own shell on this machine: run the tests from the Terminal panel.
 
