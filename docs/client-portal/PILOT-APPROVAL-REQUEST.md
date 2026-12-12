@@ -110,7 +110,7 @@
 
 ### 10.2 סטטוס E0: **בוצע** (2026-12-03, באישור `APPROVE PORTAL PILOT: E0 PROJECT + BUDGET`)
 
-- פרויקט `pageloom-portal-pilot` (מספר `727079433907`) נוצר עם `--no-enable-cloud-apis`; הבעלים: `pageloom.studio@gmail.com` (`roles/owner`).
+- פרויקט `pageloom-portal-pilot` (מספר הפרויקט נשמר בקונסולת GCP ולא במאגר הציבורי) נוצר עם `--no-enable-cloud-apis`; הבעלים: `pageloom.studio@gmail.com` (`roles/owner`).
 - חיוב מחובר לחשבון `01A8E2-7B52CC-B34876` (`billingEnabled: true`).
 - API יחיד מופעל בפרויקט הפיילוט: `billingbudgets.googleapis.com`.
 - תקציב `portal-pilot-35ILS` (מזהה `22a2e865-25d8-4fbb-b0c5-057bfac8242d`): 35 ₪ לחודש, מסונן לפרויקט הפיילוט; התראות ב-30%, 50%, 80%, 100% ותחזית 100%. ללא כללי התראה מותאמים, ולכן ברירת המחדל של Google (מייל למנהלי החיוב).
@@ -123,7 +123,7 @@
 
 - APIs שהופעלו בפרויקט הפיילוט: `firestore`, `firebaserules`, `identitytoolkit`, `firebase`.
 - Firestore: `(default)`, **europe-west1 (בלגיה)**, Standard / Native, הגנת מחיקה ו-PITR מופעלים (`freeTier: true`).
-- Firebase נוסף לפרויקט; אפליקציית Web `PageLoom Portal` נוצרה (App ID `1:727079433907:web:32480fdd475da4f48e62c6`).
+- Firebase נוסף לפרויקט; אפליקציית Web `PageLoom Portal` נוצרה (מזהה האפליקציה נשמר בקונסולת Firebase).
 - Identity Platform אותחל (שלב נפרד, הצליח) ואז הוגדר (שלב נפרד): אימייל וסיסמה בלבד; אנונימי וטלפון כבויים; MFA מצב ENABLED עם TOTP בלבד (ללא SMS); מדיניות סיסמה באכיפה (12 תווים, אות גדולה וקטנה וספרה); הגנת הסתרת קיום אימייל מופעלת; הרשמה עצמית פתוחה (נדרשת לזרימת ההזמנה); דומיינים מורשים: `pageloom-portal-pilot.firebaseapp.com`, `pageloom-portal-pilot.web.app` (ללא localhost).
 - חוקי Firestore נפרסו מתוך `portal/` בלבד (ruleset `9ff0a3ee-844c-4567-aea5-f589da9df31f`): `allow read, write: if false` לכל הנתיבים. `--dry-run` רץ קודם.
 - הערה: תגובת ה-API לעדכון ההגדרות כללה את `hashConfig` (פרמטרי גיבוב הסיסמאות של הפרויקט) ונדפסה לפלט הסשן. לא נשמרה בקבצים; לטפל בפלט כרגיש.

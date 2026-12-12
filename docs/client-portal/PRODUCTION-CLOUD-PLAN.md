@@ -84,7 +84,7 @@
 **בדיקות קריאה לפני ההרצה:** החשבון הפעיל `pageloom.studio@gmail.com` (נוסף ל־`core/project` ברירת המחדל הוא `pageloom-os-production`, ולכן כל פקודה רצה עם `--project` מפורש); חשבון החיוב `PageLoom` פתוח ובשקלים, עם `roles/billing.admin`; אין Organization.
 **ממצא כפילות:** כבר קיים `pageloom-portal-backup` (מספר 642158234912, נוצר 2026-12-03), פרויקט הגיבוי של הפיילוט: חיוב מחובר, `firestore`, `firebaserules`, `storage`, דלי `pageloom-portal-backup-data` (europe-west1, retention 14 ימים **לא נעול**), תקציב נפרד `portal-backup-35ILS`. לכן **`pageloom-portal-prod-backup` לא נוצר**, לפי ההוראה לעצור.
 **מה נוצר:**
-- פרויקט `pageloom-portal-prod` (מספר 528826610064, ללא Organization, בעלים `pageloom.studio@gmail.com`), חיוב מחובר.
+- פרויקט `pageloom-portal-prod` (מספר הפרויקט נשמר בקונסולת GCP, ללא Organization, בעלים `pageloom.studio@gmail.com`), חיוב מחובר.
 - API יחיד מופעל: `billingbudgets.googleapis.com`.
 - תקציב `portal-prod-35ILS` (מזהה `866356f4-8ee5-45b7-bb2d-d70dd54b12a7`): 35 ₪ לחודש, מסונן ל־`pageloom-portal-prod` בלבד, התראות ב־30/50/80/100% ותחזית 100%, ברירת המחדל של Google (מייל למנהלי החיוב).
 **סטייה מהנוסח המאושר:** התקציב מכסה פרויקט אחד ולא שניים (פרויקט הגיבוי החדש לא נוצר). אפשר להרחיב אותו אחרי ההחלטה.
