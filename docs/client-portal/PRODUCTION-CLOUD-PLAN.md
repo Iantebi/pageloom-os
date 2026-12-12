@@ -200,3 +200,7 @@
 2. חבילה B: `APPROVE PORTAL PROD DEPLOY: P5 SCAN + API + HOSTING (project=pageloom-portal-prod)`
 3. חבילה C: `APPROVE PORTAL PROD: P6 MONITORING + BACKUP (project=pageloom-portal-prod)`
 כל חבילה נעצרת בסיומה ומדווחת. אישור חבילה אינו מכסה את הבאה.
+
+## 18. נוסח מרוכז לרצף A, B, C (2026-12-12; בקשה בלבד, לא בוצע)
+`APPROVE PORTAL PROD SEQUENCE: A + B + C (project=pageloom-portal-prod, backup=prefix prod/ in pageloom-portal-backup-data), stop at the first failed verification`
+**כללים:** הרצף רץ לפי הסדר A, B, C. בסוף כל חבילה אני מריץ את האימות שלה ומדווח; כשל באימות עוצר את הרצף ואין המשך אוטומטי. כל תקלה שדורשת פעולה מחוץ להיקף החבילה (למשל הרשאה נוספת) נעצרת ומחכה לך. לא נכלל: DNS, משתמשים אמיתיים, חשבון בעלים, נעילת Retention, לקוחה, push/PR.
