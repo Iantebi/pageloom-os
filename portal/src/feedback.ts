@@ -19,6 +19,18 @@ import type { Principal } from "./types.js";
  */
 export const FEEDBACK_LIMITS = { maxRounds: 2, maxItemsPerRound: 500, maxAttachmentsPerItem: 5 } as const;
 export const APPROVAL_STATEMENT_VERSION = "1";
+/** What the client confirms when approving (statement version 1). Shown in the UI and written into the exported record. */
+export const APPROVAL_STATEMENT = {
+  he: "אני מאשר/ת שעברתי על האתר, שכל הבקשות שלי בסבבי התיקונים שנפתחו טופלו או הוכרעו, ושהאתר מאושר בגרסתו הנוכחית. לאחר האישור לא ייפתחו סבבי תיקונים נוספים במסגרת ההסכם.",
+  en: "I confirm that I have reviewed the website, that my requests in the revision rounds that were opened were handled or settled, and that the website is approved in its current version. No further revision rounds will be opened under the agreement after approval."
+} as const;
+
+/** Notification when a client submits a round. Default: one structured log line (the log-based alert to the existing email channel picks it up). Never fails the submit. */
+export type RoundSubmittedEvent = { tenantId: string; siteId: string; round: number; items: number; at: string };
+let notifier: (e: RoundSubmittedEvent) => void | Promise<void> = e => { console.log(JSON.stringify({ severity: "NOTICE", event: "feedback.round_submitted", ...e })); };
+export const setFeedbackNotifier = (fn: typeof notifier) => { notifier = fn; };
+/** Hash of a round's items (id + revision): written at submit, recomputed by the export to prove nothing changed afterwards. */
+export const hashItems = (docs: { id: string; data: () => FirebaseFirestore.DocumentData }[]) => createHash("sha256").update(docs.map(d => `${d.id}:${d.data().revision}`).sort().join("|")).digest("hex");
 
 const clean = (max: number) => z.string().max(max).transform(s => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim());
 const ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -87,10 +99,11 @@ const parseItemId = (raw: unknown) => { const id = String(raw ?? ""); if (!/^[0-
 const summary = (r: Round) => ({ number: r.number, status: r.status, siteVersion: r.siteVersion, scopeNote: r.scopeNote, itemCount: r.itemCount, openedAt: r.openedAt, submittedAt: r.submittedAt ?? null, completedAt: r.completedAt ?? null });
 
 export async function getFeedback(t: string, s: string) {
+  const origins = (await db.doc(`tenants/${t}/sites/${s}`).get()).data()?.allowedOrigins;
   const fb = (await db.doc(base(t, s)).get()).data() as FbSite | undefined;
   const rounds = (await db.collection(`${base(t, s)}/rounds`).orderBy("number").get()).docs.map(d => summary(d.data() as Round));
   const approval = (await approvalRef(t, s).get()).data();
-  return { maxRounds: fb?.maxRounds ?? FEEDBACK_LIMITS.maxRounds, roundsOpened: fb?.roundsOpened ?? 0, rounds, approval: approval ? { approvedAt: approval.approvedAt, statementVersion: approval.statementVersion, digest: approval.digest } : null };
+  return { reviewOrigins: Array.isArray(origins) ? origins.filter((o): o is string => typeof o === "string") : [], maxRounds: fb?.maxRounds ?? FEEDBACK_LIMITS.maxRounds, roundsOpened: fb?.roundsOpened ?? 0, rounds, approval: approval ? { approvedAt: approval.approvedAt, statementVersion: approval.statementVersion, digest: approval.digest } : null };
 }
 
 /** Staff opens round n. Round 1 any time; round n+1 only after round n is completed; never beyond maxRounds; never after approval. */
@@ -190,12 +203,13 @@ export async function submitRound(t: string, s: string, n: number, p: Principal)
     const round = await openRoundOrThrow(tx, t, s, n);
     const items = await tx.get(roundRef(t, s, n).collection("items"));
     if (items.empty) throw new ContentError(400, "EMPTY_ROUND", "Add at least one item before submitting");
-    const itemsHash = createHash("sha256").update(items.docs.map(d => `${d.id}:${d.data().revision}`).sort().join("|")).digest("hex");
+    const itemsHash = hashItems(items.docs);
     const submittedAt = now();
     tx.update(roundRef(t, s, n), { status: "submitted", submittedAt, submittedBy: p.uid, itemsHash });
     return { number: n, status: "submitted" as const, submittedAt, itemCount: items.size, itemsHash };
   });
   await audit({ actorUid: p.uid, tenantId: t, action: "feedback.round.submitted", outcome: "allowed", detail: { siteId: s, round: n, items: r.itemCount } });
+  try { await notifier({ tenantId: t, siteId: s, round: n, items: r.itemCount, at: r.submittedAt }); } catch { /* a failed notification must never undo or fail a submitted round */ }
   return r;
 }
 

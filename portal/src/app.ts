@@ -13,6 +13,7 @@ import { claimInvitation, createInvitation } from "./invitations.js";
 import { DEFAULT_LIMITS, rateLimit, type LimitName, type Limits } from "./rate-limit.js";
 import { provisionTenant } from "./tenants.js";
 import { listEnquiries, registerEnquiryRoutes } from "./enquiries.js";
+import { exportFeedback, feedbackOverview } from "./feedback-admin.js";
 import { mintReviewSession, registerFeedbackCors } from "./review-session.js";
 import { approve, completeRound, createItem, deleteItem, getFeedback, listItems, openRound, parseRound, setItemStatus, submitRound, updateItem } from "./feedback.js";
 import { registerScheduledBackup } from "./scheduled-backup.js";
@@ -77,6 +78,11 @@ export function createApp(deps: Partial<Deps> = {}) {
   registerFeedbackCors(app); // before authentication: preflights carry no token
   app.use("/api", makeAuthenticate({ verify, mfaMode, review: true }), rateLimit("api", lim("api"), byUid, true));
   app.get("/api/me", meHandler);
+  app.get("/api/feedback/overview", async (req, res) => { // staff dashboard; every tenant is individually authorized inside
+    const p = (req as Req).principal!;
+    if (p.role === "client") return void res.status(403).json({ error: { code: "FORBIDDEN" } });
+    res.json({ data: await feedbackOverview(p) });
+  });
 
   app.locals.restoreGate = (t: string) => ensureNotRestoring(t, store);
   const site = "/api/tenants/:tenantId/sites/:siteId";
@@ -101,6 +107,7 @@ export function createApp(deps: Partial<Deps> = {}) {
   app.post(`${fb}/rounds/:n/submit`, guarded("feedback.submit", (r, p, t, s) => submitRound(t, s, parseRound(r.params.n), p), 201));
   app.put(`${fb}/rounds/:n/items/:itemId/status`, guarded("feedback.admin", (r, p, t, s) => setItemStatus(t, s, parseRound(r.params.n), r.params.itemId, p, r.body)));
   app.post(`${fb}/rounds/:n/complete`, guarded("feedback.admin", (r, p, t, s) => completeRound(t, s, parseRound(r.params.n), p), 201));
+  app.get(`${fb}/export`, guarded("feedback.read", (_r, _p, t, s) => exportFeedback(t, s)));
   app.post(`${fb}/review-session`, guarded("feedback.write", (r, p, t, s) => mintReviewSession(t, s, p, r.body), 201));
   app.post(`${fb}/approval`, guarded("feedback.approve", (r, p, t, s) => approve(t, s, p, r.body), 201));
   const processor: Processor = deps.processor ?? (a => processQuarantined(store, scanner, a));
