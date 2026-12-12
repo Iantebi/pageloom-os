@@ -1,0 +1,238 @@
+import { createHash, randomUUID } from "node:crypto";
+import { z } from "zod";
+import { audit } from "./audit.js";
+import { ContentError } from "./content.js";
+import { db } from "./firebase.js";
+import type { Principal } from "./types.js";
+
+/**
+ * Visual-feedback module (phase 1: data model, authorization, server-side round lock, approval record).
+ *
+ *   tenants/{t}/feedback/{siteId}                         { maxRounds, roundsOpened }
+ *   tenants/{t}/feedback/{siteId}/rounds/{n}               round 1..maxRounds: open -> submitted -> in_progress -> completed
+ *   tenants/{t}/feedback/{siteId}/rounds/{n}/items/{id}    one numbered marker with its locator, text and attachment ids
+ *   tenants/{t}/feedback/{siteId}/approval/final           create-only final client approval
+ *
+ * Every rule below is enforced in a transaction on the server. The browser never reads or writes these documents
+ * (Firestore is deny-all to clients), and nothing in a request body can name a tenant, a status or a number.
+ * Free text is plain text: it must be rendered with textContent, never as HTML.
+ */
+export const FEEDBACK_LIMITS = { maxRounds: 2, maxItemsPerRound: 500, maxAttachmentsPerItem: 5 } as const;
+export const APPROVAL_STATEMENT_VERSION = "1";
+
+const clean = (max: number) => z.string().max(max).transform(s => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim());
+const ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const locator = z.object({
+  page: z.string().regex(/^\/[^\s<>"'\\]{0,299}$/),
+  /** `data-pl-id` declared by the site, when it has one (preferred, stable across edits). */
+  elementId: z.string().regex(/^[A-Za-z0-9_.:-]{1,120}$/).optional(),
+  /** Fallback when the site declares no id: section anchor + tag + ordinal + text/image hash, built by the overlay. */
+  fingerprint: z.string().min(1).max(200),
+  tag: z.string().regex(/^[a-z][a-z0-9-]{0,19}$/),
+  textSnapshot: clean(300).optional(),
+  imageSrc: z.string().max(500).optional(),
+}).strict();
+
+const itemBase = {
+  type: z.enum(["replace", "add", "remove", "correct"]),
+  locator,
+  comment: clean(2000).default(""),
+  replacementText: clean(2000).optional(),
+  attachments: z.array(z.string().regex(ASSET_ID)).max(FEEDBACK_LIMITS.maxAttachmentsPerItem).default([]),
+};
+const needsContent = (v: { type: string; comment: string; replacementText?: string; attachments: string[] }) => v.type === "remove" || !!v.comment || !!v.replacementText || v.attachments.length > 0;
+export const itemInput = z.object(itemBase).strict().refine(needsContent, { message: "EMPTY_ITEM" });
+export const itemUpdateInput = z.object({ ...itemBase, expectedRevision: z.number().int().min(1) }).strict().refine(needsContent, { message: "EMPTY_ITEM" });
+const openInput = z.object({ siteVersion: clean(64).pipe(z.string().min(1)), scopeNote: clean(1000).optional() }).strict();
+const statusInput = z.object({ status: z.enum(["new", "in_progress", "done", "needs_clarification", "out_of_scope"]), note: clean(300).optional() }).strict()
+  .refine(v => v.status !== "out_of_scope" || !!v.note, { message: "NOTE_REQUIRED" });
+const approveInput = z.object({ confirm: z.literal(true), statementVersion: z.literal(APPROVAL_STATEMENT_VERSION) }).strict();
+
+type RoundStatus = "open" | "submitted" | "in_progress" | "completed";
+interface Round { number: number; status: RoundStatus; siteVersion: string; scopeNote: string | null; openedBy: string; openedAt: string; nextNumber: number; itemCount: number; submittedAt?: string; submittedBy?: string; itemsHash?: string; completedAt?: string; completedBy?: string }
+interface FbSite { maxRounds: number; roundsOpened: number }
+
+/**
+ * Writers on one round contend on its counters (and a submit reads every item), so a burst of autosaves can make a transaction
+ * abort or be closed under it. More SDK attempts, plus a short jittered retry for the transient codes the SDK does not retry itself
+ * (ABORTED, DEADLINE_EXCEEDED, UNAVAILABLE and "Transaction is invalid or closed"). The callback re-reads everything on every attempt,
+ * so a retry is safe; business refusals (ContentError) are never transient and are rethrown at once.
+ */
+async function txn<T>(fn: (tx: FirebaseFirestore.Transaction) => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try { return await db.runTransaction(fn, { maxAttempts: 25 }); }
+    catch (e) {
+      const { code, message } = e as { code?: number; message?: string };
+      const transient = code === 10 || code === 4 || code === 14 || (code === 3 && /Transaction is invalid or closed/.test(message ?? ""));
+      if (!transient || attempt >= 6) throw e;
+      await new Promise(r => setTimeout(r, 50 * attempt + Math.random() * 150));
+    }
+  }
+}
+const base = (t: string, s: string) => `tenants/${t}/feedback/${s}`;
+const roundRef = (t: string, s: string, n: number) => db.doc(`${base(t, s)}/rounds/${n}`);
+const approvalRef = (t: string, s: string) => db.doc(`${base(t, s)}/approval/final`);
+const now = () => new Date().toISOString();
+const notFound = () => new ContentError(404, "NOT_FOUND", "Not found");
+
+export function parseRound(raw: unknown): number {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > FEEDBACK_LIMITS.maxRounds) throw notFound();
+  return n;
+}
+const parseItemId = (raw: unknown) => { const id = String(raw ?? ""); if (!/^[0-9a-f-]{36}$/.test(id)) throw notFound(); return id; };
+
+/** Summary of a round without any per-item data. */
+const summary = (r: Round) => ({ number: r.number, status: r.status, siteVersion: r.siteVersion, scopeNote: r.scopeNote, itemCount: r.itemCount, openedAt: r.openedAt, submittedAt: r.submittedAt ?? null, completedAt: r.completedAt ?? null });
+
+export async function getFeedback(t: string, s: string) {
+  const fb = (await db.doc(base(t, s)).get()).data() as FbSite | undefined;
+  const rounds = (await db.collection(`${base(t, s)}/rounds`).orderBy("number").get()).docs.map(d => summary(d.data() as Round));
+  const approval = (await approvalRef(t, s).get()).data();
+  return { maxRounds: fb?.maxRounds ?? FEEDBACK_LIMITS.maxRounds, roundsOpened: fb?.roundsOpened ?? 0, rounds, approval: approval ? { approvedAt: approval.approvedAt, statementVersion: approval.statementVersion, digest: approval.digest } : null };
+}
+
+/** Staff opens round n. Round 1 any time; round n+1 only after round n is completed; never beyond maxRounds; never after approval. */
+export async function openRound(t: string, s: string, p: Principal, body: unknown) {
+  const input = openInput.parse(body);
+  if (!(await db.doc(`tenants/${t}/sites/${s}`).get()).exists) throw notFound();
+  return txn(async tx => {
+    const fbRef = db.doc(base(t, s));
+    const fb = ((await tx.get(fbRef)).data() as FbSite | undefined) ?? { maxRounds: FEEDBACK_LIMITS.maxRounds, roundsOpened: 0 };
+    if ((await tx.get(approvalRef(t, s))).exists) throw new ContentError(409, "ALREADY_APPROVED", "The site was already approved");
+    const n = fb.roundsOpened + 1;
+    if (n > fb.maxRounds) throw new ContentError(409, "MAX_ROUNDS_REACHED", "All agreed revision rounds were used");
+    if (n > 1) {
+      const prev = (await tx.get(roundRef(t, s, n - 1))).data() as Round | undefined;
+      if (prev?.status !== "completed") throw new ContentError(409, "PREVIOUS_ROUND_NOT_COMPLETED", "Complete the previous round first");
+    }
+    const round: Round = { number: n, status: "open", siteVersion: input.siteVersion, scopeNote: input.scopeNote ?? null, openedBy: p.uid, openedAt: now(), nextNumber: 1, itemCount: 0 };
+    tx.set(roundRef(t, s, n), round);
+    tx.set(fbRef, { maxRounds: fb.maxRounds, roundsOpened: n }, { merge: true });
+    return summary(round);
+  });
+}
+
+export async function listItems(t: string, s: string, n: number) {
+  const round = (await roundRef(t, s, n).get()).data() as Round | undefined;
+  if (!round) throw notFound();
+  const items = (await roundRef(t, s, n).collection("items").orderBy("number").get()).docs.map(d => ({ id: d.id, ...d.data() }));
+  return { round: summary(round), items };
+}
+
+/** The lock: every item write re-reads the round inside the transaction and refuses unless it is still open. */
+async function openRoundOrThrow(tx: FirebaseFirestore.Transaction, t: string, s: string, n: number): Promise<Round> {
+  const round = (await tx.get(roundRef(t, s, n))).data() as Round | undefined;
+  if (!round) throw notFound();
+  if (round.status !== "open") throw new ContentError(409, "ROUND_LOCKED", "This round was submitted and is locked");
+  return round;
+}
+
+export async function createItem(t: string, s: string, n: number, p: Principal, body: unknown) {
+  const input = itemInput.parse(body);
+  return txn(async tx => {
+    const round = await openRoundOrThrow(tx, t, s, n);
+    if (round.itemCount >= FEEDBACK_LIMITS.maxItemsPerRound) throw new ContentError(409, "ITEM_LIMIT", "Too many items in this round");
+    const id = randomUUID(), at = now();
+    const item = { number: round.nextNumber, round: n, siteVersion: round.siteVersion, ...input, replacementText: input.replacementText ?? null, revision: 1, adminStatus: "new", adminNote: null, createdBy: p.uid, createdAt: at, updatedAt: at };
+    tx.create(roundRef(t, s, n).collection("items").doc(id), item);
+    tx.update(roundRef(t, s, n), { nextNumber: round.nextNumber + 1, itemCount: round.itemCount + 1 });
+    return { id, ...item };
+  });
+}
+
+/** Autosave target: full replace of the client-editable fields, guarded by the revision the client last saw. */
+export async function updateItem(t: string, s: string, n: number, itemId: unknown, body: unknown) {
+  const id = parseItemId(itemId);
+  const { expectedRevision, ...fields } = itemUpdateInput.parse(body);
+  return txn(async tx => {
+    await openRoundOrThrow(tx, t, s, n);
+    const ref = roundRef(t, s, n).collection("items").doc(id);
+    const cur = (await tx.get(ref)).data();
+    if (!cur) throw notFound();
+    if (cur.revision !== expectedRevision) throw new ContentError(409, "REVISION_CONFLICT", "The item changed elsewhere; reload it");
+    const next = { ...fields, replacementText: fields.replacementText ?? null, revision: expectedRevision + 1, updatedAt: now() };
+    tx.update(ref, next);
+    return { id, ...cur, ...next };
+  });
+}
+
+export async function deleteItem(t: string, s: string, n: number, itemId: unknown) {
+  const id = parseItemId(itemId);
+  return txn(async tx => {
+    const round = await openRoundOrThrow(tx, t, s, n);
+    const ref = roundRef(t, s, n).collection("items").doc(id);
+    if (!(await tx.get(ref)).exists) throw notFound();
+    tx.delete(ref);
+    tx.update(roundRef(t, s, n), { itemCount: round.itemCount - 1 });
+    return { id, deleted: true };
+  });
+}
+
+/** Locks the round for the client. The hash covers every item id and revision, so later tampering is detectable. */
+export async function submitRound(t: string, s: string, n: number, p: Principal) {
+  const r = await txn(async tx => {
+    const round = await openRoundOrThrow(tx, t, s, n);
+    const items = await tx.get(roundRef(t, s, n).collection("items"));
+    if (items.empty) throw new ContentError(400, "EMPTY_ROUND", "Add at least one item before submitting");
+    const itemsHash = createHash("sha256").update(items.docs.map(d => `${d.id}:${d.data().revision}`).sort().join("|")).digest("hex");
+    const submittedAt = now();
+    tx.update(roundRef(t, s, n), { status: "submitted", submittedAt, submittedBy: p.uid, itemsHash });
+    return { number: n, status: "submitted" as const, submittedAt, itemCount: items.size, itemsHash };
+  });
+  await audit({ actorUid: p.uid, tenantId: t, action: "feedback.round.submitted", outcome: "allowed", detail: { siteId: s, round: n, items: r.itemCount } });
+  return r;
+}
+
+/** Staff only, and only once the round is locked. The first status change moves the round to in_progress. */
+export async function setItemStatus(t: string, s: string, n: number, itemId: unknown, p: Principal, body: unknown) {
+  const id = parseItemId(itemId);
+  const input = statusInput.parse(body);
+  return txn(async tx => {
+    const round = (await tx.get(roundRef(t, s, n))).data() as Round | undefined;
+    if (!round) throw notFound();
+    if (round.status !== "submitted" && round.status !== "in_progress") throw new ContentError(409, "ROUND_NOT_SUBMITTED", "Only submitted rounds can be worked on");
+    const ref = roundRef(t, s, n).collection("items").doc(id);
+    if (!(await tx.get(ref)).exists) throw notFound();
+    tx.update(ref, { adminStatus: input.status, adminNote: input.note ?? null, statusBy: p.uid, statusAt: now() });
+    if (round.status === "submitted") tx.update(roundRef(t, s, n), { status: "in_progress" });
+    return { id, adminStatus: input.status };
+  });
+}
+
+export async function completeRound(t: string, s: string, n: number, p: Principal) {
+  const r = await txn(async tx => {
+    const round = (await tx.get(roundRef(t, s, n))).data() as Round | undefined;
+    if (!round) throw notFound();
+    if (round.status !== "submitted" && round.status !== "in_progress") throw new ContentError(409, "ROUND_NOT_SUBMITTED", "Only submitted rounds can be completed");
+    const items = await tx.get(roundRef(t, s, n).collection("items"));
+    const open = items.docs.filter(d => !["done", "out_of_scope"].includes(d.data().adminStatus)).length;
+    if (open > 0) throw new ContentError(409, "UNRESOLVED_ITEMS", `${open} item(s) are not resolved`);
+    const completedAt = now();
+    tx.update(roundRef(t, s, n), { status: "completed", completedAt, completedBy: p.uid });
+    return { number: n, status: "completed" as const, completedAt };
+  });
+  await audit({ actorUid: p.uid, tenantId: t, action: "feedback.round.completed", outcome: "allowed", detail: { siteId: s, round: n } });
+  return r;
+}
+
+/** Final client approval: create-only, only when the latest opened round is completed, with a digest over every round's items hash. */
+export async function approve(t: string, s: string, p: Principal, body: unknown) {
+  approveInput.parse(body);
+  const r = await txn(async tx => {
+    const fb = (await tx.get(db.doc(base(t, s)))).data() as FbSite | undefined;
+    if (!fb || fb.roundsOpened < 1) throw new ContentError(409, "NO_ROUNDS", "There is nothing to approve yet");
+    if ((await tx.get(approvalRef(t, s))).exists) throw new ContentError(409, "ALREADY_APPROVED", "Already approved");
+    const rounds: Round[] = [];
+    for (let n = 1; n <= fb.roundsOpened; n++) rounds.push(((await tx.get(roundRef(t, s, n))).data() as Round));
+    if (rounds.at(-1)?.status !== "completed") throw new ContentError(409, "ROUNDS_NOT_COMPLETED", "The latest round must be completed first");
+    const record = rounds.map(r => ({ number: r.number, siteVersion: r.siteVersion, itemCount: r.itemCount, itemsHash: r.itemsHash ?? "", completedAt: r.completedAt ?? "" }));
+    const approvedAt = now();
+    const digest = createHash("sha256").update(JSON.stringify({ t, s, record, statementVersion: APPROVAL_STATEMENT_VERSION })).digest("hex");
+    tx.create(approvalRef(t, s), { approvedBy: p.uid, role: p.role, approvedAt, statementVersion: APPROVAL_STATEMENT_VERSION, rounds: record, digest });
+    return { approvedAt, digest, rounds: record.length };
+  });
+  await audit({ actorUid: p.uid, tenantId: t, action: "feedback.approved", outcome: "allowed", detail: { siteId: s, digest: r.digest } });
+  return r;
+}

@@ -13,6 +13,7 @@ import { claimInvitation, createInvitation } from "./invitations.js";
 import { DEFAULT_LIMITS, rateLimit, type LimitName, type Limits } from "./rate-limit.js";
 import { provisionTenant } from "./tenants.js";
 import { listEnquiries, registerEnquiryRoutes } from "./enquiries.js";
+import { approve, completeRound, createItem, deleteItem, getFeedback, listItems, openRound, parseRound, setItemStatus, submitRound, updateItem } from "./feedback.js";
 import { registerScheduledBackup } from "./scheduled-backup.js";
 import { registerPublicRoutes } from "./public-site.js";
 import { assertWebAuth, meHandler, registerConfig, registerDevLogin, registerStatic, uiCsp, uiHeaders, type WebAuth } from "./ui.js";
@@ -87,6 +88,18 @@ export function createApp(deps: Partial<Deps> = {}) {
     if (!Number.isInteger(v) || v < 1) throw new ContentError(400, "INVALID_VERSION", "bad version");
     return restore(t, s, p, v, store);
   }, 201));
+  // Visual feedback (phase 1): rounds, numbered items, server-side lock, final client approval. See feedback.ts.
+  const fb = `${site}/feedback`;
+  app.get(fb, guarded("feedback.read", (_r, _p, t, s) => getFeedback(t, s)));
+  app.post(`${fb}/rounds`, guarded("feedback.open", (r, p, t, s) => openRound(t, s, p, r.body), 201));
+  app.get(`${fb}/rounds/:n/items`, guarded("feedback.read", (r, _p, t, s) => listItems(t, s, parseRound(r.params.n))));
+  app.post(`${fb}/rounds/:n/items`, guarded("feedback.write", (r, p, t, s) => createItem(t, s, parseRound(r.params.n), p, r.body), 201));
+  app.put(`${fb}/rounds/:n/items/:itemId`, guarded("feedback.write", (r, _p, t, s) => updateItem(t, s, parseRound(r.params.n), r.params.itemId, r.body)));
+  app.delete(`${fb}/rounds/:n/items/:itemId`, guarded("feedback.write", (r, _p, t, s) => deleteItem(t, s, parseRound(r.params.n), r.params.itemId)));
+  app.post(`${fb}/rounds/:n/submit`, guarded("feedback.submit", (r, p, t, s) => submitRound(t, s, parseRound(r.params.n), p), 201));
+  app.put(`${fb}/rounds/:n/items/:itemId/status`, guarded("feedback.admin", (r, p, t, s) => setItemStatus(t, s, parseRound(r.params.n), r.params.itemId, p, r.body)));
+  app.post(`${fb}/rounds/:n/complete`, guarded("feedback.admin", (r, p, t, s) => completeRound(t, s, parseRound(r.params.n), p), 201));
+  app.post(`${fb}/approval`, guarded("feedback.approve", (r, p, t, s) => approve(t, s, p, r.body), 201));
   const processor: Processor = deps.processor ?? (a => processQuarantined(store, scanner, a));
   registerAssetRoutes(app, store, scanner, rateLimit("upload", lim("upload"), byUid), deps.uploads, deps.processor);
 
