@@ -4,6 +4,7 @@ import { liveProject, projectConfig, need, BACKUP_BUCKET } from "./server-config
 import { createApp } from "./app.js";
 import { GcsStore } from "./gcs-store.js";
 import { createRemoteProcessor } from "./remote-processor.js";
+import { googleCallerAuthorizer } from "./caller-auth.js";
 import { createUploadSlots } from "./upload-url.js";
 
 const cfg = projectConfig(liveProject()); // refuses to start unless configured for exactly one allowed project
@@ -21,6 +22,7 @@ const app = createApp({
     getIdToken: async () => (await idTokens.getIdTokenClient(new URL(scanUrl).origin)).idTokenProvider.fetchIdToken(new URL(scanUrl).origin),
   }),
   mfaMode: "staff", devLogin: false,
+  backupCaller: googleCallerAuthorizer({ audience: need("PORTAL_API_AUDIENCE"), allowedEmail: `portal-scheduler@${cfg.project}.iam.gserviceaccount.com` }),
   webAuth: { apiKey, authDomain: cfg.authDomain, projectId: cfg.project },
 });
 app.set("trust proxy", Number(process.env.PORTAL_TRUST_PROXY ?? 0)); // hops of proxies in front (Hosting/Cloud Run): decided at deploy time, default none

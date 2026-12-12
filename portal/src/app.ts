@@ -13,6 +13,7 @@ import { claimInvitation, createInvitation } from "./invitations.js";
 import { DEFAULT_LIMITS, rateLimit, type LimitName, type Limits } from "./rate-limit.js";
 import { provisionTenant } from "./tenants.js";
 import { listEnquiries, registerEnquiryRoutes } from "./enquiries.js";
+import { registerScheduledBackup } from "./scheduled-backup.js";
 import { registerPublicRoutes } from "./public-site.js";
 import { assertWebAuth, meHandler, registerConfig, registerDevLogin, registerStatic, uiCsp, uiHeaders, type WebAuth } from "./ui.js";
 import { processQuarantined, type Processor } from "./processing.js";
@@ -30,6 +31,8 @@ export interface Deps {
   verify: (token: string) => Promise<DecodedIdToken>;
   /** Real sign-in (Firebase Auth / Identity Platform) for the SPA. Without it the SPA has no sign-in unless devLogin is on. */
   webAuth: WebAuth;
+  /** Scheduler trigger for the daily backup: absent = the endpoint does not exist. Returns true only for the one allowed service account. */
+  backupCaller: (authorization: string | undefined) => Promise<boolean>;
 }
 
 /** Defaults are safe: in-memory store, a scanner that always fails (nothing publishes), MFA required for staff. */
@@ -48,6 +51,7 @@ export function createApp(deps: Partial<Deps> = {}) {
     if (!req.path.startsWith("/api")) { uiHeaders(res, csp); return next(); }
     res.set({ "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'", "Strict-Transport-Security": "max-age=63072000; includeSubDomains" }); next();
   });
+  if (deps.backupCaller) registerScheduledBackup(app, { store, authorize: deps.backupCaller });
   registerEnquiryRoutes(app, { enquiryIp: lim("enquiryIp"), enquirySite: lim("enquirySite") }); // before the read-only /public handler (which refuses POST)
   registerPublicRoutes(app, store, lim("public")); // published content only; registered before the SPA/static handlers
   registerConfig(app, deps.webAuth, deps.devLogin === true);
