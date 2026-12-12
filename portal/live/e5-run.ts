@@ -15,11 +15,12 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { TARGET } from "./target.js";
 import { guardCompletion, startWatchdog } from "./completion.js";
-import { PILOT_PROJECT, RefusalError, assertLiveGuard, defaultAdcPaths, parseArgs } from "./guard.js";
+import { RefusalError, assertLiveGuard, defaultAdcPaths, parseArgs } from "./guard.js";
 import { DEFAULT_JOURNAL_DIR, assertNoUnfinishedRuns } from "./manifest.js";
 
-const WEB = "https://pageloom-portal-pilot.web.app";
+const WEB = TARGET.web;
 const markDone = guardCompletion("live-e5");
 let stopWatchdog = () => {};
 
@@ -33,7 +34,7 @@ async function main(): Promise<number> {
   if (!resumeId) assertNoUnfinishedRuns(journalDir);
   console.log(`[guard]    OK - offline checks passed; no network used so far (journal: ${journalDir})`);
 
-  process.env.GOOGLE_APPLICATION_CREDENTIALS = credentialsPath; process.env.GCLOUD_PROJECT = PILOT_PROJECT; delete process.env.GOOGLE_CLOUD_QUOTA_PROJECT;
+  process.env.GOOGLE_APPLICATION_CREDENTIALS = credentialsPath; process.env.GCLOUD_PROJECT = TARGET.project; delete process.env.GOOGLE_CLOUD_QUOTA_PROJECT;
   const { assertTokenIdentity } = await import("./identity.js");
   await assertTokenIdentity(credentialsPath);
   console.log("[identity] OK - Google confirms portal-livecheck (no Firestore/Auth/Storage data call made before this point)");

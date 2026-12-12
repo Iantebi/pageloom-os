@@ -1,8 +1,8 @@
-import { PILOT_PROJECT } from "./guard.js";
+import { TARGET } from "./target.js";
 import { type Policy, hasInvoker, withInvoker } from "./e3-iam.js";
 
-export const API_SA_MEMBER = `serviceAccount:portal-api@${PILOT_PROJECT}.iam.gserviceaccount.com`;
-const SERVICE = `projects/${PILOT_PROJECT}/locations/europe-west1/services/portal-scan`;
+export const API_SA_MEMBER = `serviceAccount:portal-api@${TARGET.project}.iam.gserviceaccount.com`;
+const SERVICE = `projects/${TARGET.project}/locations/europe-west1/services/portal-scan`;
 type Client = { request<T>(o: { url: string; method?: string; data?: unknown }): Promise<{ data: T }> };
 
 /** Reads/sets the IAM policy of the portal-scan SERVICE only (the one resource the temporary custom role is bound on). */

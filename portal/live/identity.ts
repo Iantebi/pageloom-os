@@ -1,4 +1,5 @@
-import { LIVE_SA, RefusalError } from "./guard.js";
+import { RefusalError } from "./guard.js";
+import { TARGET } from "./target.js";
 
 /**
  * Online identity check: the FIRST and only cloud call made before Firestore/Auth are touched.
@@ -13,12 +14,12 @@ export async function assertTokenIdentity(credentialsPath: string): Promise<void
   if (!token) throw new RefusalError("TOKEN_MISSING", "could not obtain an access token from the credentials file");
   const r = await fetch("https://oauth2.googleapis.com/tokeninfo", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ access_token: token }) }); // POST body: the token never appears in a URL
   const info = (await r.json().catch(() => ({}))) as { email?: string };
-  if (info.email !== LIVE_SA) throw new RefusalError("TOKEN_WRONG_IDENTITY", `the token belongs to "${String(info.email ?? "unknown")}", not ${LIVE_SA}`);
+  if (info.email !== TARGET.liveSa) throw new RefusalError("TOKEN_WRONG_IDENTITY", `the token belongs to "${String(info.email ?? "unknown")}", not ${TARGET.liveSa}`);
 }
 
 // ---- E2-LIVE: act as the two storage service accounts, from the single isolated credentials file --------------------
-export const API_SA = "portal-api@pageloom-portal-pilot.iam.gserviceaccount.com";
-export const SCAN_SA = "portal-scan@pageloom-portal-pilot.iam.gserviceaccount.com";
+export const API_SA = TARGET.apiSa;
+export const SCAN_SA = TARGET.scanSa;
 const SCOPES = ["https://www.googleapis.com/auth/cloud-platform", "https://www.googleapis.com/auth/userinfo.email"];
 
 /** Credentials of portal-livecheck (the explicit isolated file) as a source for impersonating the other two accounts. */
@@ -45,7 +46,7 @@ export async function storageAs(client: unknown, serviceAccountEmail: string) {
   // The Storage client asks its auth wrapper WHO signs, to put the email into the signed URL's credential. An impersonated client
   // cannot answer that question (signing itself works: it goes through IAM signBlob), so state it explicitly. This only names the
   // account: it grants nothing, and the token was already verified to belong to exactly this account.
-  const storage = new Storage({ projectId: "pageloom-portal-pilot", authClient: auth as never });
+  const storage = new Storage({ projectId: TARGET.project, authClient: auth as never });
   // The Storage package wraps the auth object in its own (separate copy of the) auth library, so state the signer on THAT wrapper.
   (storage as unknown as { authClient: { getCredentials: () => Promise<{ client_email: string }> } }).authClient.getCredentials = async () => ({ client_email: serviceAccountEmail });
   // Signing: the wrapper builds the IAM endpoint from an undefined universe domain, so sign through the impersonated client itself (same IAM signBlob call, correct endpoint).

@@ -15,11 +15,12 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { TARGET } from "./target.js";
 import { guardCompletion, startWatchdog } from "./completion.js";
-import { PILOT_PROJECT, RefusalError, assertLiveGuard, defaultAdcPaths, parseArgs } from "./guard.js";
+import { RefusalError, assertLiveGuard, defaultAdcPaths, parseArgs } from "./guard.js";
 import { DEFAULT_JOURNAL_DIR, assertNoUnfinishedRuns } from "./manifest.js";
 
-const WEB = "https://pageloom-portal-pilot.web.app";
+const WEB = TARGET.web;
 const markDone = guardCompletion("live-e4");
 let stopWatchdog = () => {};
 
@@ -33,7 +34,7 @@ async function main(): Promise<number> {
   if (!resumeId) assertNoUnfinishedRuns(journalDir);
   console.log(`[guard]    OK - offline checks passed; no network used so far (journal: ${journalDir})`);
 
-  process.env.GOOGLE_APPLICATION_CREDENTIALS = credentialsPath; process.env.GCLOUD_PROJECT = PILOT_PROJECT; delete process.env.GOOGLE_CLOUD_QUOTA_PROJECT;
+  process.env.GOOGLE_APPLICATION_CREDENTIALS = credentialsPath; process.env.GCLOUD_PROJECT = TARGET.project; delete process.env.GOOGLE_CLOUD_QUOTA_PROJECT;
   const { assertTokenIdentity, impersonate, assertImpersonatedIdentity, storageAs, API_SA } = await import("./identity.js");
   await assertTokenIdentity(credentialsPath);
   const apiClient = await impersonate(credentialsPath, API_SA);
@@ -80,7 +81,7 @@ async function main(): Promise<number> {
   finally { if (await finish(manifest, "cleanup")) failedRun = true; }
   for (const o of out.observed) console.log(`  observed: ${o}`);
   try {
-    const [files] = await admin(BACKUP_BUCKET).getFiles({ autoPaginate: true });
+    const [files] = await admin(BACKUP_BUCKET).getFiles({ prefix: (await import("./target.js")).TARGET.backupPrefix, autoPaginate: true });
     console.log(`  left in the backup bucket (write-once, expires with the 14-day retention): ${files.length} object(s), prefixes: ${[...new Set(files.map(f => f.name.split("/")[0]))].join(", ")}`);
   } catch (e) { console.log(`  backup bucket listing failed: ${(e as Error).message.slice(0, 80)}`); }
   const passed = out.results.filter(r => r.ok), notTested = out.results.filter(r => r.status === "not-tested"), failed = out.results.filter(r => !r.ok && r.status !== "not-tested");

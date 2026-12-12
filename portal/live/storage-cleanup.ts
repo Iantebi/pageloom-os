@@ -1,7 +1,8 @@
+import { TARGET } from "./target.js";
 import type { Bucket } from "@google-cloud/storage";
 import { type RunManifest, withTimeout } from "./manifest.js";
 
-export const BUCKETS = { quarantine: "pageloom-portal-pilot-quarantine", clean: "pageloom-portal-pilot-clean", published: "pageloom-portal-pilot-published" } as const;
+export const BUCKETS = TARGET.buckets;
 export type BucketOf = (name: string) => Bucket;
 
 /** Precheck / final check: no object in any bucket, counting every version. */

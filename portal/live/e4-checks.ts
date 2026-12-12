@@ -5,6 +5,7 @@ import type { DocumentReference, Firestore } from "firebase-admin/firestore";
 import type { RunManifest } from "./manifest.js";
 import { type Endpoints, mfaEnrollFinalize, mfaEnrollStart, mfaSignInFinalize, signInPassword } from "./rest.js";
 import { BUCKETS, type BucketOf } from "./storage-cleanup.js";
+import { TARGET } from "./target.js";
 import { base32Decode, totp } from "./totp.js";
 
 /**
@@ -90,8 +91,9 @@ export async function runE4Checks(ctx: E4Ctx): Promise<{ results: Result[]; obse
     return sha(out.join("\n"));
   };
   const snap = async (tenant: string) => ({ tree: await treeHash(db.doc(`tenants/${tenant}`)), media: await mediaHash(tenant) });
-  const readBackup = async (key: string) => { const [b] = await ctx.admin(BACKUP_BUCKET).file(key).download(); return b; };
-  const backupCount = async (prefix: string) => (await ctx.admin(BACKUP_BUCKET).getFiles({ prefix, autoPaginate: true }))[0].length;
+  const BP = TARGET.backupPrefix; // this project's part of the shared backup bucket ("" for the pilot, "prod/" for production)
+  const readBackup = async (key: string) => { const [b] = await ctx.admin(BACKUP_BUCKET).file(BP + key).download(); return b; };
+  const backupCount = async (prefix: string) => (await ctx.admin(BACKUP_BUCKET).getFiles({ prefix: BP + prefix, autoPaginate: true }))[0].length;
   const destroyTenant = async (id: string) => { await db.recursiveDelete(db.doc(`tenants/${id}`)); for (const x of media[id]!) await ctx.admin(x.bucket).file(x.key).delete({ ignoreNotFound: true }); };
 
   // ---- MFA for the two staff accounts (as in E3), so the owner/admin tokens carry the second factor
@@ -182,19 +184,20 @@ export async function runE4Checks(ctx: E4Ctx): Promise<{ results: Result[]; obse
   await rec("D1 portal-api (impersonated) can add and read backups but can NOT delete, overwrite, change bucket settings or the bucket's IAM; portal-livecheck cannot delete either", async () => {
     const key = `${T.a}/${backupA}.json`, was = sha(await readBackup(key)), denied = (e: unknown) => [401, 403].includes((e as { code?: number }).code ?? 0);
     const api = ctx.asApi(BACKUP_BUCKET);
-    ok(sha((await api.file(key).download())[0]) === was, "portal-api cannot read its own backup"); ok((await api.getFiles({ prefix: `${T.a}/` }))[0].length >= 1, "portal-api cannot list");
-    const probe = `${T.a}/probe-${m.prefix}.json`; await api.file(probe).save(Buffer.from("{}"), { contentType: "application/json", resumable: false }); // adding IS allowed (that is what a backup does)
+    ok(sha((await api.file(BP + key).download())[0]) === was, "portal-api cannot read its own backup"); ok((await api.getFiles({ prefix: BP + `${T.a}/` }))[0].length >= 1, "portal-api cannot list");
+    const probe = `${T.a}/probe-${m.prefix}.json`; await api.file(BP + probe).save(Buffer.from("{}"), { contentType: "application/json", resumable: false }); // adding IS allowed (that is what a backup does)
     observed.push("D1 portal-api creates a new object in the backup bucket -> allowed");
     const attempts: [string, () => Promise<unknown>][] = [
-      ["delete a backup object", () => api.file(key).delete()],
-      ["overwrite an existing object (a probe, not a real backup)", () => api.file(probe).save(Buffer.from("tampered"), { resumable: false })],
+      ["delete a backup object", () => api.file(BP + key).delete()],
+      ...(BP ? [["write an object OUTSIDE its own prefix (prod must stay inside prod/)", () => api.file(`outside-${m.prefix}.json`).save(Buffer.from("{}"), { resumable: false })] as [string, () => Promise<unknown>]] : []),
+      ["overwrite an existing object (a probe, not a real backup)", () => api.file(BP + probe).save(Buffer.from("tampered"), { resumable: false })],
       ["turn versioning off", () => api.setMetadata({ versioning: { enabled: false } })],
       ["remove the retention period", () => api.setMetadata({ retentionPolicy: null })],
       ["read the bucket IAM policy", () => api.iam.getPolicy()],
-      ["add itself as storage admin", () => api.iam.setPolicy({ bindings: [{ role: "roles/storage.admin", members: ["serviceAccount:portal-api@pageloom-portal-pilot.iam.gserviceaccount.com"] }] })],
+      ["add itself as storage admin", () => api.iam.setPolicy({ bindings: [{ role: "roles/storage.admin", members: [`serviceAccount:${TARGET.apiSa}`] }] })],
     ];
     for (const [what, fn] of attempts) { let status = "SUCCEEDED"; try { await fn(); } catch (e) { status = denied(e) ? "denied" : `error ${(e as { code?: number }).code ?? (e as Error).message.slice(0, 60)}`; } observed.push(`D1 portal-api tries to ${what} -> ${status}`); ok(status === "denied", `portal-api could ${what} (${status})`); }
-    let live = "SUCCEEDED"; try { await ctx.admin(BACKUP_BUCKET).file(key).delete(); } catch (e) { live = denied(e) ? "denied" : `error ${(e as { code?: number }).code ?? "?"}`; } observed.push(`D1 portal-livecheck tries to delete a backup object -> ${live}`); ok(live === "denied", `portal-livecheck could delete (${live})`);
+    let live = "SUCCEEDED"; try { await ctx.admin(BACKUP_BUCKET).file(BP + key).delete(); } catch (e) { live = denied(e) ? "denied" : `error ${(e as { code?: number }).code ?? "?"}`; } observed.push(`D1 portal-livecheck tries to delete a backup object -> ${live}`); ok(live === "denied", `portal-livecheck could delete (${live})`);
     ok(sha(await readBackup(key)) === was, "the backup object changed");
   });
   return { results, observed };

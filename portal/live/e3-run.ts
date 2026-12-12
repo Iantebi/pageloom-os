@@ -14,13 +14,14 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { TARGET } from "./target.js";
 import { guardCompletion, startWatchdog } from "./completion.js";
-import { PILOT_PROJECT, RefusalError, assertLiveGuard, defaultAdcPaths, parseArgs } from "./guard.js";
+import { RefusalError, assertLiveGuard, defaultAdcPaths, parseArgs } from "./guard.js";
 import { DEFAULT_JOURNAL_DIR, assertNoUnfinishedRuns } from "./manifest.js";
 
-export const WEB = "https://pageloom-portal-pilot.web.app";
-export const DIRECT = "https://portal-api-727079433907.europe-west1.run.app";
-export const SCAN = "https://portal-scan-727079433907.europe-west1.run.app";
+export const WEB = TARGET.web;
+export const DIRECT = TARGET.direct;
+export const SCAN = TARGET.scan;
 const SCOPES = ["https://www.googleapis.com/auth/cloud-platform", "https://www.googleapis.com/auth/userinfo.email"];
 
 const markDone = guardCompletion("live-e3");
@@ -36,7 +37,7 @@ async function main(): Promise<number> {
   if (!resumeId) assertNoUnfinishedRuns(journalDir);
   console.log(`[guard]    OK - offline checks passed; no network used so far (journal: ${journalDir})`);
 
-  process.env.GOOGLE_APPLICATION_CREDENTIALS = credentialsPath; process.env.GCLOUD_PROJECT = PILOT_PROJECT; delete process.env.GOOGLE_CLOUD_QUOTA_PROJECT;
+  process.env.GOOGLE_APPLICATION_CREDENTIALS = credentialsPath; process.env.GCLOUD_PROJECT = TARGET.project; delete process.env.GOOGLE_CLOUD_QUOTA_PROJECT;
   const { assertTokenIdentity } = await import("./identity.js");
   await assertTokenIdentity(credentialsPath);
   console.log("[identity] OK - Google confirms the token belongs to portal-livecheck (no Firestore/Auth/Storage data call made before this point)");

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
+import { resolveTarget } from "./target.js";
 
 /**
  * E1-LIVE guard. Everything in this file is OFFLINE: it runs before any network connection, before any
@@ -58,9 +59,12 @@ const EMULATOR_VARS = ["FIRESTORE_EMULATOR_HOST", "FIREBASE_AUTH_EMULATOR_HOST",
 /** Throws RefusalError unless EVERY condition holds. Returns the validated absolute credentials path. */
 export function assertLiveGuard(i: GuardInput, fs: GuardFs = realFs): { credentialsPath: string; apiKey: string } {
   const { env } = i;
-  if (env.PORTAL_LIVE_PILOT !== PILOT_PROJECT) refuse("LIVE_SWITCH", `PORTAL_LIVE_PILOT must equal exactly "${PILOT_PROJECT}"`);
+  const sw = env.PORTAL_LIVE_PROJECT ?? env.PORTAL_LIVE_PILOT;
+  let T: ReturnType<typeof resolveTarget>;
+  try { T = resolveTarget(env); } catch { return refuse("LIVE_SWITCH", "PORTAL_LIVE_PROJECT (or PORTAL_LIVE_PILOT) must name exactly one allowed portal project (pilot or prod), and both must agree if both are set"); }
+  if (!sw || sw !== T.project) refuse("LIVE_SWITCH", "the explicit live switch is missing");
   for (const v of EMULATOR_VARS) if (env[v]) refuse("EMULATOR_ENV", `${v} is set: live mode never runs next to an emulator`);
-  for (const v of ["GCLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT"]) if (env[v] && env[v] !== PILOT_PROJECT) refuse("PROJECT_MISMATCH", `${v} points to a different project`);
+  for (const v of ["GCLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT"]) if (env[v] && env[v] !== T.project) refuse("PROJECT_MISMATCH", `${v} points to a different project`);
 
   const p = i.credentialsPath;
   if (!p) return refuse("CREDENTIALS_MISSING", "pass the isolated credentials file explicitly: --credentials <absolute path>");
@@ -74,11 +78,11 @@ export function assertLiveGuard(i: GuardInput, fs: GuardFs = realFs): { credenti
   if (j.type === "service_account") refuse("CREDENTIALS_IS_KEY_FILE", "service-account key files are not allowed: use impersonation, never a key");
   if (j.type !== "impersonated_service_account") refuse("CREDENTIALS_WRONG_TYPE", `credentials type must be impersonated_service_account (got "${String(j.type)}")`);
   const url = String(j.service_account_impersonation_url ?? "");
-  if (!url.endsWith(`/serviceAccounts/${LIVE_SA}:generateAccessToken`)) refuse("CREDENTIALS_WRONG_ACCOUNT", `credentials do not impersonate ${LIVE_SA}`);
+  if (!url.endsWith(`/serviceAccounts/${T.liveSa}:generateAccessToken`)) refuse("CREDENTIALS_WRONG_ACCOUNT", `credentials do not impersonate ${T.liveSa}`);
   const src = j.source_credentials as { type?: string } | undefined;
   if (!src || src.type !== "authorized_user") refuse("CREDENTIALS_BAD_SOURCE", "source credentials must be an authorized user (the interactive login)");
   if (Array.isArray(j.delegates) && j.delegates.length > 0) refuse("CREDENTIALS_DELEGATES", "delegation chains are not allowed");
-  if (j.quota_project_id !== undefined && j.quota_project_id !== PILOT_PROJECT) refuse("CREDENTIALS_WRONG_PROJECT", "quota project must be the pilot project");
+  if (j.quota_project_id !== undefined && j.quota_project_id !== T.project) refuse("CREDENTIALS_WRONG_PROJECT", "quota project must be the target project");
 
   const apiKey = i.apiKey ?? "";
   if (!/^AIza[0-9A-Za-z_-]{35}$/.test(apiKey)) refuse("API_KEY_MISSING", "pass the public web API key (--api-key or PORTAL_LIVE_API_KEY)");

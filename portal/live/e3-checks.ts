@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { TARGET } from "./target.js";
 import { request as httpsRequest } from "node:https";
 import sharp from "sharp";
 import type { Auth } from "firebase-admin/auth";
@@ -30,7 +31,7 @@ const ok = (cond: unknown, msg: string) => { if (!cond) throw new Error(msg); };
 class NotTested extends Error {}
 const password = () => `Aa1-${randomBytes(18).toString("base64url")}`; // never printed or stored
 const SCHEMA = { headline: { type: "text", maxLength: 60, required: true, clientEditable: true }, hero: { type: "image", maxLength: 0, clientEditable: true } };
-const ORIGIN = "https://pageloom-portal-pilot.web.app";
+const ORIGIN = TARGET.web;
 const png = (w: number, h: number, c: string) => sharp({ create: { width: w, height: h, channels: 3, background: c } }).png().toBuffer();
 const eicar = () => ["X5O!P%@AP[4\\PZX54(P^)7CC)7}$", "EICAR-STANDARD-ANTIVIRUS-TEST-FILE", "!$H+H*"].join(""); // assembled at run time
 const claims = (t: string) => JSON.parse(Buffer.from(t.split(".")[1]!, "base64url").toString()) as { firebase?: { sign_in_second_factor?: string } };
