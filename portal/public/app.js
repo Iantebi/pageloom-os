@@ -2,6 +2,7 @@ import { applyLang, errText, fieldGroup, fieldHelp, fieldLabel, lang, t, toggleL
 import * as A from "/auth-client.js";
 import { draftState } from "/status.js";
 import { createPreview } from "/preview.js";
+import { feedbackSection } from "/feedback-ui.js";
 
 // Security: the ID token lives in memory only (never localStorage), and every user-supplied value is
 // rendered with textContent or property assignment - no HTML-string injection anywhere in this file.
@@ -142,13 +143,14 @@ function renderApp() {
     const sel = h("select", { id: "siteSel", onchange: ev => { current = sites[Number(ev.target.value)]; loadSite(); } }, sites.map((s, i) => h("option", { value: String(i), selected: s === current }, `${s.tenantName} — ${s.siteId}`)));
     children.push(h("div", { class: "card field" }, h("label", { for: "siteSel" }, t("chooseSite")), sel));
   }
-  children.push(h("div", { id: "site" }));
+  children.push(h("div", { id: "site" }), h("div", { id: "fb" }));
   main.append(...children); loadSite();
 }
 
 async function loadSite() {
   const root = $("site"); root.replaceChildren(h("p", {}, t("loading")));
   clearTimeout(saveTimer); dirtyIds = new Set();
+  $("fb").replaceChildren(feedbackSection({ h, api, banner, say, lang, role: me.role, tenantId: current.tenantId, siteId: current.siteId }));
   try {
     const c = await api("GET", `${siteBase()}/content`);
     schema = c.schema; values = { ...c.draft.values }; draftVersion = c.draft.version; published = c.published;

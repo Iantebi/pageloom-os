@@ -4,6 +4,7 @@ import type { DecodedIdToken } from "firebase-admin/auth";
 import { db } from "./firebase.js";
 import { audit } from "./audit.js";
 import { authorize } from "./authorize.js";
+import { REVIEW_TOKEN_PREFIX, resolveReviewSession } from "./review-session.js";
 import { ContentError } from "./content.js";
 import type { Action, Member, Principal } from "./types.js";
 
@@ -12,7 +13,7 @@ export type Req = Request & { principal?: Principal; identity?: { uid: string; e
 /** A handler may return this to send raw bytes (e.g. a clean image) instead of JSON. */
 export class Binary { constructor(readonly contentType: string, readonly body: Buffer) {} }
 
-export interface AuthDeps { verify: (token: string) => Promise<DecodedIdToken>; mfaMode: "off" | "staff" }
+export interface AuthDeps { verify: (token: string) => Promise<DecodedIdToken>; mfaMode: "off" | "staff"; review?: boolean }
 /** Second factor present in the ID token (set by Firebase/Identity Platform after MFA sign-in). */
 export const hasSecondFactor = (d: { firebase?: { sign_in_second_factor?: string } }) => Boolean(d.firebase?.sign_in_second_factor);
 
@@ -26,6 +27,11 @@ export function makeAuthenticate(deps: AuthDeps, requireMember = true) {
     const m = /^Bearer (.+)$/.exec(req.header("authorization") ?? "");
     if (!m) return void res.status(401).json({ error: { code: "UNAUTHENTICATED" } });
     try {
+      if (deps.review && requireMember && m[1]!.startsWith(REVIEW_TOKEN_PREFIX)) { // scoped review-overlay session, not a Firebase sign-in
+        const r = await resolveReviewSession(m[1]!, req.get("Origin"), req.path);
+        if (!r.ok) return void res.status(401).json({ error: { code: "UNAUTHENTICATED" } });
+        req.principal = r.principal; return next();
+      }
       const decoded = await deps.verify(m[1]!);
       req.identity = { uid: decoded.uid, email: (decoded.email ?? "").toLowerCase(), emailVerified: decoded.email_verified === true };
       if (!requireMember) return next();
