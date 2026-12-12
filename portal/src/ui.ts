@@ -49,7 +49,9 @@ export function registerDevLogin(app: Express) {
 }
 
 export function registerStatic(app: Express) {
-  app.use(express.static(publicDir, { index: "index.html", dotfiles: "ignore", fallthrough: true }));
+  app.use(express.static(publicDir, { index: "index.html", dotfiles: "ignore", fallthrough: true,
+    // The review loader/overlay are public, secret-free scripts that client sites load from another origin.
+    setHeaders: (res, path) => { if (/[\\/]feedback[\\/][a-z]+\.js$/.test(path)) res.set({ "Cross-Origin-Resource-Policy": "cross-origin", "Cache-Control": "no-cache" }); } }));
 }
 
 /** What the signed-in user may see in the site picker: derived from the SERVER-side membership only. */

@@ -47,3 +47,12 @@
 - An item may reference only clean feedback attachments of its own tenant and site, each once (`INVALID_ATTACHMENT`), checked inside the item transaction.
 - An attachment referenced by any item cannot be deleted (`ASSET_IN_USE`); after submit the round is locked, so a submitted reference is permanent.
 - Not decided yet: retention of attachments after final approval (nothing is purged; no purge job exists).
+
+## Phase 3: review overlay and loader (done, emulator + dummy page only)
+
+- `portal/public/feedback/loader.js`: one-line embed on the client site. Inert for visitors; acts only with `#pl-review=<token>` in the address (or a review already running in that tab). Moves the token out of the address bar and history at once; keeps it in `sessionStorage` of that tab only.
+- `portal/public/feedback/overlay.js`: closed shadow-root UI (site CSS cannot touch it). Review mode: hover highlight, click to leave a note (replace/add/remove/correct), replacement text, image attachments, numbered pins, debounced autosave with revision check, edit/delete until submit, submit-with-confirmation, locked view afterwards. Hebrew RTL / English LTR from the page, desktop and mobile (bottom sheet). Text is written only with `textContent`. Site clicks, links and forms are blocked while review mode is on.
+- Element identity: `data-pl-id` when the site declares one, else fingerprint (section anchor + tag + ordinal + text/image hash); notes whose element is gone are listed as "not found on this page".
+- **Review sessions** (`src/review-session.ts`): a signed-in client mints a 60-minute opaque token for one tenant + one site + one registered site origin (`allowedOrigins`). Only its SHA-256 is stored. It works only on that site's feedback routes (never approval, minting, content, enquiries, other sites/tenants), only from its own browser Origin, and its authority is re-read from the member record on every call (disabled / removed = dead). CORS on the feedback routes allows only the site's registered origins.
+- Dummy demo: `run-demo.ps1` prints `REVIEW DEMO ... http://127.0.0.1:8788/review/#pl-review=...` (seeded round 1 for dummy tenant tA).
+- Not done yet: a "Start review" button in the Portal UI (the token is minted by API / the demo seed only), SRI hash for the loaded script, purge of expired `reviewSessions`, direct-to-bucket upload needs the client site's CSP to allow `storage.googleapis.com`, a real-device check, and the admin dashboard (phase 4).

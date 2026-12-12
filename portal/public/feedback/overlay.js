@@ -1,0 +1,261 @@
+/* PageLoom visual review overlay. Loaded by loader.js only for a client holding a review session token.
+ * - All of its UI lives in a closed shadow root: the site's CSS cannot restyle it and it cannot restyle the site.
+ * - All text from the server or the client is written with textContent (no HTML parsing).
+ * - It only ever talks to the Portal (data-api) with the scoped review token; it never changes the site's own content. */
+(function () {
+  "use strict";
+  var me = document.currentScript;
+  if (!me || window.__plReview) return;
+  window.__plReview = true;
+  var API = me.dataset.api, T = me.dataset.tenant, SITE = me.dataset.site || "main", TOKEN = me.dataset.token;
+  me.removeAttribute("data-token"); me.dataset.token = "";
+  if (!API || !T || !TOKEN) return;
+  var BASE = "/api/tenants/" + encodeURIComponent(T) + "/sites/" + encodeURIComponent(SITE) + "/feedback";
+
+  var he = /^he/i.test(document.documentElement.lang || navigator.language || "");
+  var L = he ? {
+    review: "מצב משוב", exit: "יציאה ממצב משוב", round: "סבב", of: "מתוך", items: "הערות", none: "עדיין אין הערות. לחצו על כותרת, טקסט, תמונה או כפתור באתר.",
+    pick: "לחצו על רכיב באתר כדי להוסיף הערה", type: "סוג הבקשה", replace: "להחליף", add: "להוסיף", remove: "להסיר", correct: "לתקן",
+    comment: "מה צריך לשנות?", repl: "הטקסט החדש", images: "תמונות מצורפות", addImg: "הוספת תמונה", save: "נשמר", saving: "שומר…", del: "מחיקה", close: "סגירה",
+    submit: "שליחת הסבב לצוות", confirm: "לאחר השליחה לא ניתן לערוך את הסבב. לשלוח?", sent: "הסבב נשלח. אין אפשרות לערוך אותו יותר.", locked: "הסבב ננעל",
+    waiting: "ממתין לפתיחת הסבב הבא", noRound: "אין כרגע סבב פתוח", err: "משהו השתנה, נסו שוב", conflict: "ההערה עודכנה במקום אחר. נטענה הגרסה העדכנית.",
+    session: "פג תוקף הקישור. חזרו אל הפורטל ופתחו אותו מחדש.", notfound: "לא נמצא בעמוד זה", page: "עמוד", uploading: "מעלה…", badImg: "התמונה לא התקבלה", empty: "אי אפשר לשלוח סבב ריק", ok: "בוצע"
+  } : {
+    review: "Feedback mode", exit: "Leave feedback mode", round: "Round", of: "of", items: "Notes", none: "No notes yet. Click a heading, text, image or button on the site.",
+    pick: "Click an element on the site to add a note", type: "Request type", replace: "Replace", add: "Add", remove: "Remove", correct: "Correct",
+    comment: "What should change?", repl: "New text", images: "Attached images", addImg: "Add image", save: "Saved", saving: "Saving…", del: "Delete", close: "Close",
+    submit: "Send this round to the team", confirm: "After sending, this round can no longer be edited. Send it?", sent: "Round sent. It can no longer be edited.", locked: "Round locked",
+    waiting: "Waiting for the next round to open", noRound: "No round is open right now", err: "Something changed, please try again", conflict: "This note was changed elsewhere. The latest version was loaded.",
+    session: "This link has expired. Go back to the portal and open it again.", notfound: "Not found on this page", page: "Page", uploading: "Uploading…", badImg: "The image was not accepted", empty: "A round cannot be empty", ok: "Done"
+  };
+
+  /* ---------- API ---------- */
+  function call(method, path, body, raw) {
+    var h = { Authorization: "Bearer " + TOKEN };
+    if (body && !raw) h["Content-Type"] = "application/json";
+    if (raw) h["Content-Type"] = "application/octet-stream";
+    return fetch(API + path, { method: method, headers: h, body: raw ? raw : body ? JSON.stringify(body) : undefined, cache: "no-store", credentials: "omit" }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.status === 401) { dead = true; render(); }
+        if (!r.ok) { var e = new Error((j.error && j.error.code) || "ERROR"); e.code = e.message; e.status = r.status; throw e; }
+        return j.data;
+      });
+    });
+  }
+  function fetchBlobUrl(path) {
+    return fetch(API + path, { headers: { Authorization: "Bearer " + TOKEN }, cache: "no-store", credentials: "omit" }).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) { return b ? URL.createObjectURL(b) : null; });
+  }
+
+  /* ---------- state ---------- */
+  var dead = false, on = false, roundNo = 0, round = null, maxRounds = 2, items = [], sel = null, hover = null, timers = {}, saveState = "", flash = "";
+  function open() { return round && round.status === "open"; }
+
+  /* ---------- element identity (stable across reloads, survives most edits) ---------- */
+  var PICK = "h1,h2,h3,h4,h5,h6,p,img,picture,a,button,li,blockquote,figure,section,header,footer,nav,label,td,th,[data-pl-id]";
+  function hash(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+  function txt(el) { return (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim(); }
+  function anchor(el) { for (var a = el.parentElement; a; a = a.parentElement) if (a.id && /^[A-Za-z][\w:.-]{0,60}$/.test(a.id)) return a; return document.body; }
+  function fingerprint(el) {
+    var a = anchor(el), tag = el.tagName.toLowerCase(), same = a.querySelectorAll(tag), ord = Array.prototype.indexOf.call(same, el);
+    var src = tag === "img" ? (el.getAttribute("src") || "") : txt(el).slice(0, 120);
+    return ((a.id || "body") + "|" + tag + "|" + ord + "|" + hash(src)).slice(0, 200);
+  }
+  function locate(loc) {
+    if (loc.page !== location.pathname) return null;
+    if (loc.elementId) { try { var e = document.querySelector('[data-pl-id="' + loc.elementId.replace(/["\\]/g, "") + '"]'); if (e) return e; } catch (x) { /* fall through */ } }
+    var all = document.querySelectorAll(PICK);
+    for (var i = 0; i < all.length; i++) if (!host.contains(all[i]) && all[i].tagName.toLowerCase() === loc.tag && fingerprint(all[i]) === loc.fingerprint) return all[i];
+    return null;
+  }
+  function locatorOf(el) {
+    var tag = el.tagName.toLowerCase(), id = el.closest("[data-pl-id]"), l = { page: location.pathname, tag: tag, fingerprint: fingerprint(el) };
+    if (id && /^[A-Za-z0-9_.:-]{1,120}$/.test(id.getAttribute("data-pl-id"))) l.elementId = id.getAttribute("data-pl-id");
+    var t = txt(el); if (t) l.textSnapshot = t.slice(0, 300);
+    if (tag === "img") { var s = el.currentSrc || el.getAttribute("src") || ""; if (s && s.length <= 500 && !/^data:/.test(s)) l.imageSrc = s; }
+    return l;
+  }
+
+  /* ---------- shadow UI ---------- */
+  var host = document.createElement("div");
+  host.setAttribute("data-pl-overlay", "");
+  host.style.cssText = "all:initial;position:absolute;top:0;left:0;width:0;height:0;z-index:2147483646;direction:" + (he ? "rtl" : "ltr");
+  var root = host.attachShadow({ mode: "closed" });
+  var style = document.createElement("style");
+  style.textContent =
+    ":host{all:initial}*{box-sizing:border-box;font-family:system-ui,Arial,sans-serif}" +
+    ".fab{position:fixed;inset-block-end:16px;inset-inline-end:16px;display:flex;gap:8px;align-items:center;background:#1d2433;color:#fff;border:0;border-radius:999px;padding:12px 18px;font-size:15px;cursor:pointer;box-shadow:0 4px 16px #0005;min-height:44px}" +
+    ".fab[aria-pressed=true]{background:#c8553d}" +
+    ".panel{position:fixed;inset-block:0;inset-inline-end:0;width:min(380px,100vw);background:#fff;color:#1d2433;box-shadow:-4px 0 20px #0004;display:flex;flex-direction:column;font-size:15px}" +
+    "@media(max-width:600px){.panel{inset-block-start:auto;height:68vh;width:100vw;border-radius:14px 14px 0 0}}" +
+    ".hd{padding:12px 14px;background:#f3efe9;display:flex;justify-content:space-between;align-items:center;gap:8px}.hd b{font-size:15px}" +
+    ".bd{padding:12px 14px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:10px}.ft{padding:12px 14px;border-top:1px solid #ddd;display:flex;flex-direction:column;gap:6px}" +
+    "button,select,textarea{font-size:15px}button.b{min-height:44px;border-radius:8px;border:1px solid #1d2433;background:#fff;color:#1d2433;padding:6px 12px;cursor:pointer}" +
+    "button.p{background:#1d2433;color:#fff}button.d{border-color:#b3261e;color:#b3261e}button:disabled{opacity:.5;cursor:default}" +
+    "textarea,select{width:100%;border:1px solid #888;border-radius:8px;padding:8px;min-height:44px}textarea{min-height:84px}" +
+    "label{display:flex;flex-direction:column;gap:4px;font-weight:600}.row{display:flex;gap:8px;flex-wrap:wrap}" +
+    ".it{display:flex;gap:10px;align-items:flex-start;border:1px solid #ddd;border-radius:10px;padding:8px;cursor:pointer;background:#fff;text-align:start;width:100%}" +
+    ".it small{color:#555;display:block}.n{flex:none;min-width:28px;height:28px;border-radius:50%;background:#c8553d;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}" +
+    ".pin{position:absolute;min-width:26px;height:26px;border-radius:50%;background:#c8553d;color:#fff;border:2px solid #fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 6px #0006;padding:0}" +
+    ".box{position:absolute;pointer-events:none;outline:3px solid #c8553d;background:#c8553d22;border-radius:4px}" +
+    ".msg{padding:8px 10px;border-radius:8px;background:#fff4d6}.err{background:#fde7e5}.st{font-size:13px;color:#555}.th{display:flex;gap:6px;flex-wrap:wrap}.th img{width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid #ccc}";
+  root.appendChild(style);
+  var layer = el("div", {}), ui = el("div", {});
+  root.appendChild(layer); root.appendChild(ui);
+
+  function el(tag, attrs, kids) {
+    var e = document.createElement(tag);
+    for (var k in (attrs || {})) { if (k === "text") e.textContent = attrs[k]; else if (k === "class") e.className = attrs[k]; else if (/^on/.test(k)) e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); }
+    (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    return e;
+  }
+
+  function render() {
+    ui.replaceChildren();
+    var fab = el("button", { class: "fab", type: "button", "aria-pressed": String(on), onclick: function () { on = !on; if (!on) { sel = null; hover = null; } render(); } },
+      [el("span", { text: on ? L.exit : L.review }), items.length ? el("span", { class: "n", text: String(items.length) }) : null]);
+    ui.appendChild(fab);
+    if (!on) { layer.replaceChildren(); return; }
+    var p = el("div", { class: "panel", role: "dialog", "aria-label": L.review });
+    var hd = el("div", { class: "hd" }, [el("b", { text: round ? L.round + " " + round.number + " " + L.of + " " + maxRounds : L.noRound }), el("button", { class: "b", type: "button", text: L.close, onclick: function () { on = false; sel = null; render(); } })]);
+    var bd = el("div", { class: "bd" });
+    if (dead) bd.appendChild(el("div", { class: "msg err", text: L.session }));
+    else if (!round) bd.appendChild(el("div", { class: "msg", text: L.noRound }));
+    else if (sel) bd.appendChild(editor());
+    else {
+      if (flash) bd.appendChild(el("div", { class: "msg", role: "status", text: flash }));
+      if (!open()) bd.appendChild(el("div", { class: "msg", text: L.locked + ". " + (roundNo >= maxRounds ? "" : L.waiting) }));
+      else bd.appendChild(el("div", { class: "st", text: L.pick }));
+      if (!items.length) bd.appendChild(el("div", { class: "st", text: L.none }));
+      items.forEach(function (it) {
+        var found = locate(it.locator);
+        bd.appendChild(el("button", { class: "it", type: "button", onclick: function () { sel = it; if (found) found.scrollIntoView({ block: "center", behavior: "smooth" }); render(); } },
+          [el("span", { class: "n", text: String(it.number) }), el("span", {}, [el("span", { text: L[it.type] + (it.comment ? ": " + it.comment.slice(0, 80) : "") }), el("small", { text: found ? (it.locator.textSnapshot || it.locator.tag).slice(0, 60) : L.notfound + " (" + L.page + " " + it.locator.page + ")" })])]));
+      });
+    }
+    p.appendChild(hd); p.appendChild(bd);
+    if (round && !dead && !sel && open()) {
+      p.appendChild(el("div", { class: "ft" }, [el("button", { class: "b p", type: "button", text: L.submit, onclick: submit })]));
+    }
+    ui.appendChild(p);
+    drawPins();
+  }
+
+  function editor() {
+    var it = sel, wrap = el("div", { style: "display:flex;flex-direction:column;gap:10px" }), ro = !open();
+    var type = el("select", { "aria-label": L.type }), comment = el("textarea", { "aria-label": L.comment }), repl = el("textarea", { "aria-label": L.repl });
+    ["replace", "add", "remove", "correct"].forEach(function (t) { var o = el("option", { value: t, text: L[t] }); if (it.type === t) o.selected = true; type.appendChild(o); });
+    comment.value = it.comment || ""; repl.value = it.replacementText || "";
+    [type, comment, repl].forEach(function (f) { f.disabled = ro; });
+    var st = el("div", { class: "st", role: "status", "aria-live": "polite", text: saveState });
+    var replLabel = el("label", {}, [L.repl, repl]); replLabel.hidden = it.type === "remove";
+    function changed() { replLabel.hidden = type.value === "remove"; it.type = type.value; it.comment = comment.value; it.replacementText = repl.value; schedule(it, st); }
+    type.addEventListener("change", changed); comment.addEventListener("input", changed); repl.addEventListener("input", changed);
+    var thumbs = el("div", { class: "th" });
+    function drawThumbs() {
+      thumbs.replaceChildren();
+      (it.attachments || []).forEach(function (id) {
+        var img = el("img", { alt: "" }); thumbs.appendChild(img);
+        fetchBlobUrl(BASE + "/attachments/" + id + "/file").then(function (u) { if (u) img.src = u; });
+        if (!ro) thumbs.appendChild(el("button", { class: "b d", type: "button", text: "×", "aria-label": L.del, onclick: function () { it.attachments = it.attachments.filter(function (x) { return x !== id; }); drawThumbs(); schedule(it, st, true); } }));
+      });
+    }
+    drawThumbs();
+    var file = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", style: "display:none" });
+    file.addEventListener("change", function () {
+      var f = file.files[0]; if (!f) return; st.textContent = L.uploading;
+      upload(f).then(function (id) { it.attachments = (it.attachments || []).concat(id); drawThumbs(); schedule(it, st, true); }).catch(function () { st.textContent = L.badImg; }).then(function () { file.value = ""; });
+    });
+    var add = el("button", { class: "b", type: "button", text: L.addImg, onclick: function () { file.click(); } }); add.disabled = ro || (it.attachments || []).length >= 5;
+    var del = el("button", { class: "b d", type: "button", text: L.del, onclick: function () {
+      if (!it.id) { sel = null; return render(); }
+      call("DELETE", BASE + "/rounds/" + roundNo + "/items/" + it.id).then(function () { items = items.filter(function (x) { return x.id !== it.id; }); sel = null; render(); }).catch(function () { flash = L.err; render(); });
+    } }); del.disabled = ro;
+    var back = el("button", { class: "b", type: "button", text: L.close, onclick: function () { flushNow(it).then(function () { sel = null; render(); }); } });
+    wrap.appendChild(el("div", { class: "row" }, [el("span", { class: "n", text: String(it.number) }), el("small", { text: (it.locator.textSnapshot || it.locator.tag).slice(0, 80) })]));
+    [el("label", {}, [L.type, type]), el("label", {}, [L.comment, comment]), replLabel, el("div", {}, [el("b", { text: L.images }), thumbs, add, file]), st, el("div", { class: "row" }, [back, del])].forEach(function (c) { wrap.appendChild(c); });
+    return wrap;
+  }
+
+  /* ---------- autosave: every edit is saved to the server as a draft item; the revision check stops two tabs overwriting each other ---------- */
+  function body(it) {
+    var b = { type: it.type, locator: it.locator, comment: it.comment || "", attachments: it.attachments || [] };
+    if (it.type !== "remove" && it.replacementText) b.replacementText = it.replacementText;
+    return b;
+  }
+  function schedule(it, st, now) { saveState = L.saving; if (st) st.textContent = saveState; clearTimeout(timers[it.id]); timers[it.id] = setTimeout(function () { flushNow(it, st); }, now ? 0 : 700); }
+  function flushNow(it, st) {
+    clearTimeout(timers[it.id]);
+    if (!open()) return Promise.resolve();
+    if (!it.id) { // a new note is created on the server only once it has content (the server refuses empty notes)
+      if (it.creating) return it.creating;
+      if (!it.comment && !it.replacementText && it.type !== "remove" && !(it.attachments || []).length) { saveState = ""; if (st) st.textContent = ""; return Promise.resolve(); }
+      it.creating = call("POST", BASE + "/rounds/" + roundNo + "/items", body(it)).then(function (r) { it.id = r.id; it.number = r.number; it.revision = r.revision; items.push(it); saveState = L.save; if (st) st.textContent = saveState; })
+        .catch(function (e) { saveState = e.code === "ROUND_LOCKED" ? L.locked : L.err; if (st) st.textContent = saveState; }).then(function () { it.creating = null; });
+      return it.creating;
+    }
+    var b = body(it); b.expectedRevision = it.revision;
+    return call("PUT", BASE + "/rounds/" + roundNo + "/items/" + it.id, b).then(function (r) { it.revision = r.revision; saveState = L.save; if (st) st.textContent = saveState; }).catch(function (e) {
+      if (e.code === "REVISION_CONFLICT") { flash = L.conflict; return reload().then(function () { sel = null; render(); }); }
+      saveState = e.code === "ROUND_LOCKED" ? L.locked : L.err; if (st) st.textContent = saveState;
+    });
+  }
+  function upload(f) {
+    return call("POST", BASE + "/attachments", { size: f.size }).then(function (init) {
+      var put = init.upload ? fetch(init.upload.url, { method: init.upload.method || "PUT", headers: init.upload.headers, body: f, cache: "no-store", credentials: "omit" }).then(function (r) { if (!r.ok) throw new Error("UPLOAD"); })
+        : call("PUT", BASE + "/attachments/" + init.assetId + "/blob", null, f);
+      return put.then(function () { return call("POST", BASE + "/attachments/" + init.assetId + "/finalize"); }).then(function (fin) { if (fin.status !== "clean") throw new Error("REJECTED"); return init.assetId; });
+    });
+  }
+
+  /* ---------- pins and picking ---------- */
+  function drawPins() {
+    layer.replaceChildren();
+    if (!on) return;
+    var sx = window.pageXOffset, sy = window.pageYOffset;
+    items.forEach(function (it) {
+      var t = locate(it.locator); if (!t) return;
+      var r = t.getBoundingClientRect(); if (!r.width && !r.height) return;
+      var pin = el("button", { class: "pin", type: "button", text: String(it.number), "aria-label": L.items + " " + it.number, onclick: function (e) { e.stopPropagation(); sel = it; render(); } });
+      pin.style.top = (r.top + sy - 10) + "px"; pin.style.left = (he ? r.right + sx - 16 : r.left + sx - 10) + "px";
+      layer.appendChild(pin);
+    });
+    if (hover) { var q = hover.getBoundingClientRect(), b = el("div", { class: "box" }); b.style.cssText = "top:" + (q.top + sy) + "px;left:" + (q.left + sx) + "px;width:" + q.width + "px;height:" + q.height + "px"; layer.appendChild(b); }
+  }
+  function target(e) {
+    var n = e.target; if (!(n instanceof Element) || host.contains(n) || n === host) return null;
+    return n.closest(PICK);
+  }
+  document.addEventListener("mouseover", function (e) { if (!on || sel || !open()) return; var t = target(e); if (t !== hover) { hover = t; drawPins(); } }, true);
+  document.addEventListener("click", function (e) {
+    if (!on) return;
+    var n = e.target; if (n === host || (n instanceof Element && host.contains(n))) return;
+    e.preventDefault(); e.stopPropagation(); // review mode: the site's own links and buttons must not fire
+    if (!open() || sel) return;
+    var t = target(e); if (!t) return;
+    var loc = locatorOf(t), type = t.tagName.toLowerCase() === "img" ? "replace" : "replace";
+    sel = { id: null, number: "•", type: type, locator: loc, comment: "", replacementText: "", attachments: [], revision: 0 }; saveState = ""; render();
+  }, true);
+  ["submit", "auxclick", "dblclick"].forEach(function (n) { document.addEventListener(n, function (e) { if (on && !host.contains(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true); });
+  var raf = 0; function soon() { if (!raf) raf = requestAnimationFrame(function () { raf = 0; if (on) drawPins(); }); }
+  window.addEventListener("scroll", soon, { passive: true }); window.addEventListener("resize", soon);
+  setInterval(function () { if (on) drawPins(); }, 1500); // layout can change without a scroll or resize (images, fonts, menus)
+
+  /* ---------- rounds ---------- */
+  function submit() {
+    if (!items.length) { flash = L.empty; return render(); }
+    if (!window.confirm(L.confirm)) return;
+    Promise.all(items.map(function (it) { return flushNow(it); })).then(function () { return call("POST", BASE + "/rounds/" + roundNo + "/submit"); })
+      .then(function () { flash = L.sent; sel = null; return reload(); }).then(render).catch(function (e) { flash = e.code === "EMPTY_ROUND" ? L.empty : L.err; render(); });
+  }
+  function reload() {
+    return call("GET", BASE).then(function (fb) {
+      maxRounds = fb.maxRounds; var last = fb.rounds[fb.rounds.length - 1];
+      if (!last) { round = null; roundNo = 0; items = []; return; }
+      roundNo = last.number; round = last;
+      return call("GET", BASE + "/rounds/" + roundNo + "/items").then(function (l) { round = l.round; items = l.items; });
+    });
+  }
+
+  document.body.appendChild(host);
+  reload().then(render).catch(function () { render(); });
+})();
