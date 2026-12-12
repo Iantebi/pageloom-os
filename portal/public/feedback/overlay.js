@@ -86,7 +86,7 @@
     ".fab{position:fixed;inset-block-end:16px;inset-inline-end:16px;display:flex;gap:8px;align-items:center;background:#1d2433;color:#fff;border:0;border-radius:999px;padding:12px 18px;font-size:15px;cursor:pointer;box-shadow:0 4px 16px #0005;min-height:44px}" +
     ".fab[aria-pressed=true]{background:#c8553d}" +
     ".panel{position:fixed;inset-block:0;inset-inline-end:0;width:min(380px,100vw);background:#fff;color:#1d2433;box-shadow:-4px 0 20px #0004;display:flex;flex-direction:column;font-size:15px}" +
-    "@media(max-width:600px){.panel{inset-block-start:auto;height:68vh;width:100vw;border-radius:14px 14px 0 0}}" +
+    "@media(max-width:600px){.panel{inset-block-start:auto;max-height:68vh;width:100vw;border-radius:14px 14px 0 0}}" +
     ".hd{padding:12px 14px;background:#f3efe9;display:flex;justify-content:space-between;align-items:center;gap:8px}.hd b{font-size:15px}" +
     ".bd{padding:12px 14px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:10px}.ft{padding:12px 14px;border-top:1px solid #ddd;display:flex;flex-direction:column;gap:6px}" +
     "button,select,textarea{font-size:15px}button.b{min-height:44px;border-radius:8px;border:1px solid #1d2433;background:#fff;color:#1d2433;padding:6px 12px;cursor:pointer}" +
