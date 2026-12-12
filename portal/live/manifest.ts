@@ -3,6 +3,8 @@ import { join } from "node:path";
 import type { Auth } from "firebase-admin/auth";
 import type { Firestore } from "firebase-admin/firestore";
 import { RefusalError } from "./guard.js";
+import { PROD } from "../src/server-config.js";
+import { TARGET } from "./target.js";
 
 /**
  * Everything the run creates is recorded here AND journaled to disk BEFORE it is written to the cloud, and cleanup
@@ -71,9 +73,28 @@ export function assertNoUnfinishedRuns(dir: string): void {
   if (open.length) throw new RefusalError("UNFINISHED_RUN", `a previous run was not cleaned up: ${open.join(", ")}. Resume with: --resume-cleanup <runId>`);
 }
 
-export async function assertDbEmpty(db: Firestore): Promise<void> {
+/**
+ * Top-level collections that are NOT leftovers. Pilot: none (it must be completely empty). Production keeps exactly its permanent
+ * baseline: the single owner membership (role owner, no tenants), the audit entry of its creation, and expired rate-limit counters.
+ * Anything else (a client, a tenant, a second member, other audit entries) still counts as "not empty".
+ */
+export async function unexpectedCollections(db: Firestore): Promise<string[]> {
   const cols = await db.listCollections();
-  if (cols.length) throw new Error(`database is not empty (${cols.length} top-level collection(s)): refusing to start`);
+  if (TARGET.project !== PROD) return cols.map(c => c.id);
+  const out: string[] = [];
+  for (const c of cols) {
+    const docs = await c.limit(50).get();
+    if (c.id === "rateLimits") continue;
+    if (c.id === "members" && docs.size === 1 && docs.docs[0]!.data().role === "owner" && (docs.docs[0]!.data().tenantIds as unknown[]).length === 0) continue;
+    if (c.id === "auditLog" && docs.docs.every(d => d.data().action === "owner.create")) continue;
+    out.push(c.id);
+  }
+  return out;
+}
+
+export async function assertDbEmpty(db: Firestore): Promise<void> {
+  const cols = await unexpectedCollections(db);
+  if (cols.length) throw new Error(`database is not empty (${cols.length} unexpected top-level collection(s): ${cols.join(",")}): refusing to start`);
 }
 
 export interface CleanupReport { deletedUsers: number; skippedUsers: number; deletedTenants: number; deletedMembers: number; deletedAudit: number; deletedRateLimits: number; problems: string[]; stepsDone: number; stepsFailed: number }
@@ -139,7 +160,7 @@ export async function cleanupRun(m: RunManifest, auth: Auth, db: Firestore, o: C
     await withTimeout((async () => {
       for (const uid of m.uids.keys()) if (await auth.getUser(uid).then(() => true, () => false)) r.problems.push("a run user still exists");
       for (const id of m.tenantIds) { const ref = db.doc(`tenants/${id}`); if ((await ref.get()).exists || (await ref.listCollections()).length > 0) r.problems.push("a run tenant still exists"); }
-      if (o.requireEmptyDb) { const cols = await db.listCollections(); if (cols.length) r.problems.push(`database not empty after cleanup: ${cols.map(c => c.id).join(",")}`); }
+      if (o.requireEmptyDb) { const cols = await unexpectedCollections(db); if (cols.length) r.problems.push(`database not empty after cleanup: ${cols.join(",")}`); }
     })(), limit);
   } catch (e) { r.problems.push(`verification: ${(e as Error).message.slice(0, 100)}`); }
 

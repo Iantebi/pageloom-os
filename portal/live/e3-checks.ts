@@ -127,8 +127,13 @@ export async function runE3Checks(ctx: E3Ctx): Promise<{ results: Result[]; obse
   });
   await rec("A5 a token issued before 'revoke sessions' is rejected by the deployed API afterwards", async () => {
     const r = await login("cb"); ok((await call(r.idToken!, "GET", "/api/me")).status === 200, "fresh token refused");
-    await sleep(2200); await auth.revokeRefreshTokens(uid.cb!); await sleep(1500);
-    const x = await call(r.idToken!, "GET", "/api/me"); ok(x.status === 401, `revoked token -> ${x.status}`);
+    // The Admin SDK stamps the revocation with THIS machine's clock. If it runs behind Google's clock, "revoked at" would be before the token's auth_time and nothing would be revoked: wait until the local clock is past it.
+    const authTime = (JSON.parse(Buffer.from(r.idToken!.split(".")[1]!, "base64url").toString()) as { auth_time: number }).auth_time; while (Date.now() / 1000 < authTime + 2) await sleep(500);
+    const t0 = Date.now(); await auth.revokeRefreshTokens(uid.cb!);
+    // Revocation is not instant everywhere: measure how long until the deployed API rejects the old token (hard limit 30 s), then keep the result.
+    let x = await call(r.idToken!, "GET", "/api/me"); while (x.status !== 401 && Date.now() - t0 < 30_000) { await sleep(2000); x = await call(r.idToken!, "GET", "/api/me"); }
+    observed.push(`A5 revoked token rejected after ${Math.round((Date.now() - t0) / 1000)} s`);
+    ok(x.status === 401, `revoked token -> ${x.status} (still accepted after 30 s)`);
     tok.cb = (await login("cb")).idToken!;
   });
 
@@ -234,6 +239,7 @@ export async function runE3Checks(ctx: E3Ctx): Promise<{ results: Result[]; obse
   // ================= H. what cannot be tested yet
   await rec("H1 account backup (needs the backup bucket zone that arrives with E4) fails safely, without leaking detail", async () => {
     const r = await call(tok.owner!, "POST", "/api/accounts/backup"); observed.push(`H1 /api/accounts/backup -> ${r.status} ${r.json?.error?.code ?? ""}`);
+    if (r.status === 201) return; // the backup zone exists now (E4/production): success is correct; what it contains is checked by the E4 run
     ok(r.status >= 400, `unexpected success ${r.status}`); ok(!/bucket|stack|gserviceaccount/i.test(JSON.stringify(r.json ?? {})), "the error leaked detail");
     throw new NotTested(`backup is not available in the pilot until E4 (answered ${r.status}); users.create/users.update of portalApiAuth are therefore NOT exercised, users.get is (A4)`);
   });

@@ -1,10 +1,11 @@
+import { TARGET } from "./target.js";
 /** Identity Toolkit REST helpers. Never log request bodies or tokens: return only what the checks need. */
 export interface Endpoints { identity: string; securetoken: string; apiKey: string }
 export interface RestResult { status: number; code?: string; [k: string]: unknown }
 
 const netErr = (e: unknown) => { const c = (e as { cause?: { code?: string; message?: string } }).cause; return new Error(`network error: ${c?.code ?? c?.message ?? (e as Error).message}`); };
 async function post(url: string, body: unknown, form = false): Promise<{ status: number; json: Record<string, unknown> }> {
-  const r = await fetch(url, { method: "POST", headers: { "content-type": form ? "application/x-www-form-urlencoded" : "application/json" }, body: form ? new URLSearchParams(body as Record<string, string>) : JSON.stringify(body) }).catch(e => { throw netErr(e); });
+  const r = await fetch(url, { method: "POST", headers: { referer: TARGET.web + "/", "content-type": form ? "application/x-www-form-urlencoded" : "application/json" }, body: form ? new URLSearchParams(body as Record<string, string>) : JSON.stringify(body) }).catch(e => { throw netErr(e); });
   return { status: r.status, json: (await r.json().catch(() => ({}))) as Record<string, unknown> };
 }
 const errCode = (j: Record<string, unknown>) => (j.error as { message?: string } | undefined)?.message;
