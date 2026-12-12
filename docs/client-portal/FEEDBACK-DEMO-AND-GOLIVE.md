@@ -13,6 +13,7 @@ It starts Auth + Firestore + Storage emulators, seeds dummy tenants, opens **rou
 Dummy accounts (password `Dummy-pass-123!`, from `run-demo.ps1`): `clienta@`, `clientb@`, `admin@`, `owner@` `example.test`. Portal: `http://127.0.0.1:8787/`.
 
 ## 2. Walkthrough (what to look at)
+0. **English / LTR page**: the same demo with an English page is at `http://127.0.0.1:8788/review-en/#pl-review=plr_...` (use the printed token). Use it, and a narrow window or phone emulation, to check LTR and the mobile sheet.
 1. **Visitor view**: open `http://127.0.0.1:8788/review/` with no link: the page is plain, no review tools, nothing extra loaded except the inert one-line loader.
 2. **Client review**: open the printed link. The address is cleaned at once. Press the round button (bottom corner), click the headline, a paragraph, an image or the button: a side panel (bottom sheet on a phone) opens. Pick replace/add/remove/correct, write a comment or replacement text, optionally attach an image. It autosaves; numbered pins appear on the page; reload and the notes are still there. Submit the round (confirm): it is locked server-side and the tools become read-only.
 3. **Staff**: sign in to the Portal as `admin@` or `owner@`. Under the editor, "Feedback dashboard" lists the site as "Waiting for the team". Open it: see location, text, attachments; set each request to done or out of scope (with a reason), complete the round, optionally open round 2 (needs a site version reference).
@@ -36,6 +37,10 @@ Dummy accounts (password `Dummy-pass-123!`, from `run-demo.ps1`): `clienta@`, `c
 - Not yet checked on a real phone or in Safari/Firefox; the browser check used the in-app browser only.
 - The approval is documented consent, not a qualified e-signature: **legal review needed** before relying on it contractually (statement wording is version 1, Hebrew and English).
 - Cost: estimate below ~1 NIS per tenant per month on top of the Portal's documented cost. This is an estimate, not measured.
+
+## Verification record (2026-12-13, dummy data only)
+
+After merge of the Client Portal and Feedback PRs: Portal suite 344 passed / 4 skipped (3 files cannot import a `#!` script on Windows; they pass in CI on Linux), typecheck clean, CI green. Browser pass on the local demo: Hebrew desktop (full flow earlier), English desktop and mobile (select image and heading, two notes in one round, autosave, recovery after reload, token stripped from the address). Server-side locking, two rounds, completion rules, approval digest and tenant isolation are covered by the automated tests. Not checked: real phone, Safari, Firefox, image upload through the browser file picker (covered by tests).
 
 ## 6. Go-live checklist for Ramona (every step needs your explicit approval; none has been started)
 Ramona is a Base44 site. Per the architecture decision, Base44 builds the site and Firebase/GCP only hosts the backend. Order matters:
