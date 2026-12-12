@@ -1,4 +1,4 @@
-// Staff tool: open a client (tenant + public site) from a template and print the invitation link. Local/emulator or the pilot only:
+// Staff tool: open a client (tenant + public site) from a template and print the invitation link. Local/emulator, pilot or prod only (allow-list in src/firebase.ts; prod needs PORTAL_LIVE_PROJECT + GCLOUD_PROJECT + GOOGLE_CLOUD_QUOTA_PROJECT and a staff login):
 // src/firebase.ts refuses any other project. It sends NO e-mail and never prints a password.
 // usage (from portal/, with the emulators running): node node_modules/tsx/dist/cli.mjs scripts/onboard-client.ts --name "..." --email x@example.test --template landing-basic --base-url http://127.0.0.1:8787 [--site-url http://127.0.0.1:8788/template] [--key <idempotency key>]
 import { parseArgs } from "node:util";
