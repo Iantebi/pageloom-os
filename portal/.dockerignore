@@ -1,0 +1,11 @@
+node_modules
+.live-runs
+*.log
+test
+live
+ci
+public/vendor
+.env*
+*.pem
+*.key
+application_default_credentials.json

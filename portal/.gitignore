@@ -1,0 +1,8 @@
+node_modules
+*.log
+test-run.log
+firestore-debug.log
+ui-debug.log
+firebase-debug.log
+public/vendor
+.live-runs

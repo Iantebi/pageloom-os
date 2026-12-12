@@ -1,0 +1,14 @@
+{
+  "name": "pageloom-template-dear-ra-mona-build",
+  "private": true,
+  "type": "module",
+  "description": "Build-only tooling: turns the copied React sections into one static page (dist/index.html + style.css). Not part of the portal runtime.",
+  "devDependencies": {
+    "esbuild": "0.25.0",
+    "lucide-react": "0.475.0",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "tailwindcss": "3.4.17",
+    "tailwindcss-animate": "1.0.7"
+  }
+}
