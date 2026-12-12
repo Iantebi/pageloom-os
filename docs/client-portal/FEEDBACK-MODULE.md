@@ -36,3 +36,14 @@
 - Submit notification (log-based alert) is phase 4.
 - The approval documents consent but is not a legal e-signature: legal review before contractual use.
 - The Firestore emulator does not start from Claude's own shell on this machine: run the tests from the Terminal panel.
+
+## Phase 2: attachments (done, emulator only)
+
+- Same upload, quarantine, scan and re-encode pipeline as site images (images only, 5 MB, re-encoded to WebP, metadata stripped), reached through
+  `/api/tenants/:t/sites/:s/feedback/attachments` (POST, PUT blob, finalize, GET status, GET file, DELETE).
+- Assets carry `kind: "feedback"` and `siteId`; the content and feedback route families only ever see their own kind (the other kind looks like 404).
+  Separate quota (`FEEDBACK_QUOTA`: 10 open uploads, 300 files, 400 MB) so feedback can never use up the content quota.
+- Only the client uploads/deletes (`feedback.write`); staff read (`feedback.read`).
+- An item may reference only clean feedback attachments of its own tenant and site, each once (`INVALID_ATTACHMENT`), checked inside the item transaction.
+- An attachment referenced by any item cannot be deleted (`ASSET_IN_USE`); after submit the round is locked, so a submitted reference is permanent.
+- Not decided yet: retention of attachments after final approval (nothing is purged; no purge job exists).

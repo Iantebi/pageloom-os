@@ -129,11 +129,24 @@ async function openRoundOrThrow(tx: FirebaseFirestore.Transaction, t: string, s:
   return round;
 }
 
+/**
+ * Every attachment must be a CLEAN feedback attachment of THIS tenant and THIS site (a content-library image, another site's file, a
+ * scan-failed/rejected/deleted upload or a foreign id all look "not available"), and listed once. Runs inside the item's transaction.
+ */
+async function checkAttachments(tx: FirebaseFirestore.Transaction, t: string, s: string, ids: string[]) {
+  if (new Set(ids).size !== ids.length) throw new ContentError(400, "INVALID_ATTACHMENT", "An attachment is listed twice");
+  for (const id of ids) {
+    const a = (await tx.get(db.doc(`tenants/${t}/assets/${id}`))).data();
+    if (!a || a.kind !== "feedback" || a.siteId !== s || a.status !== "clean") throw new ContentError(400, "INVALID_ATTACHMENT", "Attachment is not available");
+  }
+}
+
 export async function createItem(t: string, s: string, n: number, p: Principal, body: unknown) {
   const input = itemInput.parse(body);
   return txn(async tx => {
     const round = await openRoundOrThrow(tx, t, s, n);
     if (round.itemCount >= FEEDBACK_LIMITS.maxItemsPerRound) throw new ContentError(409, "ITEM_LIMIT", "Too many items in this round");
+    await checkAttachments(tx, t, s, input.attachments);
     const id = randomUUID(), at = now();
     const item = { number: round.nextNumber, round: n, siteVersion: round.siteVersion, ...input, replacementText: input.replacementText ?? null, revision: 1, adminStatus: "new", adminNote: null, createdBy: p.uid, createdAt: at, updatedAt: at };
     tx.create(roundRef(t, s, n).collection("items").doc(id), item);
@@ -152,6 +165,7 @@ export async function updateItem(t: string, s: string, n: number, itemId: unknow
     const cur = (await tx.get(ref)).data();
     if (!cur) throw notFound();
     if (cur.revision !== expectedRevision) throw new ContentError(409, "REVISION_CONFLICT", "The item changed elsewhere; reload it");
+    await checkAttachments(tx, t, s, fields.attachments);
     const next = { ...fields, replacementText: fields.replacementText ?? null, revision: expectedRevision + 1, updatedAt: now() };
     tx.update(ref, next);
     return { id, ...cur, ...next };
