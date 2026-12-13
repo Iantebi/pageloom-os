@@ -3,6 +3,7 @@ import { z } from "zod";
 import { audit } from "./audit.js";
 import { ContentError } from "./content.js";
 import { db } from "./firebase.js";
+import { approverUids, identityOf } from "./feedback-approvers.js";
 import type { Principal } from "./types.js";
 
 /**
@@ -98,12 +99,13 @@ const parseItemId = (raw: unknown) => { const id = String(raw ?? ""); if (!/^[0-
 /** Summary of a round without any per-item data. */
 const summary = (r: Round) => ({ number: r.number, status: r.status, siteVersion: r.siteVersion, scopeNote: r.scopeNote, itemCount: r.itemCount, openedAt: r.openedAt, submittedAt: r.submittedAt ?? null, completedAt: r.completedAt ?? null });
 
-export async function getFeedback(t: string, s: string) {
+export async function getFeedback(t: string, s: string, p?: Principal) {
   const origins = (await db.doc(`tenants/${t}/sites/${s}`).get()).data()?.allowedOrigins;
+  const designated = approverUids((await db.doc(`tenants/${t}`).get()).data());
   const fb = (await db.doc(base(t, s)).get()).data() as FbSite | undefined;
   const rounds = (await db.collection(`${base(t, s)}/rounds`).orderBy("number").get()).docs.map(d => summary(d.data() as Round));
   const approval = (await approvalRef(t, s).get()).data();
-  return { reviewOrigins: Array.isArray(origins) ? origins.filter((o): o is string => typeof o === "string") : [], maxRounds: fb?.maxRounds ?? FEEDBACK_LIMITS.maxRounds, roundsOpened: fb?.roundsOpened ?? 0, rounds, approval: approval ? { approvedAt: approval.approvedAt, statementVersion: approval.statementVersion, digest: approval.digest } : null };
+  return { reviewOrigins: Array.isArray(origins) ? origins.filter((o): o is string => typeof o === "string") : [], maxRounds: fb?.maxRounds ?? FEEDBACK_LIMITS.maxRounds, roundsOpened: fb?.roundsOpened ?? 0, rounds, approversSet: designated.length > 0, canApprove: !!p && p.role === "client" && designated.includes(p.uid), approval: approval ? { approvedAt: approval.approvedAt, statementVersion: approval.statementVersion, digest: approval.digest } : null };
 }
 
 /** Staff opens round n. Round 1 any time; round n+1 only after round n is completed; never beyond maxRounds; never after approval. */
@@ -248,7 +250,12 @@ export async function completeRound(t: string, s: string, n: number, p: Principa
 /** Final client approval: create-only, only when the latest opened round is completed, with a digest over every round's items hash. */
 export async function approve(t: string, s: string, p: Principal, body: unknown) {
   approveInput.parse(body);
+  const who = await identityOf(p.uid); // name and email as they are right now, written into the record
   const r = await txn(async tx => {
+    // Authority first: only a client the owner designated for this tenant may approve; with nobody designated, nobody can.
+    const designated = approverUids((await tx.get(db.doc(`tenants/${t}`))).data());
+    if (!designated.length) throw new ContentError(409, "NO_APPROVER_SET", "No approver has been designated for this site yet");
+    if (!designated.includes(p.uid)) throw new ContentError(403, "NOT_AN_APPROVER", "Only a designated approver can approve this site");
     const fb = (await tx.get(db.doc(base(t, s)))).data() as FbSite | undefined;
     if (!fb || fb.roundsOpened < 1) throw new ContentError(409, "NO_ROUNDS", "There is nothing to approve yet");
     if ((await tx.get(approvalRef(t, s))).exists) throw new ContentError(409, "ALREADY_APPROVED", "Already approved");
@@ -258,7 +265,7 @@ export async function approve(t: string, s: string, p: Principal, body: unknown)
     const record = rounds.map(r => ({ number: r.number, siteVersion: r.siteVersion, itemCount: r.itemCount, itemsHash: r.itemsHash ?? "", completedAt: r.completedAt ?? "" }));
     const approvedAt = now();
     const digest = createHash("sha256").update(JSON.stringify({ t, s, record, statementVersion: APPROVAL_STATEMENT_VERSION })).digest("hex");
-    tx.create(approvalRef(t, s), { approvedBy: p.uid, role: p.role, approvedAt, statementVersion: APPROVAL_STATEMENT_VERSION, rounds: record, digest });
+    tx.create(approvalRef(t, s), { approvedBy: p.uid, approverName: who.name, approverEmail: who.email, role: p.role, approvedAt, statementVersion: APPROVAL_STATEMENT_VERSION, rounds: record, digest });
     return { approvedAt, digest, rounds: record.length };
   });
   await audit({ actorUid: p.uid, tenantId: t, action: "feedback.approved", outcome: "allowed", detail: { siteId: s, digest: r.digest } });

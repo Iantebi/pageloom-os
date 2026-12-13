@@ -18,6 +18,7 @@ beforeAll(async () => {
   adminA = await makeUser("adminA", { role: "admin", tenantIds: ["tA"] });
   adminB = await makeUser("adminB", { role: "admin", tenantIds: ["tB"] });
   cA = await makeUser("clientA", { role: "client", tenantIds: ["tA"] });
+  await db.doc("tenants/tA").update({ feedbackApprovers: [cA.uid] }); // the owner has designated this client as approver
   cB = await makeUser("clientB", { role: "client", tenantIds: ["tB"] });
   stranger = await makeUser("stranger", null);
   setFeedbackNotifier(e => { events.push(e); });

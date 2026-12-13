@@ -35,6 +35,7 @@ for (const [name, m] of users) { const u = await auth.createUser({ email: `${nam
 const staff = { uid: "seed", role: "admin" as const, member: users[1]![1], mfaOk: true };
 await openRound("tA", "main", staff, { siteVersion: "demo-v1" });
 const clientA = (await auth.getUserByEmail("clienta@example.test")).uid;
+await db.doc("tenants/tA").update({ feedbackApprovers: [clientA] }); // demo: the dummy client may approve (in real use only the owner designates approvers)
 const review = await mintReviewSession("tA", "main", { uid: clientA, role: "client", member: users[2]![1], mfaOk: true }, { origin: `http://127.0.0.1:${process.env.PORTAL_SITE_PORT ?? 8788}` });
 const port = Number(process.env.PORTAL_PORT ?? 8787);
 // Demo "client site" on a DIFFERENT origin (like a real client domain): a static landing page that reads published content only.

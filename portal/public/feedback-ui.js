@@ -11,6 +11,8 @@ const D = {
     noData: "אין אתרים עם סבב משוב כרגע.", site: "אתר", status: "סטטוס", progress: "טופלו", open: "פתיחת סבב", version: "גרסת האתר (למשל מזהה פרסום)", complete: "סגירת הסבב",
     location: "מיקום", comment: "הערה", repl: "טקסט חדש", att: "תמונות", type: { replace: "החלפה", add: "הוספה", remove: "הסרה", correct: "תיקון" },
     istat: { new: "חדש", in_progress: "בטיפול", done: "בוצע", out_of_scope: "מחוץ להיקף" }, note: "הערת צוות", save: "שמירה", saved: "נשמר", back: "חזרה לרשימה", refresh: "רענון",
+    noApprover: "עדיין לא הוגדר מאשר לאתר. פנו ל-PageLoom כדי שנגדיר מי מוסמך לאשר אותו.", notApprover: "רק המאשר שהוגדר לאתר יכול לאשר אותו. לפרטים פנו ל-PageLoom.",
+    apprH: "מי רשאי לאשר את האתר", apprHelp: "עד שני משתמשי לקוח. כל עוד לא הוגדר מאשר, אף אחד לא יכול לאשר את האתר.", apprSave: "שמירת מאשרים", apprOwnerOnly: "רק הבעלים יכול לשנות את הרשימה.", apprNone: "אין משתמשי לקוח פעילים לאתר הזה.",
     err: "הפעולה נכשלה", unresolved: "יש בקשות שלא הוכרעו. סמנו אותן כבוצע או מחוץ להיקף.", needNote: "בקשה מחוץ להיקף דורשת הערת צוות עם הסבר.", page: "עמוד", items: "בקשות"
   },
   en: {
@@ -23,6 +25,8 @@ const D = {
     noData: "No sites have a feedback round right now.", site: "Site", status: "Status", progress: "Handled", open: "Open round", version: "Site version (e.g. publish id)", complete: "Complete round",
     location: "Location", comment: "Comment", repl: "New text", att: "Images", type: { replace: "Replace", add: "Add", remove: "Remove", correct: "Correct" },
     istat: { new: "New", in_progress: "In progress", done: "Done", out_of_scope: "Out of scope" }, note: "Team note", save: "Save", saved: "Saved", back: "Back to list", refresh: "Refresh",
+    noApprover: "No approver has been designated for this site yet. Contact PageLoom so we can set who may approve it.", notApprover: "Only the approver designated for this site can approve it. Contact PageLoom for details.",
+    apprH: "Who may approve the website", apprHelp: "Up to two client users. Until an approver is designated, nobody can approve the website.", apprSave: "Save approvers", apprOwnerOnly: "Only the owner can change this list.", apprNone: "There are no active client users for this site.",
     err: "The action failed", unresolved: "Some requests are unresolved. Mark them done or out of scope.", needNote: "An out-of-scope request needs a team note explaining why.", page: "Page", items: "requests"
   }
 };
@@ -74,10 +78,13 @@ export function feedbackSection(ctx) {
       }
     } else if (last.status === "completed") {
       body.append(h("p", {}, T.waitNext));
+      if (!fb.canApprove) body.append(h("p", { class: "help" }, fb.approversSet ? T.notApprover : T.noApprover));
+      else {
       const chk = h("input", { type: "checkbox", id: "fbConfirm" }), btn = h("button", { type: "button", disabled: true }, T.approve);
       chk.addEventListener("change", () => { btn.disabled = !chk.checked; });
       btn.addEventListener("click", async () => { btn.disabled = true; try { await api("POST", `${base(t, s)}/approval`, { confirm: true, statementVersion: "1" }); await renderClient(); } catch (e) { btn.disabled = false; fail(e); } });
       body.append(h("h3", {}, T.approveH), h("blockquote", { class: "help" }, STATEMENT[lang]), h("label", {}, chk, " ", T.confirm), h("div", {}, btn));
+      }
     } else body.append(h("p", { class: "help" }, T.wait));
     if (fb.rounds.some(r => r.status !== "open")) body.append(await exportBtn(t, s));
   }
@@ -106,6 +113,23 @@ export function feedbackSection(ctx) {
     body.append(back, h("h3", {}, `${r.tenantName} / ${s}`), h("p", {}, h("strong", {}, T.attn[r.attention] || r.attention), last ? ` · ${T.round} ${last.number}/${fb.maxRounds} · ${T.st[last.status] || last.status}` : ""));
     const msg = h("div", {}); body.append(msg);
     const flash = (k, kind) => { msg.replaceChildren(banner(kind, k)); };
+    // who may approve: the owner edits the list, other staff see it
+    try {
+      const ap = await api("GET", `${base(t, s)}/approvers`), box = h("div", { class: "field" }, h("strong", {}, T.apprH), h("p", { class: "help" }, T.apprHelp));
+      const boxes = ap.candidates.map(c => [h("input", { type: "checkbox", checked: c.approver, disabled: role !== "owner" }), c]);
+      if (!boxes.length) box.append(h("p", { class: "help" }, T.apprNone));
+      for (const [cb, c] of boxes) box.append(h("label", { style: "display:block" }, cb, " ", c.name ? `${c.name} · ${c.email || ""}` : (c.email || c.uid)));
+      if (role === "owner" && boxes.length) {
+        const sv = h("button", { type: "button", class: "ghost" }, T.apprSave);
+        sv.addEventListener("click", async () => {
+          const uids = boxes.filter(([cb]) => cb.checked).map(([, c]) => c.uid);
+          if (uids.length > ap.max) return flash(T.err, "error");
+          try { await api("PUT", `${base(t, s)}/approvers`, { uids }); flash(T.saved, "ok"); } catch (e) { flash(T.err, "error"); }
+        });
+        box.append(sv);
+      } else if (boxes.length) box.append(h("p", { class: "help" }, T.apprOwnerOnly));
+      body.append(box);
+    } catch (e) { /* the list is optional for the rest of the page */ }
     // open the next round
     const nextAllowed = !fb.approval && fb.roundsOpened < fb.maxRounds && (!last || last.status === "completed");
     if (nextAllowed) {
