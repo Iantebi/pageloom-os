@@ -301,3 +301,10 @@
 - **בוצע (לפי אישור הדומיין `portal.pageloom.co.il` בלבד):** הוסף כדומיין מותאם לאתר ה־Hosting `pageloom-portal-prod`. נוסף (בלי הסרה) ל: דומיינים מורשים ב־Identity Platform, referrers של מפתח ה־API, ו־CORS של דלי ההעלאה (quarantine).
 - **ממתין למשתמש (לא ניתן לי להיכנס לפאנל ה־DNS: דורש סיסמה):** שתי רשומות ב־DNS של `pageloom.co.il` (LiveDNS): (1) `portal` מסוג CNAME ל־`pageloom-portal-prod.web.app`. (2) `_acme-challenge.portal` מסוג TXT עם הערך שמוחזר מה־API בעת הבדיקה (ערך אימות תעודה, אינו סוד אך נקרא מהמערכת ולא נשמר כאן). אין התנגשות עם רשומות קיימות (נבדק).
 - **נותר אחרי ה־DNS:** אימות SSL וחיבור מאובטח, אימות כניסת בעלים באמצעות המשתמש, בדיקות מסלולים בדמה, גיבוי/התראות, ניקוי ודוח סופי.
+
+## 25. P8 results (2026-12-13)
+
+- DNS at LiveDNS (CNAME `portal` and TXT `_acme-challenge.portal`) published 2026-12-12 20:09 (apex, `www`, MX untouched).
+- Hosting custom domain `portal.pageloom.co.il`: `HOST_ACTIVE`, `OWNERSHIP_ACTIVE`; certificate Let's Encrypt (CN=portal.pageloom.co.il, valid until 2027-03-13), TLS 1.3. Cert state still `CERT_PROPAGATING` at 21:36 (serving works).
+- Checked: `/` 200, `/api/me` 401 (unauthenticated) on both the new domain and `web.app`.
+- Not re-run on the new domain: owner login + TOTP (needs the owner), invite / password-reset with a real inbox, edit/upload/publish (covered by E5 on `web.app`; bucket CORS already includes the new origin).
