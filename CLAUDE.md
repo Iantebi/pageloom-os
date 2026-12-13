@@ -73,3 +73,21 @@ These rules add to, and never override, the production deployment safety gate ab
 6. Never change production without explicit approval (see the safety gate above).
 7. At the end of every phase, give a short summary: what was done, what was tested,
    and what remains.
+
+# Platform independence policy (permanent)
+
+Applies to every PageLoom project and session. Adds to, and never overrides, the production deployment safety gate above. This
+repository is PUBLIC: no secrets, client data or exports here. Full standard and the lock-in register: `docs/PLATFORM-INDEPENDENCE.md`.
+
+1. Base44 is the primary building and design platform, not an exclusive infrastructure dependency.
+2. Keep exportable source in GitHub (private, PageLoom-owned for client work) wherever the platform supports export.
+3. Preserve ownership and portability of code, designs, assets and client data in standard formats.
+4. Use Firebase for independent backend infrastructure where a backend is needed.
+5. Build reusable modules (Feedback, accessibility, ...) as plain, platform-independent code with a small integration surface
+   (a script tag and a registered origin). No module may require a Base44 SDK to work.
+6. Every project needs backups, migration documentation and a rehearsed recovery procedure.
+7. Record proprietary dependencies, export limits and lock-in risks in the register in `docs/PLATFORM-INDEPENDENCE.md`
+   when a project starts using one.
+8. Verify independence where feasible: an exported project must be shown to build and run without the original platform.
+9. No unnecessary infrastructure, cost or complexity. Creating repos, buckets, schedulers, tokens or any paid resource, and any
+   deploy or publish, needs fresh explicit approval (see the gate above).
