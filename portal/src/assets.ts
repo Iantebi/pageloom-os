@@ -72,7 +72,7 @@ function registerFamily(app: Express, store: ObjectStore, scanner: Scanner, uplo
   app.post(base, uploadLimit, guarded(f.write, async (req: Req, p, t, s) => {
     const { size } = z.object({ size: z.number().int().positive(), contentType: z.string().max(100).optional() }).strict().parse(req.body);
     if (size > LIMITS.maxBytes) throw new ContentError(413, "TOO_LARGE", "File too large");
-    const all = (await assets(t).where("status", "!=", "deleted").get()).docs.filter(d => kindOf(d.data()) === f.kind);
+    const all = (await assets(t).where("status", "!=", "deleted").get()).docs.filter(d => kindOf(d.data()) === f.kind && d.data().status !== "purged");
     const open = all.filter(d => OPEN.includes(d.data().status)).length;
     const cleanBytes = all.filter(d => d.data().status === "clean").reduce((n, d) => n + (d.data().outBytes as number), 0);
     if (open >= quota.maxOpenUploads) throw new ContentError(409, "TOO_MANY_OPEN_UPLOADS", "Too many uploads in progress");
@@ -133,7 +133,8 @@ function registerFamily(app: Express, store: ObjectStore, scanner: Scanner, uplo
 
   // Soft delete only: bytes stay in the clean zone for restore; hard purge is a separate gated job.
   app.delete(`${base}/:assetId`, guarded(f.write, async (req: Req, p, t, s) => {
-    const { ref } = await load(t, s, String(req.params.assetId));
+    const { ref, data } = await load(t, s, String(req.params.assetId));
+    if (data.status === "purged") return { assetId: ref.id, status: "purged" }; // already removed by the retention policy; keep its purge record
     // An asset that the draft or the live version (or a feedback item) still uses cannot be deleted.
     if (await f.inUse(t, s, ref.id)) throw new ContentError(409, "ASSET_IN_USE", f.kind === "content" ? "Remove the image from the content before deleting it" : "Remove the attachment from its item before deleting it");
     await ref.update({ status: "deleted", deletedAt: new Date().toISOString(), deletedBy: p.uid });

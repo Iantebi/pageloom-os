@@ -14,6 +14,7 @@ import { DEFAULT_LIMITS, rateLimit, type LimitName, type Limits } from "./rate-l
 import { provisionTenant } from "./tenants.js";
 import { listEnquiries, registerEnquiryRoutes } from "./enquiries.js";
 import { exportFeedback, feedbackOverview } from "./feedback-admin.js";
+import { purgeSiteAttachments, runRetention } from "./feedback-retention.js";
 import { mintReviewSession, registerFeedbackCors } from "./review-session.js";
 import { approve, completeRound, createItem, deleteItem, getFeedback, listItems, openRound, parseRound, setItemStatus, submitRound, updateItem } from "./feedback.js";
 import { registerScheduledBackup } from "./scheduled-backup.js";
@@ -84,6 +85,16 @@ export function createApp(deps: Partial<Deps> = {}) {
     res.json({ data: await feedbackOverview(p) });
   });
 
+  // Retention policy run. Owner only. Reports by default; it deletes files only with an explicit {"dryRun": false}. Nothing schedules it.
+  app.post("/api/feedback/retention", async (req, res) => {
+    const p = (req as Req).principal!;
+    if (p.role !== "owner") return void res.status(403).json({ error: { code: "FORBIDDEN" } });
+    const { dryRun } = z.object({ dryRun: z.boolean().optional() }).strict().parse(req.body ?? {});
+    const out = await runRetention(store, p.uid, { dryRun: dryRun ?? true });
+    await audit({ actorUid: p.uid, tenantId: null, action: "feedback.retention_run", outcome: "allowed", detail: { dryRun: out.dryRun, sites: out.results.length, files: out.results.reduce((n, r) => n + r.files, 0) } });
+    res.json({ data: out });
+  });
+
   app.locals.restoreGate = (t: string) => ensureNotRestoring(t, store);
   const site = "/api/tenants/:tenantId/sites/:siteId";
   app.get(`${site}/content`, guarded("content.read", (_r, _p, t, s) => getContent(t, s)));
@@ -108,6 +119,13 @@ export function createApp(deps: Partial<Deps> = {}) {
   app.put(`${fb}/rounds/:n/items/:itemId/status`, guarded("feedback.admin", (r, p, t, s) => setItemStatus(t, s, parseRound(r.params.n), r.params.itemId, p, r.body)));
   app.post(`${fb}/rounds/:n/complete`, guarded("feedback.admin", (r, p, t, s) => completeRound(t, s, parseRound(r.params.n), p), 201));
   app.get(`${fb}/export`, guarded("feedback.read", (_r, _p, t, s) => exportFeedback(t, s)));
+  // Staff only: delete this site's attachment FILES on request (the record and approval stay). Add {"dryRun": true} to only count.
+  app.post(`${fb}/attachments/purge`, guarded("feedback.admin", async (r, p, t, s) => {
+    const { dryRun } = z.object({ dryRun: z.boolean().optional() }).strict().parse(r.body ?? {});
+    const out = await purgeSiteAttachments(store, t, s, "client_request", p.uid, dryRun ?? false);
+    if (!out.dryRun) await audit({ actorUid: p.uid, tenantId: t, action: "feedback.attachments_purged", outcome: "allowed", detail: { siteId: s, files: out.files } });
+    return out;
+  }));
   app.post(`${fb}/review-session`, guarded("feedback.write", (r, p, t, s) => mintReviewSession(t, s, p, r.body), 201));
   app.post(`${fb}/approval`, guarded("feedback.approve", (r, p, t, s) => approve(t, s, p, r.body), 201));
   const processor: Processor = deps.processor ?? (a => processQuarantined(store, scanner, a));
