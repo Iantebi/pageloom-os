@@ -73,3 +73,51 @@ These rules add to, and never override, the production deployment safety gate ab
 6. Never change production without explicit approval (see the safety gate above).
 7. At the end of every phase, give a short summary: what was done, what was tested,
    and what remains.
+
+# Platform independence policy (permanent)
+
+Applies to every PageLoom project and session. Adds to, and never overrides, the production deployment safety gate above. This
+repository is PUBLIC: no secrets, client data or exports here. Full standard and the lock-in register: `docs/PLATFORM-INDEPENDENCE.md`.
+
+1. Base44 is the primary building and design platform, not an exclusive infrastructure dependency.
+2. Keep exportable source in GitHub (private, PageLoom-owned for client work) wherever the platform supports export.
+3. Preserve ownership and portability of code, designs, assets and client data in standard formats.
+4. Use Firebase for independent backend infrastructure where a backend is needed.
+5. Build reusable modules (Feedback, accessibility, ...) as plain, platform-independent code with a small integration surface
+   (a script tag and a registered origin). No module may require a Base44 SDK to work.
+6. Every project needs backups, migration documentation and a rehearsed recovery procedure.
+7. Record proprietary dependencies, export limits and lock-in risks in the register in `docs/PLATFORM-INDEPENDENCE.md`
+   when a project starts using one.
+8. Verify independence where feasible: an exported project must be shown to build and run without the original platform.
+9. No unnecessary infrastructure, cost or complexity. Creating repos, buckets, schedulers, tokens or any paid resource, and any
+   deploy or publish, needs fresh explicit approval (see the gate above).
+
+# Backup policy (permanent)
+
+Applies to every PageLoom app and session. Adds to, never overrides, the deployment gate above and the platform independence
+policy. This repository is PUBLIC: no client data, app ids, tokens or exports here. Procedure: `docs/BACKUP-OPERATIONS.md`.
+
+1. Every Base44 (or other hosted) app has a PRIVATE GitHub backup repo owned by the PageLoom organization (never public, never a
+   personal fork) plus portable exports of its data. A new app is not "done" until its backup repo, data export and restore note
+   exist. Use `scripts/backup-onboard/onboard.sh` and `verify.sh`; do not hand-build.
+2. Never commit secrets or client data (credentials, tokens, keys, connector tokens, customer/lead/discovery records, uploaded
+   files, exports). Secrets live only in platform secret stores, GitHub secrets or a password manager; record NAMES, never values.
+   Check `git diff` for these before every commit.
+3. Least privilege: backup jobs use read-only, app-scoped credentials; never reuse an owner or admin token for automation.
+   Keep client data isolated per app and per client.
+4. Verify, do not assume: a backup counts only when completeness and integrity are checked (file counts, hashes, record counts)
+   and a restore has been rehearsed. Failures must alert; freshness is monitored. Refresh a backup after every publish.
+5. Known non-exportable Base44 items are listed in `docs/PLATFORM-INDEPENDENCE.md`; plan for them before relying on one platform.
+6. Approval gates: creating repos, organizations, tokens, buckets, schedulers or any paid resource, and any change to a live
+   app or its publish state, needs fresh explicit approval. Publishing a Base44 app is a production change.
+
+Backups of record (private; update when it changes): local `pageloom-os-backups/`; private GitHub repos in the PageLoom-studio
+organization; Firestore daily export bucket in the production project.
+
+# Master status registry (permanent)
+
+Every Claude session working on PageLoom technical work (development, infrastructure, GitHub, security, backups, automation)
+MUST read `docs/MASTER-STATUS.md` before starting and update it after completing work, in the same PR when there is one.
+Check open PRs, branches and worktrees (`git worktree list`) first; never touch another active session's worktree or branch;
+never assume missing information means a task is not done. Keep the file short and free of secrets, client data and app ids.
+Sales, marketing, content and course work is out of scope for this registry and must not be imported into it.

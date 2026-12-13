@@ -181,6 +181,9 @@ execution modes.
   (`dealClosedAt`). Both the API and orchestrator reject project/AI work without it.
 - **Single execution authority.** Only the Central Orchestrator executes tools or spawns
   child agent tasks; the 22 agents never call each other directly.
+- **Platform independence.** Base44 builds and designs; it is never the only home of code, data or logic. Reusable
+  modules (e.g. Feedback) are plain code with a small integration surface, backends use Firebase, and every project keeps
+  exportable source, data exports and a rehearsed recovery. Standard and lock-in register: [`docs/PLATFORM-INDEPENDENCE.md`](PLATFORM-INDEPENDENCE.md).
 - **Provider-independent AI.** Launch mode is *manual*: the orchestrator assembles a task
   package and the Owner runs it in ChatGPT/AI Studio, pasting back a validated JSON
   result. Live model calls stay dormant behind a two-variable production gate (§9).

@@ -1,0 +1,24 @@
+# Build the API image and prove its dependencies load (it must NOT fail with a missing module). It is not started as a service here.
+substitutions:
+  _TAG: e3a-1
+  _BUILD_BUCKET: pageloom-portal-pilot-build   # production: pass --substitutions _BUILD_BUCKET=pageloom-portal-prod-build
+steps:
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "deploy/Dockerfile.api", "-t", "europe-west1-docker.pkg.dev/$PROJECT_ID/portal/portal-api:$_TAG", "."]
+  - id: loads
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        out=$$(docker run europe-west1-docker.pkg.dev/$PROJECT_ID/portal/portal-api:$_TAG 2>&1 || true)
+        echo "$$out" | head -5
+        if echo "$$out" | grep -qE "Cannot find|MODULE_NOT_FOUND|not found|No such file"; then echo "dependency problem"; exit 1; fi
+        docker run --entrypoint sh europe-west1-docker.pkg.dev/$PROJECT_ID/portal/portal-api:$_TAG -c "test -f public/index.html && test -f public/app.js && test -f public/vendor/firebase-auth.js" || { echo "SPA files missing from the image"; exit 1; }
+        echo "API image dependencies load (it refused to start without configuration, as designed)"
+images: ["europe-west1-docker.pkg.dev/$PROJECT_ID/portal/portal-api:$_TAG"]
+logsBucket: gs://${_BUILD_BUCKET}/logs
+options:
+  logging: GCS_ONLY
+timeout: 900s

@@ -13,4 +13,7 @@ export const params = {
   workersServiceAccount: defineString("PAGELOOM_WORKERS_SERVICE_ACCOUNT", { default: "pageloom-workers@pageloom-os-production.iam.gserviceaccount.com" }),
   agencyTimezone: defineString("AGENCY_TIMEZONE", { default: "Asia/Jerusalem" }),
   mediaBackupTransferJobName: defineString("PAGELOOM_MEDIA_TRANSFER_JOB", { default: "transferJobs/13003081908546702248" }),
+  // Daily copy of the Firestore exports to the off-project vault (sec-project-protection.sh vault).
+  // Empty = no vault yet: the watchdog skips that check and behaves exactly as before.
+  vaultTransferJobName: defineString("PAGELOOM_VAULT_TRANSFER_JOB", { default: "" }),
 };

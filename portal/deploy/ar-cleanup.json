@@ -1,0 +1,4 @@
+[
+  {"name": "delete-old", "action": {"type": "Delete"}, "condition": {"olderThan": "2592000s"}},
+  {"name": "keep-3-recent", "action": {"type": "Keep"}, "mostRecentVersions": {"keepCount": 3}}
+]

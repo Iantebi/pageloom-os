@@ -1,0 +1,128 @@
+import { request } from "node:http";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { db, makeUser, resetAll, seedTenant, startServer } from "./helpers.js";
+
+const SITE = "https://client-site.example.test", EVIL = "https://evil.example.test";
+type U = { uid: string; token: string };
+let api: Awaited<ReturnType<typeof startServer>>;
+let admin: U, cA: U, cB: U;
+const FB = (t: string) => `/api/tenants/${t}/sites/main/feedback`;
+const code = (r: { body: any }) => r.body?.error?.code;
+const O = { origin: SITE };
+const item = { type: "replace", locator: { page: "/", elementId: "hero-title", fingerprint: "body|h1|0|x", tag: "h1" }, comment: "change this" };
+// fetch() forbids setting Origin, so requests go through node:http, which sends exactly what a browser would.
+const h = (path: string, method: string, headers: Record<string, string>, body?: unknown) => new Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: any }>((resolve, reject) => {
+  const u = new URL(api.base + path), payload = body === undefined ? undefined : JSON.stringify(body);
+  const req = request({ host: u.hostname, port: u.port, path: u.pathname, method, headers: { ...headers, ...(payload ? { "content-type": "application/json" } : {}) } }, res => {
+    let d = ""; res.on("data", c => { d += c; }); res.on("end", () => { let b: any = null; try { b = JSON.parse(d); } catch { /* not json */ } resolve({ status: res.statusCode ?? 0, headers: res.headers, body: b }); });
+  });
+  req.on("error", reject); if (payload) req.write(payload); req.end();
+});
+let rt: string; // review token of client A
+
+beforeAll(async () => {
+  await resetAll();
+  await seedTenant("tA"); await seedTenant("tB");
+  await db.doc("tenants/tA/sites/main").set({ allowedOrigins: [SITE] }, { merge: true });
+  admin = await makeUser("admin", { role: "admin", tenantIds: ["tA", "tB"] });
+  cA = await makeUser("clientA", { role: "client", tenantIds: ["tA"] });
+  cB = await makeUser("clientB", { role: "client", tenantIds: ["tB"] });
+  api = await startServer();
+  expect((await api.call(admin.token, "POST", `${FB("tA")}/rounds`, { siteVersion: "v1" })).status).toBe(201);
+  expect((await api.call(admin.token, "POST", `${FB("tB")}/rounds`, { siteVersion: "v1" })).status).toBe(201);
+});
+afterAll(async () => { await api.close(); });
+
+describe("minting", () => {
+  it("only the signed-in client mints, only for a registered site origin", async () => {
+    expect(code(await api.call(admin.token, "POST", `${FB("tA")}/review-session`, O))).toBe("FORBIDDEN");
+    expect(code(await api.call(cA.token, "POST", `${FB("tA")}/review-session`, { origin: EVIL }))).toBe("ORIGIN_NOT_ALLOWED");
+    expect((await api.call(cA.token, "POST", `${FB("tA")}/review-session`, { origin: SITE, extra: 1 })).status).toBe(400);
+    expect((await api.call(cB.token, "POST", `${FB("tA")}/review-session`, O)).status).toBe(404); // foreign tenant
+    const r = await api.call(cA.token, "POST", `${FB("tA")}/review-session`, O);
+    expect(r.status).toBe(201); rt = r.body.data.token; expect(rt).toMatch(/^plr_[A-Za-z0-9_-]{40,}$/);
+  });
+  it("the token itself is never stored, only its hash", async () => {
+    const docs = (await db.collection("reviewSessions").get()).docs;
+    expect(docs.length).toBeGreaterThan(0);
+    for (const d of docs) { expect(rt.includes(d.id)).toBe(false); expect(JSON.stringify(d.data()).includes(rt)).toBe(false); }
+  });
+});
+
+describe("what a review token can do", () => {
+  const as = async (path: string, method = "GET", body?: unknown, origin: string | null = SITE, token = rt) => { const r = await h(path, method, { authorization: `Bearer ${token}`, ...(origin ? { origin } : {}) }, body); return { status: r.status, body: r.body }; };
+  it("works on its own site's feedback routes from its own origin: write, autosave, submit, then the lock", async () => {
+    expect((await as(FB("tA"))).status).toBe(200);
+    const mk = await as(`${FB("tA")}/rounds/1/items`, "POST", item);
+    expect(mk.status).toBe(201);
+    expect((await as(`${FB("tA")}/rounds/1/items/${mk.body.data.id}`, "PUT", { ...item, comment: "v2", expectedRevision: 1 })).status).toBe(200);
+  });
+  it("is refused from any other origin, or with no origin at all (a stolen token is useless in another browser origin)", async () => {
+    expect((await as(FB("tA"), "GET", undefined, EVIL)).status).toBe(401);
+    expect((await as(FB("tA"), "GET", undefined, null)).status).toBe(401);
+  });
+  it("cannot reach approval, minting, other tenants, content, enquiries or the account route", async () => {
+    expect((await as(`${FB("tA")}/approval`, "POST", { confirm: true, statementVersion: "1" })).status).toBe(401);
+    expect((await as(`${FB("tA")}/review-session`, "POST", O)).status).toBe(401);
+    for (const p of [FB("tB"), "/api/tenants/tA/sites/main/content", "/api/tenants/tA/sites/main/enquiries", "/api/tenants/tA/audit", "/api/me", "/api/tenants/tA/sites/other/feedback", `/api/tenants/tA/sites/main/feedbackx`]) {
+      expect((await as(p)).status).toBe(401);
+    }
+  });
+  it("is not a Firebase token and garbage prefixed tokens fail", async () => {
+    expect((await as(FB("tA"), "GET", undefined, SITE, "plr_" + "A".repeat(43))).status).toBe(401);
+    expect((await as(FB("tA"), "GET", undefined, SITE, "plr_")).status).toBe(401);
+  });
+  it("expires", async () => {
+    const fresh = (await api.call(cA.token, "POST", `${FB("tA")}/review-session`, O)).body.data.token as string;
+    expect((await as(FB("tA"), "GET", undefined, SITE, fresh)).status).toBe(200);
+    for (const d of (await db.collection("reviewSessions").get()).docs) await d.ref.update({ expiresAt: new Date(Date.now() - 1000).toISOString() });
+    expect((await as(FB("tA"), "GET", undefined, SITE, fresh)).status).toBe(401);
+    expect((await as(FB("tA"))).status).toBe(401); // the first one too
+  });
+  it("dies at once when the member is disabled or loses the tenant", async () => {
+    const t = (await api.call(cA.token, "POST", `${FB("tA")}/review-session`, O)).body.data.token as string;
+    expect((await as(FB("tA"), "GET", undefined, SITE, t)).status).toBe(200);
+    await db.doc(`members/${cA.uid}`).update({ disabled: true });
+    expect([401, 403]).toContain((await as(FB("tA"), "GET", undefined, SITE, t)).status);
+    await db.doc(`members/${cA.uid}`).update({ disabled: false, tenantIds: [] });
+    expect((await as(FB("tA"), "GET", undefined, SITE, t)).status).toBe(401);
+    await db.doc(`members/${cA.uid}`).update({ tenantIds: ["tA"] });
+  });
+  it("submitting with the token locks the round exactly as with a normal sign-in", async () => {
+    const t = (await api.call(cA.token, "POST", `${FB("tA")}/review-session`, O)).body.data.token as string;
+    expect((await as(`${FB("tA")}/rounds/1/submit`, "POST", undefined, SITE, t)).status).toBe(201);
+    expect(code(await as(`${FB("tA")}/rounds/1/items`, "POST", item, SITE, t))).toBe("ROUND_LOCKED");
+  });
+});
+
+describe("CORS on the feedback routes", () => {
+  const pre = (origin: string, path = FB("tA")) => h(path + "/rounds/1/items", "OPTIONS", { origin, "access-control-request-method": "POST", "access-control-request-headers": "authorization,content-type" });
+  it("allows only the site's registered origin, with only the needed methods/headers", async () => {
+    const ok = await pre(SITE);
+    expect(ok.status).toBe(204); expect(ok.headers["access-control-allow-origin"]).toBe(SITE);
+    expect(ok.headers["access-control-allow-headers"]).toBe("Authorization,Content-Type");
+    expect(ok.headers["access-control-allow-credentials"]).toBeUndefined();
+    expect((await pre(EVIL)).headers["access-control-allow-origin"]).toBeUndefined();
+    expect((await pre(SITE, FB("tB"))).headers["access-control-allow-origin"]).toBeUndefined(); // tenant B registered no origin
+  });
+  it("actual responses carry the header only for the registered origin", async () => {
+    const r = await h(FB("tA"), "GET", { origin: SITE, authorization: `Bearer ${cA.token}` });
+    expect(r.headers["access-control-allow-origin"]).toBe(SITE);
+    const e = await h(FB("tA"), "GET", { origin: EVIL, authorization: `Bearer ${cA.token}` });
+    expect(e.headers["access-control-allow-origin"]).toBeUndefined();
+  });
+});
+
+describe("the overlay files", () => {
+  it("are public, secret-free scripts that other origins may load", async () => {
+    for (const f of ["loader.js", "overlay.js"]) {
+      const r = await fetch(`${api.base}/feedback/${f}`);
+      expect(r.status).toBe(200); expect(r.headers.get("cross-origin-resource-policy")).toBe("cross-origin");
+      expect(r.headers.get("content-type")).toContain("javascript");
+    }
+  });
+  it("write server and client text only with textContent (no innerHTML / eval anywhere)", async () => {
+    const src = await (await fetch(`${api.base}/feedback/overlay.js`)).text() + await (await fetch(`${api.base}/feedback/loader.js`)).text();
+    for (const bad of [/innerHTML/, /outerHTML/, /insertAdjacentHTML/, /document\.write/, /\beval\s*\(/, /new Function/, /localStorage/, /\.cookie/]) expect(src).not.toMatch(bad);
+  });
+});

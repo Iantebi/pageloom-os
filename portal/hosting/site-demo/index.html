@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>אתר דמה (תוכן מפורסם בלבד)</title>
+<style>
+  body{margin:0;font-family:system-ui,Arial,sans-serif;color:#1d2433;background:#faf8f5}
+  header,footer{padding:14px 24px;background:#1d2433;color:#fff}
+  main{max-width:880px;margin:0 auto;padding:32px 20px}
+  .hero{display:flex;gap:28px;align-items:center;flex-wrap:wrap}
+  .hero img{max-width:100%;width:380px;border-radius:12px;background:#ddd}
+  h1{font-size:2.2rem;margin:0 0 10px}
+  .cta{display:inline-block;margin-top:16px;padding:10px 22px;background:#c8553d;color:#fff;border-radius:8px;text-decoration:none}
+  #status{font-size:.85rem;color:#667}
+</style>
+</head>
+<body>
+<header>אתר דמה של לקוח · <span id="status">טוען…</span></header>
+<main>
+  <section class="hero">
+    <img id="hero" alt="" hidden>
+    <div>
+      <h1 id="headline">…</h1>
+      <p id="subtitle"></p>
+      <a id="cta" class="cta" hidden></a>
+    </div>
+  </section>
+  <section><p id="about"></p></section>
+</main>
+<footer>דף דמה: מציג רק את מה שפורסם בפאנל. טיוטות לא מגיעות לכאן.</footer>
+<script>
+(() => {
+  const API = "", DEFAULT_SITE = ""; // same origin as the portal Hosting: /public/** is rewritten to portal-api
+  const site = new URLSearchParams(location.search).get("site") || DEFAULT_SITE;
+  const $ = id => document.getElementById(id);
+  // All values are set as text (textContent) - never as HTML. Only https/mailto/tel links are used.
+  const safeLink = v => { try { return ["https:", "mailto:", "tel:"].includes(new URL(v).protocol) ? v : null; } catch { return null; } };
+  const imgOk = p => /^v[1-9][0-9]{0,8}\/[0-9a-f-]{36}\.webp$/.test(p);
+  async function load() {
+    if (!/^[A-Za-z0-9_-]{32}$/.test(site)) { $("status").textContent = "מזהה אתר לא תקין"; return; }
+    try {
+      const r = await fetch(`${API}/public/${site}/latest.json`, { cache: "no-store" });
+      if (!r.ok) { $("status").textContent = "אין עדיין תוכן מפורסם"; $("headline").textContent = "האתר בבנייה"; return; }
+      const d = await r.json(), v = d.values || {};
+      $("headline").textContent = v.headline || "";
+      $("subtitle").textContent = v.subtitle || "";
+      $("about").textContent = v.aboutText || "";
+      const link = v.cta ? safeLink(v.cta) : null;
+      if (link && v.ctaText) { $("cta").textContent = v.ctaText; $("cta").href = link; $("cta").hidden = false; }
+      if (v.hero && v.hero.path && imgOk(v.hero.path)) { $("hero").src = `${API}/public/${site}/${v.hero.path}`; $("hero").hidden = false; }
+      $("status").textContent = `גרסה ${d.version}`;
+    } catch { $("status").textContent = "שגיאת טעינה"; }
+  }
+  load();
+})();
+</script>
+</body>
+</html>

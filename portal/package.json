@@ -1,0 +1,40 @@
+{
+  "name": "pageloom-portal",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "PageLoom Client Portal prototype (phase C) - emulator/dummy data only",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "firebase emulators:exec --only auth,firestore,storage --project demo-pageloom-portal \"vitest run\"",
+    "test:unit": "vitest run test/unit",
+    "onboard": "tsx scripts/onboard-client.ts",
+    "scan:secrets": "node scripts/scan-secrets.mjs",
+    "build:client": "node scripts/build-client.mjs",
+    "live-check": "tsx live/run.ts",
+    "live-storage": "tsx live/storage-run.ts",
+    "start:api": "tsx src/server.ts",
+    "start:scan": "tsx src/scan-server.ts"
+  },
+  "dependencies": {
+    "@google-cloud/storage": "^7.22.0",
+    "express": "^5.1.0",
+    "firebase-admin": "^13.0.0",
+    "google-auth-library": "^10.9.1",
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.3",
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.28.2",
+    "firebase": "^13.5.0",
+    "firebase-tools": "^14.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.2"
+  }
+}

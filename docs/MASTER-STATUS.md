@@ -1,0 +1,49 @@
+# PageLoom master status registry
+
+Single source of truth for **technical** work (development, infrastructure, GitHub, security, backups, automation).
+Read it before starting work and update it after finishing (rule in `CLAUDE.md`). Concise on purpose: no secrets, client data,
+app ids or client names. Sales, marketing, content and course work is out of scope and is not tracked here.
+
+Last reconciled: 2026-12-13 (main `7a48f9b` plus the reconciliation PR). Status words: DONE, ACTIVE, BLOCKED (needs approval or
+a human), OPEN (not started), PARKED.
+
+## Tasks
+
+| ID | Project | Status | Branch / PR | Verified | Blocker / approval | Next action |
+|---|---|---|---|---|---|---|
+| T1 | Client Portal | DONE | PR 81 merged | CI green; portal suite on main | Deploy needs approval | none until go-live |
+| T2 | Feedback module (review, rounds, approval, retention, approvers, alert log lines) | DONE in code | PRs 82, 92, 93, 94, 96 merged | 64 focused and 357 total Portal tests, dummy-data browser pass (he/en, desktop/mobile) | Legal review of approval wording; deploy, origin registration, loader tag, alert script run, retention schedule: each needs its own approval | see `docs/client-portal/FEEDBACK-DEMO-AND-GOLIVE.md` |
+| T3 | Platform independence policy | DONE | PR 97 merged; this PR adds onboarding and gaps | docs only | none | keep register current |
+| T4 | Backup: Base44 daily source backup, master app | DONE (fixed 2026-12-13) | private repo, direct commit | Run succeeded, freshness check green, 197 text and 18 media files, 0 skipped | none | monitor |
+| T5 | Backup: Base44 daily source backup, other apps | OPEN | private repos | Seven repos hold one-time snapshots from 2026-12-10; one has the workflow but it is manually disabled, six have no workflow | Enabling a schedule and a read-only token per app needs approval (secret and schedule) | owner decides which apps get daily backups; use `scripts/backup-onboard/onboard.sh` |
+| T6 | Backup tooling (Windows fixes, runbook evidence, onboarding kit, operations guide) | DONE | reconciliation PR (from two old local branches) | `npm run test:backup-tooling` | none | merge |
+| T7 | Backup vault verification and watchdog option | DONE in code | PR 95 merged | CI green, 66 and 59 tests | Applying vault, lien or watchdog param is a production change: needs approval | none until approved |
+| T8 | Firestore restore evidence | DONE | runbook entries of 2026-12-10 | Real restore drill passed; old drill database deleted | none | do not repeat unless the export format changes |
+| T9 | Feedback alert policies (prepared script) | BLOCKED | `scripts/ops/feedback-alerts.sh` on main | Stub tests 6/6 | Needs `APPROVE PRODUCTION MONITORING: FEEDBACK ALERTS` and an email channel | wait for approval |
+| T10 | Dependabot PRs | ACTIVE | PRs 74-91; combined portal update in the dependency PR | Portal: vitest 5.1.2 and firebase 13.5.0 pass the full emulator suite (373 passed, 4 skipped; two Windows-only line-ending checks aside). The portal is not covered by CI, so portal changes are tested locally | firebase-tools 15 needs JDK 25 (PRs 84, 85, 86, 89 stay open, blocked until the dev machine and docs move to JDK 25); non-portal PRs rebased for fresh CI | merge the non-portal ones when green; close portal PRs 83, 88, 90 as superseded |
+| T11 | Portal dependency advisories | OPEN | none | Production audit of the portal: 0 high, 8 moderate (all need a firebase-admin 14 major). The earlier grpc advisory is gone from production dependencies; remaining highs are dev-only (firebase-tools 14) | firebase-admin 14 is a major upgrade: needs its own test pass | plan with the JDK 25 move |
+| T12 | Public repo hygiene | OPEN | none | GCP project numbers remain in `portal/live/target.ts`, a test file and git history | Rewriting history needs approval | decide |
+| T13 | Client panel | ACTIVE (other session) | `feat/client-panel-20261203`, own worktree | not checked here | owned by another session | do not touch |
+| T14 | Security hardening | ACTIVE (other session) | own worktree | not checked here | owned by another session | do not touch |
+| T15 | Old security-audit branch (dependency hardening, 2026-11-06) | PARKED | `codex/security-audit-remediation-main-20261106`, commit `c5024cf` | Predates 150 main commits | Superseded by dependabot and later fixes; do not merge as is | decide whether to close |
+
+## Branches and worktrees (do not delete without the owner)
+
+Local worktrees exist for many old branches (`security/*`, `ops/iam-*`, `fix/discovery-secret-crlf`, `feat/client-panel-*`,
+`ops/vault-verify-*`, deploy and verify scratch trees). Two local-only branches were reconciled on 2026-12-13 and can be removed
+once the reconciliation PR is merged: `fix/backup-tooling-windows-gcloud-20261210` and `docs/backup-policy-20261210`.
+Everything unique on them is in the reconciliation PR except `c5024cf` (T15).
+
+## Approval queue (consolidated)
+
+1. T2: legal review of the approval wording (human).
+2. T2/T9: deploy Portal and Hosting rewrite, register the pilot origin, add the loader tag and publish, designate the approver,
+   run the alert script, schedule the retention run. Each is a separate approval.
+3. T5: which other apps get a scheduled daily backup, plus one read-only token each.
+4. T7: vault and lien setup, watchdog parameter.
+5. T12: history rewrite for project numbers.
+
+## Update log
+
+- 2026-12-13: Registry created. Backup repo for the master app repaired (config file was missing since the 2026-12-10 repair
+  commit; daily runs failed 2026-12-11 to 2026-12-13). PR 95 merged. Two local backup branches reconciled.

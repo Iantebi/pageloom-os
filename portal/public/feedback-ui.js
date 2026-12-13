@@ -1,0 +1,177 @@
+// Visual-review section of the Portal: the client's status / start review / final approval, and the staff dashboard.
+// All server text is written with textContent (via h()), never as HTML. Strings are he/en like the rest of the Portal.
+const D = {
+  he: {
+    title: "משוב ואישור האתר", dash: "לוח משוב (צוות PageLoom)", none: "עדיין לא נפתח סבב משוב לאתר הזה.", round: "סבב", of: "מתוך",
+    st: { open: "פתוח לכם", submitted: "נשלח לצוות, ממתין לטיפול", in_progress: "בטיפול הצוות", completed: "הושלם" },
+    attn: { needs_pageloom: "ממתין לצוות", client_working: "הלקוח עובד על הסבב", awaiting_next_round: "ממתין לפתיחת סבב הבא", awaiting_approval: "ממתין לאישור סופי", approved: "מאושר", none: "—" },
+    start: "פתיחת מצב משוב באתר", startHelp: "האתר ייפתח עם כלי המשוב. הקישור תקף שעה אחת ורק מהאתר הרשום.", noOrigin: "כתובת האתר עדיין לא רשומה לבדיקה. פנו ל-PageLoom.",
+    approveH: "אישור סופי של האתר", confirm: "קראתי ואני מאשר/ת", approve: "אישור האתר", approved: "האתר אושר ב", export: "הורדת תיעוד (JSON)", exporting: "מכין…",
+    waitNext: "הסבב הושלם. ניתן לאשר את האתר, או להמתין לפתיחת סבב נוסף על ידי הצוות.", wait: "הסבב אצל הצוות. תקבלו עדכון כשהושלם.",
+    noData: "אין אתרים עם סבב משוב כרגע.", site: "אתר", status: "סטטוס", progress: "טופלו", open: "פתיחת סבב", version: "גרסת האתר (למשל מזהה פרסום)", complete: "סגירת הסבב",
+    location: "מיקום", comment: "הערה", repl: "טקסט חדש", att: "תמונות", type: { replace: "החלפה", add: "הוספה", remove: "הסרה", correct: "תיקון" },
+    istat: { new: "חדש", in_progress: "בטיפול", done: "בוצע", out_of_scope: "מחוץ להיקף" }, note: "הערת צוות", save: "שמירה", saved: "נשמר", back: "חזרה לרשימה", refresh: "רענון",
+    noApprover: "עדיין לא הוגדר מאשר לאתר. פנו ל-PageLoom כדי שנגדיר מי מוסמך לאשר אותו.", notApprover: "רק המאשר שהוגדר לאתר יכול לאשר אותו. לפרטים פנו ל-PageLoom.",
+    apprH: "מי רשאי לאשר את האתר", apprHelp: "עד שני משתמשי לקוח. כל עוד לא הוגדר מאשר, אף אחד לא יכול לאשר את האתר.", apprSave: "שמירת מאשרים", apprOwnerOnly: "רק הבעלים יכול לשנות את הרשימה.", apprNone: "אין משתמשי לקוח פעילים לאתר הזה.",
+    err: "הפעולה נכשלה", unresolved: "יש בקשות שלא הוכרעו. סמנו אותן כבוצע או מחוץ להיקף.", needNote: "בקשה מחוץ להיקף דורשת הערת צוות עם הסבר.", page: "עמוד", items: "בקשות"
+  },
+  en: {
+    title: "Website review and approval", dash: "Feedback dashboard (PageLoom team)", none: "No feedback round has been opened for this site yet.", round: "Round", of: "of",
+    st: { open: "Open for you", submitted: "Sent to the team, waiting", in_progress: "Being handled by the team", completed: "Completed" },
+    attn: { needs_pageloom: "Waiting for the team", client_working: "Client is working on the round", awaiting_next_round: "Waiting for the next round to open", awaiting_approval: "Waiting for final approval", approved: "Approved", none: "—" },
+    start: "Open feedback mode on the site", startHelp: "The site opens with the review tools. The link is valid for one hour and only from the registered site.", noOrigin: "The site address is not registered for review yet. Contact PageLoom.",
+    approveH: "Final approval of the website", confirm: "I have read this and confirm", approve: "Approve the website", approved: "The website was approved on", export: "Download the record (JSON)", exporting: "Preparing…",
+    waitNext: "The round is completed. You can approve the website, or wait for the team to open another round.", wait: "The round is with the team. You will be told when it is completed.",
+    noData: "No sites have a feedback round right now.", site: "Site", status: "Status", progress: "Handled", open: "Open round", version: "Site version (e.g. publish id)", complete: "Complete round",
+    location: "Location", comment: "Comment", repl: "New text", att: "Images", type: { replace: "Replace", add: "Add", remove: "Remove", correct: "Correct" },
+    istat: { new: "New", in_progress: "In progress", done: "Done", out_of_scope: "Out of scope" }, note: "Team note", save: "Save", saved: "Saved", back: "Back to list", refresh: "Refresh",
+    noApprover: "No approver has been designated for this site yet. Contact PageLoom so we can set who may approve it.", notApprover: "Only the approver designated for this site can approve it. Contact PageLoom for details.",
+    apprH: "Who may approve the website", apprHelp: "Up to two client users. Until an approver is designated, nobody can approve the website.", apprSave: "Save approvers", apprOwnerOnly: "Only the owner can change this list.", apprNone: "There are no active client users for this site.",
+    err: "The action failed", unresolved: "Some requests are unresolved. Mark them done or out of scope.", needNote: "An out-of-scope request needs a team note explaining why.", page: "Page", items: "requests"
+  }
+};
+const STATEMENT = {
+  he: "אני מאשר/ת שעברתי על האתר, שכל הבקשות שלי בסבבי התיקונים שנפתחו טופלו או הוכרעו, ושהאתר מאושר בגרסתו הנוכחית. לאחר האישור לא ייפתחו סבבי תיקונים נוספים במסגרת ההסכם.",
+  en: "I confirm that I have reviewed the website, that my requests in the revision rounds that were opened were handled or settled, and that the website is approved in its current version. No further revision rounds will be opened under the agreement after approval."
+};
+
+function download(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const a = document.createElement("a"); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const fmt = (iso, lang) => iso ? new Date(iso).toLocaleString(lang === "he" ? "he-IL" : "en-GB") : "";
+
+/** ctx: { h, api, banner, say, lang, role, tenantId, siteId } -> a <section> that fills itself in. */
+export function feedbackSection(ctx) {
+  const { h, api, banner, say, lang, role } = ctx, T = D[lang];
+  const staff = role === "owner" || role === "admin";
+  const card = h("section", { class: "card", "aria-labelledby": "fbH" }, h("h2", { id: "fbH" }, staff ? T.dash : T.title));
+  const body = h("div", {}); card.append(body);
+  const base = (t, s) => `/api/tenants/${encodeURIComponent(t)}/sites/${encodeURIComponent(s)}/feedback`;
+  const fail = e => { if (e && e.message === "UNAUTH") return; body.prepend(banner("error", e && e.code === "UNRESOLVED_ITEMS" ? T.unresolved : T.err)); };
+
+  async function exportBtn(t, s) {
+    const b = h("button", { type: "button", class: "ghost" }, T.export);
+    b.addEventListener("click", async () => { b.disabled = true; b.textContent = T.exporting; try { download(`feedback-${t}-${s}.json`, JSON.stringify(await api("GET", `${base(t, s)}/export`), null, 2)); } catch (e) { fail(e); } finally { b.disabled = false; b.textContent = T.export; } });
+    return b;
+  }
+
+  /* ---------- client ---------- */
+  async function renderClient() {
+    body.replaceChildren();
+    const t = ctx.tenantId, s = ctx.siteId, fb = await api("GET", base(t, s));
+    if (!fb.rounds.length) return body.append(h("p", {}, T.none));
+    const last = fb.rounds[fb.rounds.length - 1];
+    body.append(h("p", {}, h("strong", {}, `${T.round} ${last.number} ${T.of} ${fb.maxRounds}: `), T.st[last.status] || last.status));
+    if (fb.approval) { body.append(banner("ok", `${T.approved} ${fmt(fb.approval.approvedAt, lang)}`), await exportBtn(t, s)); return; }
+    if (last.status === "open") {
+      const origin = fb.reviewOrigins[0];
+      if (!origin) body.append(banner("error", T.noOrigin));
+      else {
+        const b = h("button", { type: "button" }, T.start);
+        b.addEventListener("click", async () => {
+          b.disabled = true;
+          try { const r = await api("POST", `${base(t, s)}/review-session`, { origin }); const w = window.open(`${origin}/#pl-review=${r.token}`, "_blank", "noopener"); if (!w) say(T.err); }
+          catch (e) { fail(e); } finally { b.disabled = false; }
+        });
+        body.append(b, h("p", { class: "help" }, T.startHelp));
+      }
+    } else if (last.status === "completed") {
+      body.append(h("p", {}, T.waitNext));
+      if (!fb.canApprove) body.append(h("p", { class: "help" }, fb.approversSet ? T.notApprover : T.noApprover));
+      else {
+      const chk = h("input", { type: "checkbox", id: "fbConfirm" }), btn = h("button", { type: "button", disabled: true }, T.approve);
+      chk.addEventListener("change", () => { btn.disabled = !chk.checked; });
+      btn.addEventListener("click", async () => { btn.disabled = true; try { await api("POST", `${base(t, s)}/approval`, { confirm: true, statementVersion: "1" }); await renderClient(); } catch (e) { btn.disabled = false; fail(e); } });
+      body.append(h("h3", {}, T.approveH), h("blockquote", { class: "help" }, STATEMENT[lang]), h("label", {}, chk, " ", T.confirm), h("div", {}, btn));
+      }
+    } else body.append(h("p", { class: "help" }, T.wait));
+    if (fb.rounds.some(r => r.status !== "open")) body.append(await exportBtn(t, s));
+  }
+
+  /* ---------- staff ---------- */
+  async function renderList() {
+    body.replaceChildren();
+    const rows = await api("GET", "/api/feedback/overview");
+    const refresh = h("button", { type: "button", class: "ghost" }, T.refresh); refresh.addEventListener("click", () => load());
+    if (!rows.length) { body.append(h("p", {}, T.noData), refresh); return; }
+    const ul = h("ul", { class: "versions" });
+    for (const r of rows) {
+      const open = h("button", { type: "button", class: "ghost" }, `${r.tenantName} / ${r.siteId}`);
+      open.addEventListener("click", () => renderDetail(r));
+      ul.append(h("li", {}, open, " ", h("strong", {}, T.attn[r.attention] || r.attention), " ", h("span", { class: "help" },
+        `${T.round} ${r.roundsOpened}/${r.maxRounds}` + (r.latest ? ` · ${r.latest.resolved}/${r.latest.items} ${T.progress}` + (r.latest.submittedAt ? ` · ${fmt(r.latest.submittedAt, lang)}` : "") : ""))));
+    }
+    body.append(ul, refresh);
+  }
+
+  async function renderDetail(row) {
+    body.replaceChildren();
+    const r = (await api("GET", "/api/feedback/overview")).find(x => x.tenantId === row.tenantId && x.siteId === row.siteId) || row; // fresh status, not the list's stale one
+    const t = r.tenantId, s = r.siteId, back = h("button", { type: "button", class: "ghost" }, T.back); back.addEventListener("click", () => load());
+    const fb = await api("GET", base(t, s)), last = fb.rounds[fb.rounds.length - 1];
+    body.append(back, h("h3", {}, `${r.tenantName} / ${s}`), h("p", {}, h("strong", {}, T.attn[r.attention] || r.attention), last ? ` · ${T.round} ${last.number}/${fb.maxRounds} · ${T.st[last.status] || last.status}` : ""));
+    const msg = h("div", {}); body.append(msg);
+    const flash = (k, kind) => { msg.replaceChildren(banner(kind, k)); };
+    // who may approve: the owner edits the list, other staff see it
+    try {
+      const ap = await api("GET", `${base(t, s)}/approvers`), box = h("div", { class: "field" }, h("strong", {}, T.apprH), h("p", { class: "help" }, T.apprHelp));
+      const boxes = ap.candidates.map(c => [h("input", { type: "checkbox", checked: c.approver, disabled: role !== "owner" }), c]);
+      if (!boxes.length) box.append(h("p", { class: "help" }, T.apprNone));
+      for (const [cb, c] of boxes) box.append(h("label", { style: "display:block" }, cb, " ", c.name ? `${c.name} · ${c.email || ""}` : (c.email || c.uid)));
+      if (role === "owner" && boxes.length) {
+        const sv = h("button", { type: "button", class: "ghost" }, T.apprSave);
+        sv.addEventListener("click", async () => {
+          const uids = boxes.filter(([cb]) => cb.checked).map(([, c]) => c.uid);
+          if (uids.length > ap.max) return flash(T.err, "error");
+          try { await api("PUT", `${base(t, s)}/approvers`, { uids }); flash(T.saved, "ok"); } catch (e) { flash(T.err, "error"); }
+        });
+        box.append(sv);
+      } else if (boxes.length) box.append(h("p", { class: "help" }, T.apprOwnerOnly));
+      body.append(box);
+    } catch (e) { /* the list is optional for the rest of the page */ }
+    // open the next round
+    const nextAllowed = !fb.approval && fb.roundsOpened < fb.maxRounds && (!last || last.status === "completed");
+    if (nextAllowed) {
+      const v = h("input", { type: "text", maxlength: "200", "aria-label": T.version, placeholder: T.version }), ob = h("button", { type: "button" }, T.open);
+      ob.addEventListener("click", async () => { try { await api("POST", `${base(t, s)}/rounds`, { siteVersion: v.value.trim() }); renderDetail(r); } catch (e) { flash(T.err, "error"); } });
+      body.append(h("div", { class: "field" }, v, " ", ob));
+    }
+    if (last) {
+      const data = await api("GET", `${base(t, s)}/rounds/${last.number}/items`), canWork = last.status === "submitted" || last.status === "in_progress";
+      const list = h("ol", { class: "versions enqs" });
+      for (const it of data.items) {
+        const loc = it.locator, where = [`${T.page} ${loc.page}`, loc.elementId || loc.tag, loc.textSnapshot && `"${loc.textSnapshot.slice(0, 80)}"`].filter(Boolean).join(" · ");
+        const thumbs = h("div", {});
+        for (const a of it.attachments || []) {
+          const img = h("img", { alt: "", width: "72", height: "72", style: "object-fit:cover;border-radius:6px;margin-inline-end:6px" }); thumbs.append(img);
+          api("GET", `${base(t, s)}/attachments/${a}/file`).then(blob => { img.src = URL.createObjectURL(blob); }).catch(() => {});
+        }
+        const sel = h("select", { "aria-label": T.status }, ["new", "in_progress", "done", "out_of_scope"].map(k => h("option", { value: k, selected: it.adminStatus === k }, T.istat[k])));
+        const note = h("input", { type: "text", maxlength: "500", "aria-label": T.note, placeholder: T.note, value: it.adminNote || "" });
+        const sv = h("button", { type: "button", class: "ghost" }, T.save);
+        sel.disabled = note.disabled = sv.disabled = !canWork;
+        sv.addEventListener("click", async () => {
+          if (sel.value === "out_of_scope" && !note.value.trim()) return flash(T.needNote, "error");
+        try { await api("PUT", `${base(t, s)}/rounds/${last.number}/items/${it.id}/status`, { status: sel.value, ...(note.value.trim() ? { note: note.value.trim() } : {}) }); flash(T.saved, "ok"); say(T.saved); }
+          catch (e) { flash(e && e.code === "VALIDATION" ? T.err : T.err, "error"); }
+        });
+        list.append(h("li", { class: "enq" },
+          h("div", { class: "enq-head" }, h("strong", {}, `#${it.number} ${T.type[it.type] || it.type}`), h("span", { class: "help" }, where)),
+          it.comment && h("p", { class: "enq-msg" }, `${T.comment}: ${it.comment}`), it.replacementText && h("p", { class: "enq-msg" }, `${T.repl}: ${it.replacementText}`), thumbs,
+          h("div", { class: "field" }, sel, " ", note, " ", sv)));
+      }
+      body.append(h("h4", {}, `${data.items.length} ${T.items}`), list);
+      if (canWork) {
+        const cb = h("button", { type: "button" }, T.complete);
+        cb.addEventListener("click", async () => { try { await api("POST", `${base(t, s)}/rounds/${last.number}/complete`); renderDetail(r); } catch (e) { flash(e && e.code === "UNRESOLVED_ITEMS" ? T.unresolved : T.err, "error"); } });
+        body.append(cb);
+      }
+    }
+    if (last) body.append(" ", await exportBtn(t, s));
+  }
+
+  async function load() { try { await (staff ? renderList() : renderClient()); } catch (e) { fail(e); } }
+  load();
+  return card;
+}
