@@ -21,11 +21,15 @@ case "$*" in
   "projects describe pageloom-os-production"*) echo pageloom-os-production ;;
   "projects describe pageloom-backup-vault"*) [[ -f "$STUB_DIR/vault" ]] && echo pageloom-backup-vault || exit 1 ;;
   "alpha resource-manager liens list --project=pageloom-os-production"*) [[ -f "$STUB_DIR/lien" ]] && printf 'liens/1\\tpageloom-protection\\n' ;;
+  "alpha resource-manager liens list --project=pageloom-backup-vault"*) [[ -f "$STUB_DIR/vaultlien" ]] && printf 'liens/2\\tpageloom-protection\\n' ;;
   "alpha resource-manager liens list"*) ;;
   "alpha resource-manager liens create --project=pageloom-os-production"*) touch "$STUB_DIR/lien" ;;
   "alpha resource-manager liens delete"*) rm -f "$STUB_DIR/lien" ;;
   "firestore databases describe"*) echo "DELETE_PROTECTION_ENABLED POINT_IN_TIME_RECOVERY_DISABLED" ;;
+  "storage buckets describe gs://pageloom-backup-vault-firestore"*) [[ -f "$STUB_DIR/vaultret" ]] && echo 3024000 ;;
   "storage buckets describe"*) echo "2592000 False 604800 True" ;;
+  "storage objects list gs://pageloom-os-production-backups/"*) [[ -f "$STUB_DIR/src" ]] && cat "$STUB_DIR/src" ;;
+  "storage objects list gs://pageloom-backup-vault-firestore/"*) [[ -f "$STUB_DIR/dst" ]] && cat "$STUB_DIR/dst" ;;
   *) echo "stub: unexpected gcloud $*" >&2; exit 99 ;;
 esac
 `;
@@ -105,4 +109,50 @@ test("vault refuses a lifecycle that would delete before the retention ends", as
   assert.equal(r.code, 1);
   assert.match(r.out, /lifecycle delete must be later/);
   rmSync(dir, { recursive: true, force: true });
+});
+
+// vault-verify: listing lines are "<bucket path>/firestore/<day>/<object>\t<size>\t<md5>".
+const DAY = "2026-11-28";
+const objs = (bucket, extra = "") => [
+  `gs://${bucket}/firestore/${DAY}/all_namespaces/all_kinds/output-0\t1900000\tAAA==`,
+  `gs://${bucket}/firestore/${DAY}/all_namespaces/all_kinds/all_namespaces_all_kinds.export_metadata\t900\tBBB==`,
+  `gs://${bucket}/firestore/${DAY}/${DAY}.overall_export_metadata\t120\tCCC==${extra}`,
+].join("\n") + "\n";
+function vaultSandbox({ src = true, dst = "same", lien = true, ret = true } = {}) {
+  const dir = sandbox(["vault", ...(lien ? ["vaultlien"] : []), ...(ret ? ["vaultret"] : [])]);
+  if (src) writeFileSync(join(dir, "src"), objs("pageloom-os-production-backups"));
+  if (dst === "same") writeFileSync(join(dir, "dst"), objs("pageloom-backup-vault-firestore"));
+  if (dst === "diff") writeFileSync(join(dir, "dst"), objs("pageloom-backup-vault-firestore", "x"));
+  return dir;
+}
+
+test("vault-verify: identical copy with lien and retention passes", async () => {
+  const dir = vaultSandbox();
+  const r = await protect(dir, ["vault-verify", DAY]);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /3 objects identical/);
+  assert.match(r.out, /PASS: vault copy for 2026-11-28 verified/);
+  assert.doesNotMatch(r.calls, MUTATING);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("vault-verify: a differing or missing copy fails; a missing lien or retention fails", async () => {
+  for (const opts of [{ dst: "diff" }, { dst: "none" }, { lien: false }, { ret: false }]) {
+    const dir = vaultSandbox(opts);
+    const r = await protect(dir, ["vault-verify", DAY]);
+    assert.equal(r.code, 1, `${JSON.stringify(opts)}: ${r.out}`);
+    assert.match(r.out, /FAIL/);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("vault-verify: PENDING when there is no vault or the source export is not complete", async () => {
+  const none = sandbox();
+  assert.equal((await protect(none, ["vault-verify", DAY])).code, 2);
+  rmSync(none, { recursive: true, force: true });
+  const early = vaultSandbox({ src: false });
+  const r = await protect(early, ["vault-verify", DAY]);
+  assert.equal(r.code, 2);
+  assert.match(r.out, /not complete yet/);
+  rmSync(early, { recursive: true, force: true });
 });
