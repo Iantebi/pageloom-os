@@ -308,3 +308,5 @@
 - Hosting custom domain `portal.pageloom.co.il`: `HOST_ACTIVE`, `OWNERSHIP_ACTIVE`; certificate Let's Encrypt (CN=portal.pageloom.co.il, valid until 2027-03-13), TLS 1.3. Cert state still `CERT_PROPAGATING` at 21:36 (serving works).
 - Checked: `/` 200, `/api/me` 401 (unauthenticated) on both the new domain and `web.app`.
 - Not re-run on the new domain: owner login + TOTP (needs the owner), invite / password-reset with a real inbox, edit/upload/publish (covered by E5 on `web.app`; bucket CORS already includes the new origin).
+- 2026-12-13: password-reset live test skipped by the owner's decision (no test mailbox). Invite/claim end-to-end on prod not run live (only claim rate-limiting in E3); covered by the local emulator suite (309 tests). The domain change does not touch that code. Run it at the first approved onboarding.
+- No temporary IAM or dummy data were created in this step; nothing to clean up.
