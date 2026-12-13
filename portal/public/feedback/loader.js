@@ -1,4 +1,4 @@
-/* PageLoom review loader. Embed on a client site:  <script src="https://PORTAL/feedback/loader.js" data-tenant="TENANT" data-site="main" defer></script>
+/* PageLoom review loader. Embed on a client site:  <script src="<PORTAL-ORIGIN>/feedback/loader.js" data-tenant="TENANT" data-site="main" defer></script>
  * Inert for ordinary visitors: it does nothing unless the address carries #pl-review=<token> (the link the client's Portal gives them) or a
  * review is already running in this tab. The token is moved out of the address bar at once and lives only in this tab (sessionStorage). */
 (function () {
