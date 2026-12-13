@@ -21,7 +21,7 @@ function parseArgs(argv) {
 }
 
 export function summarizeFirestoreExports(objects, now = new Date()) {
-  const timestamps = (objects ?? []).map((o) => o.timeCreated ?? o.updateTime);
+  const timestamps = (objects ?? []).map((o) => o.timeCreated ?? o.creation_time ?? o.updateTime ?? o.update_time);
   const latest = latestTimestamp(timestamps);
   return {
     objectCount: (objects ?? []).length,
