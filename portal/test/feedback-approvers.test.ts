@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { setApprovalNotifier, type ApprovalEvent } from "../src/feedback.js";
 import { db, makeUser, resetAll, seedTenant, startServer } from "./helpers.js";
 
 type U = { uid: string; token: string };
@@ -79,8 +80,13 @@ describe("who may approve", () => {
     expect((await api.call(a1.token, "GET", `${FB("tA")}/export`)).body.data.approval).toBeNull(); // nothing was recorded
   });
 
-  it("the designated approver approves; the record names them and stays valid", async () => {
+  it("the designated approver approves; the record names them and stays valid; a failing notifier never breaks it", async () => {
+    const events: ApprovalEvent[] = [];
+    setApprovalNotifier(e => { events.push(e); throw new Error("mail down"); });
     expect((await approve(a1)).status).toBe(201);
+    expect(events).toHaveLength(1); expect(events[0]).toMatchObject({ tenantId: "tA", siteId: "main", rounds: 1 });
+    expect(Object.keys(events[0]!).sort()).toEqual(["at", "rounds", "siteId", "tenantId"]); // no names, emails or digests in the alert
+    expect(JSON.stringify(events[0])).not.toContain("example.test");
     const e = (await api.call(adminA.token, "GET", `${FB("tA")}/export`)).body.data;
     expect(e.approval).toMatchObject({ approvedBy: a1.uid, approverEmail: "clienta1@example.test", role: "client", digestValid: true, roundsUnchangedSinceApproval: true });
     expect(code(await approve(a1))).toBe("ALREADY_APPROVED");

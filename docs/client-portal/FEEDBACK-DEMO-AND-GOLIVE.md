@@ -18,7 +18,7 @@ Dummy accounts (password `Dummy-pass-123!`, from `run-demo.ps1`): `clienta@`, `c
 2. **Client review**: open the printed link. The address is cleaned at once. Press the round button (bottom corner), click the headline, a paragraph, an image or the button: a side panel (bottom sheet on a phone) opens. Pick replace/add/remove/correct, write a comment or replacement text, optionally attach an image. It autosaves; numbered pins appear on the page; reload and the notes are still there. Submit the round (confirm): it is locked server-side and the tools become read-only.
 3. **Staff**: sign in to the Portal as `admin@` or `owner@`. Under the editor, "Feedback dashboard" lists the site as "Waiting for the team". Open it: see location, text, attachments; set each request to done or out of scope (with a reason), complete the round, optionally open round 2 (needs a site version reference).
 4. **Client approval**: sign in as `clienta@` (the demo designates this dummy client as approver; in real use the owner ticks the approver in the staff detail view first, otherwise the screen says no approver is set). After a completed round the approval statement and confirm box appear. Approve, then download the record (JSON): it states who approved, when, the statement text and recomputed hashes (`digestValid`, `roundsUnchangedSinceApproval`).
-5. **Notification**: the server console prints one line `{"severity":"NOTICE","event":"feedback.round_submitted",...}` per submitted round.
+5. **Notification**: the server console prints one line `{"severity":"NOTICE","event":"feedback.round_submitted",...}` per submitted round, and `feedback.approved` when the final approval is recorded.
 6. **Isolation**: `clientb@` sees nothing of tenant A (404 on every route); a review link only works for its own site and only from its own origin.
 
 ## 3. Security summary (what is enforced, where)
@@ -32,7 +32,7 @@ Dummy accounts (password `Dummy-pass-123!`, from `run-demo.ps1`): `clienta@`, `c
 `portal/test/feedback.test.ts` (24), `feedback-attachments.test.ts` (9), `review-session.test.ts` (12), `feedback-admin.test.ts` (8). Full portal suite: 339 passed, 4 skipped; three files (`e2e-client`, `independence`, `scan-secrets`) fail on startup with `SyntaxError` importing a script that begins with `#!` (not touched by this work; not verified on the unmodified branch). Run tests from the Terminal panel: the Firestore emulator does not start from Claude's own shell here.
 
 ## 5. Known limits and decisions still open
-- Not built: email notification (only a log line), a scheduled retention run (the policy and purge code exist, see FEEDBACK-MODULE.md; nothing calls it automatically), an "unlock/reopen round" path, SRI hash on the loaded overlay, purge of expired review sessions, per-item attachment bytes in the export.
+- Not built: client-facing email (staff alerts are prepared as a script, not applied), a scheduled retention run (the policy and purge code exist, see FEEDBACK-MODULE.md; nothing calls it automatically), an "unlock/reopen round" path, SRI hash on the loaded overlay, purge of expired review sessions, per-item attachment bytes in the export.
 - Direct-to-bucket uploads (production mode) need the client site's CSP to allow `storage.googleapis.com`.
 - Not yet checked on a real phone or in Safari/Firefox; the browser check used the in-app browser only.
 - The approval is documented consent, not a qualified e-signature: **legal review needed** before relying on it contractually (statement wording is version 1, Hebrew and English).
@@ -44,10 +44,10 @@ After merge of the Client Portal and Feedback PRs: Portal suite 344 passed / 4 s
 
 ## 6. Go-live checklist for Ramona (every step needs your explicit approval; none has been started)
 Ramona is a Base44 site. Per the architecture decision, Base44 builds the site and Firebase/GCP only hosts the backend. Order matters:
-1. **Decide**: legal wording review; whether email notification is wanted.
+1. **Decide**: legal wording review.
 2. **Portal in the cloud**: deploy the Client Portal (with the feedback module) to the production-like project. This is a production change: fresh, scope-specific approval for functions and hosting (see root `CLAUDE.md`); also the rules/IAM steps already documented in `PRODUCTION-READINESS.md`. Costs: see `PRODUCTION-COST-ESTIMATE.md`.
 3. **Tenant for Ramona**: provision the tenant and site; add the client contact (invitation). Register Ramona's site origin(s) in the site's `allowedOrigins` (exact origin, https).
-4. **Alert**: log-based alert on `feedback.round_submitted` to the existing email channel (cloud change, needs approval).
+4. **Alert**: run `scripts/ops/feedback-alerts.sh` (dry run first, then `--execute --channel <existing email channel>`): log-based alerts for `feedback.round_submitted` and `feedback.approved` to the existing email channel (production monitoring change, needs approval: `APPROVE PRODUCTION MONITORING: FEEDBACK ALERTS`).
 5. **Base44 change**: add the one-line loader tag (`<script src="https://PORTAL/feedback/loader.js" data-tenant=".." data-site="main" defer>`) in a Base44 **checkpoint**; check the app's content-security settings allow the Portal origin for scripts and API calls. Publishing the app is a production change: approval, a fresh backup refresh afterwards (backup policy), and a pre-publish check that visitors see no difference.
 6. **Dry run on a staging copy first** (not the live site): open round 1, one full round with test notes, then remove the test data. Ramona must not receive any real message or enquiry from the test.
 7. **Open round 1 for real**: set the site version reference to the published checkpoint id, give the client the Portal link.

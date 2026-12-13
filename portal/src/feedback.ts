@@ -30,6 +30,10 @@ export const APPROVAL_STATEMENT = {
 export type RoundSubmittedEvent = { tenantId: string; siteId: string; round: number; items: number; at: string };
 let notifier: (e: RoundSubmittedEvent) => void | Promise<void> = e => { console.log(JSON.stringify({ severity: "NOTICE", event: "feedback.round_submitted", ...e })); };
 export const setFeedbackNotifier = (fn: typeof notifier) => { notifier = fn; };
+/** Notification when the final approval is recorded. Same mechanism: one structured log line, never fails the approval. No names, emails or digests in it. */
+export type ApprovalEvent = { tenantId: string; siteId: string; rounds: number; at: string };
+let approvalNotifier: (e: ApprovalEvent) => void | Promise<void> = e => { console.log(JSON.stringify({ severity: "NOTICE", event: "feedback.approved", ...e })); };
+export const setApprovalNotifier = (fn: typeof approvalNotifier) => { approvalNotifier = fn; };
 /** Hash of a round's items (id + revision): written at submit, recomputed by the export to prove nothing changed afterwards. */
 export const hashItems = (docs: { id: string; data: () => FirebaseFirestore.DocumentData }[]) => createHash("sha256").update(docs.map(d => `${d.id}:${d.data().revision}`).sort().join("|")).digest("hex");
 
@@ -269,5 +273,6 @@ export async function approve(t: string, s: string, p: Principal, body: unknown)
     return { approvedAt, digest, rounds: record.length };
   });
   await audit({ actorUid: p.uid, tenantId: t, action: "feedback.approved", outcome: "allowed", detail: { siteId: s, digest: r.digest } });
+  try { await approvalNotifier({ tenantId: t, siteId: s, rounds: r.rounds, at: r.approvedAt }); } catch { /* a failed notification must never undo or fail a recorded approval */ }
   return r;
 }
