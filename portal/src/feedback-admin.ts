@@ -23,7 +23,7 @@ export async function exportFeedback(t: string, s: string) {
     const items = [];
     for (const d of itemDocs) {
       const it = d.data(), attachments = [];
-      for (const a of (it.attachments ?? []) as string[]) { const meta = (await db.doc(`tenants/${t}/assets/${a}`).get()).data(); attachments.push({ assetId: a, status: meta?.status ?? "missing" }); }
+      for (const a of (it.attachments ?? []) as string[]) { const meta = (await db.doc(`tenants/${t}/assets/${a}`).get()).data(); attachments.push({ assetId: a, status: meta?.status ?? "missing", purgedAt: meta?.purgedAt ?? null, purgedReason: meta?.purgedReason ?? null }); }
       items.push({ id: d.id, number: it.number, type: it.type, locator: it.locator, comment: it.comment, replacementText: it.replacementText ?? null, attachments, revision: it.revision, createdAt: it.createdAt, updatedAt: it.updatedAt ?? null, adminStatus: it.adminStatus, adminNote: it.adminNote ?? null, statusAt: it.statusAt ?? null });
     }
     const locked = r.status !== "open";

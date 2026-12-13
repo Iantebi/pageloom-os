@@ -32,7 +32,7 @@ Dummy accounts (password `Dummy-pass-123!`, from `run-demo.ps1`): `clienta@`, `c
 `portal/test/feedback.test.ts` (24), `feedback-attachments.test.ts` (9), `review-session.test.ts` (12), `feedback-admin.test.ts` (8). Full portal suite: 339 passed, 4 skipped; three files (`e2e-client`, `independence`, `scan-secrets`) fail on startup with `SyntaxError` importing a script that begins with `#!` (not touched by this work; not verified on the unmodified branch). Run tests from the Terminal panel: the Firestore emulator does not start from Claude's own shell here.
 
 ## 5. Known limits and decisions still open
-- Not built: email notification (only a log line), attachment retention/purge after approval (nothing is deleted), an "unlock/reopen round" path, SRI hash on the loaded overlay, purge of expired review sessions, per-item attachment bytes in the export.
+- Not built: email notification (only a log line), a scheduled retention run (the policy and purge code exist, see FEEDBACK-MODULE.md; nothing calls it automatically), an "unlock/reopen round" path, SRI hash on the loaded overlay, purge of expired review sessions, per-item attachment bytes in the export.
 - Direct-to-bucket uploads (production mode) need the client site's CSP to allow `storage.googleapis.com`.
 - Not yet checked on a real phone or in Safari/Firefox; the browser check used the in-app browser only.
 - The approval is documented consent, not a qualified e-signature: **legal review needed** before relying on it contractually (statement wording is version 1, Hebrew and English).
@@ -44,11 +44,11 @@ After merge of the Client Portal and Feedback PRs: Portal suite 344 passed / 4 s
 
 ## 6. Go-live checklist for Ramona (every step needs your explicit approval; none has been started)
 Ramona is a Base44 site. Per the architecture decision, Base44 builds the site and Firebase/GCP only hosts the backend. Order matters:
-1. **Decide**: attachment retention after approval; who may approve (the client contact); legal wording review; whether email notification is wanted.
+1. **Decide**: who may approve (the client contact); legal wording review; whether email notification is wanted.
 2. **Portal in the cloud**: deploy the Client Portal (with the feedback module) to the production-like project. This is a production change: fresh, scope-specific approval for functions and hosting (see root `CLAUDE.md`); also the rules/IAM steps already documented in `PRODUCTION-READINESS.md`. Costs: see `PRODUCTION-COST-ESTIMATE.md`.
 3. **Tenant for Ramona**: provision the tenant and site; add the client contact (invitation). Register Ramona's site origin(s) in the site's `allowedOrigins` (exact origin, https).
 4. **Alert**: log-based alert on `feedback.round_submitted` to the existing email channel (cloud change, needs approval).
 5. **Base44 change**: add the one-line loader tag (`<script src="https://PORTAL/feedback/loader.js" data-tenant=".." data-site="main" defer>`) in a Base44 **checkpoint**; check the app's content-security settings allow the Portal origin for scripts and API calls. Publishing the app is a production change: approval, a fresh backup refresh afterwards (backup policy), and a pre-publish check that visitors see no difference.
 6. **Dry run on a staging copy first** (not the live site): open round 1, one full round with test notes, then remove the test data. Ramona must not receive any real message or enquiry from the test.
 7. **Open round 1 for real**: set the site version reference to the published checkpoint id, give the client the Portal link.
-8. **After approval**: download the JSON record, store it with the client file (private storage, never in the public repo), and decide on retention.
+8. **After approval**: download the JSON record, store it with the client file (private storage, never in the public repo), and remember that attachment files are purged by the retention policy (12 months after approval); the downloaded record keeps everything else.
