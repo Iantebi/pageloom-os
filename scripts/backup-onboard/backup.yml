@@ -1,0 +1,46 @@
+name: Daily Base44 source backup
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      list_only:
+        description: 'Connectivity test only (file list, nothing written)'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency: backup
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Fetch source and media (read-only GET requests)
+        env:
+          BASE44_READONLY_TOKEN: ${{ secrets.BASE44_READONLY_TOKEN }}
+          LIST_ONLY: ${{ inputs.list_only && '1' || '0' }}
+        run: |
+          set -o pipefail
+          node scripts/backup.mjs | tee backup.log
+      - name: Summary
+        if: ${{ !inputs.list_only }}
+        run: |
+          { echo '### Backup result'; echo '```'; cat STATUS.json; echo '```'; grep SKIPPED backup.log || echo 'No skipped files'; } >> "$GITHUB_STEP_SUMMARY"
+          rm -f backup.log
+      - name: Commit changes (heartbeat is committed every run)
+        if: ${{ !inputs.list_only }}
+        run: |
+          git config user.name "pageloom-backup"
+          git config user.email "backup@users.noreply.github.com"
+          git add daily STATUS.json
+          git commit -m "Daily snapshot $(date -u +%F)" && git push
+      - name: Dead-man's-switch ping (optional external monitor)
+        if: ${{ !inputs.list_only && success() }}
+        env:
+          HC_URL: ${{ secrets.HEALTHCHECK_URL }}
+        run: |
+          if [ -n "$HC_URL" ]; then curl -fsS -m 10 --retry 3 "$HC_URL" >/dev/null && echo pinged; else echo "HEALTHCHECK_URL not set; skipping"; fi

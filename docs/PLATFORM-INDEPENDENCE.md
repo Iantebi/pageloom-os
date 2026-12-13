@@ -59,3 +59,26 @@ Add a row whenever a project starts using a proprietary feature. "Portable?" mea
 
 At the end of each project phase, in the report: which register rows changed, whether the independence evidence in section 2 is complete, and
 anything that is proprietary and new. Keep this document and the root `CLAUDE.md` section in step.
+
+## 6. Coverage and gaps (reconciled 2026-12-13)
+
+| Area | State | Gap / next step |
+|---|---|---|
+| Base44 source export | Eight apps have a private snapshot repo in the PageLoom GitHub organization (2026-12-10) | Only one app has a working daily schedule; one is disabled; six have none. Owner decides which apps need daily backups (needs a read-only token each) |
+| Base44 data (entities) export | Handled app by app (for example the lead-form Sheets backup) | No uniform scheduled entity export yet; needs a design per app and approval for any token or schedule |
+| Firebase / Firestore backups | Daily export bucket, watchdog and a real restore drill (2026-12-10) | Off-project vault is prepared in code, not applied (needs approval) |
+| Backup verification | Hash manifest, freshness check, kit `verify.sh` | Freshness alerts reach the owner only through GitHub failure email; no independent dead-man's-switch configured |
+| Feedback module | Plain JavaScript client, Node backend, JSON export | See section 4; restore into a fresh project not rehearsed |
+| Accessibility module | **Does not exist as a reusable module.** Only general accessibility notes in the launch docs | Specify before building: same shape as Feedback (one script tag, registered origin, no Base44 SDK). Not started; needs a plan and approval |
+
+## 7. New client onboarding checklist (standard)
+
+1. Create the app in Base44; record its name only in the private inventory, never in this repo.
+2. Private backup repo and daily backup: `scripts/backup-onboard/onboard.sh`, then the owner sets the read-only token in their own
+   terminal, then `verify.sh`. The app is not done until verify passes and the freshness check is green.
+3. Domain and DNS owned by PageLoom; record how to repoint.
+4. Feedback: register the client origin, add the loader tag, designate at most two approvers (owner action), confirm retention terms.
+5. Data: list entities and files that hold client data; define export format and where the export lives (private store only).
+6. Record every Base44-only dependency in the register above.
+7. Restore note: how to rebuild from the backup repo (copy `daily/`, `npm ci`, `npm run build`, re-create secrets and connectors).
+8. Add the project to `docs/MASTER-STATUS.md` and, after each publish, refresh the backup.
