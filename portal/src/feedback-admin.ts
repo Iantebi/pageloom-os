@@ -40,7 +40,7 @@ export async function exportFeedback(t: string, s: string) {
     const record = ap.rounds as { number: number; itemsHash: string }[];
     const digest = createHash("sha256").update(JSON.stringify({ t, s, record, statementVersion: ap.statementVersion })).digest("hex");
     approval = {
-      approvedBy: ap.approvedBy, role: ap.role, approvedAt: ap.approvedAt, statementVersion: ap.statementVersion, statement: ap.statementVersion === APPROVAL_STATEMENT_VERSION ? APPROVAL_STATEMENT : null,
+      approvedBy: ap.approvedBy, approverName: ap.approverName ?? null, approverEmail: ap.approverEmail ?? null, role: ap.role, approvedAt: ap.approvedAt, statementVersion: ap.statementVersion, statement: ap.statementVersion === APPROVAL_STATEMENT_VERSION ? APPROVAL_STATEMENT : null,
       digest: ap.digest, digestValid: digest === ap.digest,
       roundsUnchangedSinceApproval: record.every(x => rounds.find(r => r.number === x.number)?.itemsHash === x.itemsHash && rounds.find(r => r.number === x.number)?.itemsUnchanged === true),
     };

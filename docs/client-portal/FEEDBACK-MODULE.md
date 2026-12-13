@@ -20,6 +20,7 @@
 
 ## Rules enforced in transactions on the server
 1. Only the client writes, submits and approves. Staff open rounds, work items and complete rounds, and never author or approve for the client.
+   **Who may approve (decided 2026-12-13):** only client users the OWNER designated for that tenant (at most two). With nobody designated nobody can approve (`NO_APPROVER_SET`); other client users get `NOT_AN_APPROVER`; staff and review links never approve. The list is `feedbackApprovers` (uids) on the tenant document, written only by `PUT .../feedback/approvers` (owner only; each uid must be an enabled client member of exactly that tenant; audited). Staff read it with `GET .../feedback/approvers`. The approval record stores the approver's name and email as they were at that moment (not part of the digest, so earlier approvals stay valid). Code: `src/feedback-approvers.ts`.
 2. Every item write re-reads the round and refuses with `ROUND_LOCKED` unless it is `open` (tested with a submit racing 12 concurrent writes).
 3. Round n+1 opens only after round n is `completed`, never beyond `maxRounds` (2), never after approval.
 4. A round completes only when every item is `done` or `out_of_scope` (out-of-scope needs a written reason).

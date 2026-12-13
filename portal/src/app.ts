@@ -15,6 +15,7 @@ import { provisionTenant } from "./tenants.js";
 import { listEnquiries, registerEnquiryRoutes } from "./enquiries.js";
 import { exportFeedback, feedbackOverview } from "./feedback-admin.js";
 import { purgeSiteAttachments, runRetention } from "./feedback-retention.js";
+import { listApprovers, setApprovers } from "./feedback-approvers.js";
 import { mintReviewSession, registerFeedbackCors } from "./review-session.js";
 import { approve, completeRound, createItem, deleteItem, getFeedback, listItems, openRound, parseRound, setItemStatus, submitRound, updateItem } from "./feedback.js";
 import { registerScheduledBackup } from "./scheduled-backup.js";
@@ -109,7 +110,10 @@ export function createApp(deps: Partial<Deps> = {}) {
   }, 201));
   // Visual feedback (phase 1): rounds, numbered items, server-side lock, final client approval. See feedback.ts.
   const fb = `${site}/feedback`;
-  app.get(fb, guarded("feedback.read", (_r, _p, t, s) => getFeedback(t, s)));
+  app.get(fb, guarded("feedback.read", (_r, p, t, s) => getFeedback(t, s, p)));
+  // Who may give the final approval: staff can see the list, only the owner can change it (checked again inside setApprovers).
+  app.get(`${fb}/approvers`, guarded("feedback.admin", (_r, _p, t) => listApprovers(t)));
+  app.put(`${fb}/approvers`, guarded("feedback.admin", (r, p, t) => setApprovers(t, r.body, p)));
   app.post(`${fb}/rounds`, guarded("feedback.open", (r, p, t, s) => openRound(t, s, p, r.body), 201));
   app.get(`${fb}/rounds/:n/items`, guarded("feedback.read", (r, _p, t, s) => listItems(t, s, parseRound(r.params.n))));
   app.post(`${fb}/rounds/:n/items`, guarded("feedback.write", (r, p, t, s) => createItem(t, s, parseRound(r.params.n), p, r.body), 201));

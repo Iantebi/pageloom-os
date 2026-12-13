@@ -17,7 +17,7 @@ Dummy accounts (password `Dummy-pass-123!`, from `run-demo.ps1`): `clienta@`, `c
 1. **Visitor view**: open `http://127.0.0.1:8788/review/` with no link: the page is plain, no review tools, nothing extra loaded except the inert one-line loader.
 2. **Client review**: open the printed link. The address is cleaned at once. Press the round button (bottom corner), click the headline, a paragraph, an image or the button: a side panel (bottom sheet on a phone) opens. Pick replace/add/remove/correct, write a comment or replacement text, optionally attach an image. It autosaves; numbered pins appear on the page; reload and the notes are still there. Submit the round (confirm): it is locked server-side and the tools become read-only.
 3. **Staff**: sign in to the Portal as `admin@` or `owner@`. Under the editor, "Feedback dashboard" lists the site as "Waiting for the team". Open it: see location, text, attachments; set each request to done or out of scope (with a reason), complete the round, optionally open round 2 (needs a site version reference).
-4. **Client approval**: sign in as `clienta@`. After a completed round the approval statement and confirm box appear. Approve, then download the record (JSON): it states who approved, when, the statement text and recomputed hashes (`digestValid`, `roundsUnchangedSinceApproval`).
+4. **Client approval**: sign in as `clienta@` (the demo designates this dummy client as approver; in real use the owner ticks the approver in the staff detail view first, otherwise the screen says no approver is set). After a completed round the approval statement and confirm box appear. Approve, then download the record (JSON): it states who approved, when, the statement text and recomputed hashes (`digestValid`, `roundsUnchangedSinceApproval`).
 5. **Notification**: the server console prints one line `{"severity":"NOTICE","event":"feedback.round_submitted",...}` per submitted round.
 6. **Isolation**: `clientb@` sees nothing of tenant A (404 on every route); a review link only works for its own site and only from its own origin.
 
@@ -44,7 +44,7 @@ After merge of the Client Portal and Feedback PRs: Portal suite 344 passed / 4 s
 
 ## 6. Go-live checklist for Ramona (every step needs your explicit approval; none has been started)
 Ramona is a Base44 site. Per the architecture decision, Base44 builds the site and Firebase/GCP only hosts the backend. Order matters:
-1. **Decide**: who may approve (the client contact); legal wording review; whether email notification is wanted.
+1. **Decide**: legal wording review; whether email notification is wanted.
 2. **Portal in the cloud**: deploy the Client Portal (with the feedback module) to the production-like project. This is a production change: fresh, scope-specific approval for functions and hosting (see root `CLAUDE.md`); also the rules/IAM steps already documented in `PRODUCTION-READINESS.md`. Costs: see `PRODUCTION-COST-ESTIMATE.md`.
 3. **Tenant for Ramona**: provision the tenant and site; add the client contact (invitation). Register Ramona's site origin(s) in the site's `allowedOrigins` (exact origin, https).
 4. **Alert**: log-based alert on `feedback.round_submitted` to the existing email channel (cloud change, needs approval).
