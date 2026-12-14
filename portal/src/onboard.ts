@@ -11,7 +11,7 @@ import { provisionTenant } from "./tenants.js";
  * then create a personal invitation. Pure server-side logic shared by the command line tool and the tests; it never sends mail.
  * The raw invitation token exists only in the return value - hand the link to the client yourself (or through a mail tool you trust).
  */
-const TEMPLATES = ["landing-basic", "dear-ra-mona"] as const;
+export const TEMPLATES = ["landing-basic", "dear-ra-mona"] as const;
 export type TemplateName = (typeof TEMPLATES)[number];
 export const templateSchema = (t: string) => {
   if (!(TEMPLATES as readonly string[]).includes(t)) throw new Error(`unknown template "${t}" (known: ${TEMPLATES.join(", ")})`);
@@ -24,12 +24,12 @@ const input = z.object({
   template: z.string(),
   idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional(),
   baseUrl: z.string().url().refine(u => /^https?:$/.test(new URL(u).protocol), "http(s) only"),
-  siteUrl: z.string().url().optional(),
+  siteUrl: z.string().url().refine(u => /^https?:$/.test(new URL(u).protocol), "http(s) only").optional(),
   actor: z.string().regex(/^[A-Za-z0-9_.@-]{2,64}$/).default("staff-cli"),
 }).strict();
 export type OnboardInput = z.input<typeof input>;
 
-export interface OnboardResult { tenantId: string; reusedTenant: boolean; publicId: string; inviteLink: string; inviteExpiresAt: string; siteLink: string | null; checks: number; note: string }
+export interface OnboardResult { tenantId: string; reusedTenant: boolean; publicId: string; inviteLink: string; inviteToken: string; inviteExpiresAt: string; siteLink: string | null; checks: number; note: string }
 
 export async function onboardClient(raw: OnboardInput): Promise<OnboardResult> {
   const i = input.parse(raw), email = i.email.toLowerCase();
@@ -45,7 +45,7 @@ export async function onboardClient(raw: OnboardInput): Promise<OnboardResult> {
   const base = i.baseUrl.replace(/\/+$/, "");
   return {
     tenantId: t.tenantId, reusedTenant: t.reused, publicId, checks: t.checks,
-    inviteLink: `${base}/?invite=${inv.token}`, inviteExpiresAt: inv.expiresAt,
+    inviteLink: `${base}/?invite=${inv.token}`, inviteToken: inv.token, inviteExpiresAt: inv.expiresAt,
     siteLink: i.siteUrl ? `${i.siteUrl.replace(/\/+$/, "")}/?site=${publicId}` : null,
     note: `Every run creates a NEW invitation (valid ${INVITE_TTL_MS / 86_400_000} days); earlier unused ones stay valid until they expire. The link is shown once.`,
   };

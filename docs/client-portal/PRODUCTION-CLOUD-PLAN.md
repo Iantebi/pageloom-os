@@ -296,3 +296,134 @@
 6. **אבטחת תלויות:** 8 ממצאי moderate שנדחו (שדרוגי מייג'ור) והעתקת `portal/ci/portal-ci.yml` ל־`.github/workflows` (ידני).
 7. **ידע וקוד:** push/PR/merge של הענף `feat/client-panel-20261203` (אישור נפרד), ועדכון `docs/ARCHITECTURE.md`.
 8. **P9 לקוחה ראשונה (רימונה):** רק אחרי אישורה הסופי: הקמת דייר, `allowedOrigins`, חיבור אתר Base44/Wix שלה, הזמנה אמיתית. אישור נפרד לכל שלב.
+
+## 24. P8 בביצוע (2026-12-13): מצב בנקודת העצירה
+- **בוצע (לפי אישור הדומיין `portal.pageloom.co.il` בלבד):** הוסף כדומיין מותאם לאתר ה־Hosting `pageloom-portal-prod`. נוסף (בלי הסרה) ל: דומיינים מורשים ב־Identity Platform, referrers של מפתח ה־API, ו־CORS של דלי ההעלאה (quarantine).
+- **ממתין למשתמש (לא ניתן לי להיכנס לפאנל ה־DNS: דורש סיסמה):** שתי רשומות ב־DNS של `pageloom.co.il` (LiveDNS): (1) `portal` מסוג CNAME ל־`pageloom-portal-prod.web.app`. (2) `_acme-challenge.portal` מסוג TXT עם הערך שמוחזר מה־API בעת הבדיקה (ערך אימות תעודה, אינו סוד אך נקרא מהמערכת ולא נשמר כאן). אין התנגשות עם רשומות קיימות (נבדק).
+- **נותר אחרי ה־DNS:** אימות SSL וחיבור מאובטח, אימות כניסת בעלים באמצעות המשתמש, בדיקות מסלולים בדמה, גיבוי/התראות, ניקוי ודוח סופי.
+
+## 25. P8 results (2026-12-13)
+
+- DNS at LiveDNS (CNAME `portal` and TXT `_acme-challenge.portal`) published 2026-12-12 20:09 (apex, `www`, MX untouched).
+- Hosting custom domain `portal.pageloom.co.il`: `HOST_ACTIVE`, `OWNERSHIP_ACTIVE`; certificate Let's Encrypt (CN=portal.pageloom.co.il, valid until 2027-03-13), TLS 1.3. Cert state still `CERT_PROPAGATING` at 21:36 (serving works).
+- Checked: `/` 200, `/api/me` 401 (unauthenticated) on both the new domain and `web.app`.
+- Not re-run on the new domain: owner login + TOTP (needs the owner), invite / password-reset with a real inbox, edit/upload/publish (covered by E5 on `web.app`; bucket CORS already includes the new origin).
+- 2026-12-13: password-reset live test skipped by the owner's decision (no test mailbox). Invite/claim end-to-end on prod not run live (only claim rate-limiting in E3); covered by the local emulator suite (309 tests). The domain change does not touch that code. Run it at the first approved onboarding.
+- No temporary IAM or dummy data were created in this step; nothing to clean up.
+
+## 26. Owner login failure on the new domain (2026-12-14, read-only checks)
+
+- Owner Auth user exists, enabled, email verified; `members/{uid}` role owner. Authorized domains include `portal.pageloom.co.il`; MFA feature enabled project-wide; no auth errors in portal-api logs (only scanner 404 noise).
+- Cause: the account has NO password provider, never logged in, and NO enrolled second factor. The earlier "owner set password and enrolled TOTP (mfa=1)" statement was wrong: it came from a count over an empty list. The first one-time link was never completed (it expired).
+- Action: a new one-time password-reset link was generated (not emailed, kept in a local file outside the repo). No account, role or security setting was changed.
+
+## 27. Owner panel (local, 2026-12-14; not deployed)
+
+- Findings: owner login worked (password + one TOTP factor enrolled 2026-12-14 18:55 UTC, role owner, no tenants). The message "no site" came from the UI: it only knew the client editor, and an owner with zero clients (or with clients) had no management screen. The backend already returned all tenants to the owner (`/api/me`) and already had provisioning, invitation, freeze and backup endpoints; no duplicate system was built.
+- Added: owner home (client list with status / editing state / published state / site count, open editor, freeze-unfreeze, new invitation link, "new client" form, empty state, back button); `POST /api/owner/clients` (owner + MFA only, wraps the existing staff onboarding: template, isolation self-check, one invitation; nothing emailed; token returned once and shown as a link built from the page's own origin); `/api/me` now also returns `status`, `editingDisabled`, `publishedSites` (no content).
+- Fixes found by the new tests: a `javascript:` site address was accepted by the onboarding input (now http/https only, CLI included); the one-time invitation link is cleared on sign-out/sign-in.
+- Tests: `test/owner-panel.test.ts` (15). Full suite 39 files / 326 tests; `tsc` clean. Browser check on the local demo (dummy data): list, create, link shown once, empty state, mobile 375 px.
+- Not done / needs approval: deploy (Hosting + Functions equivalent for Cloud Run) of this change to prod; real clients; QR code for the 2FA enrolment (only a text key and otpauth URI today); Hebrew email templates; re-enrolling the owner's 2FA (the key shown in a screenshot on 2026-12-14 cannot be proven unused from the server side).
+
+## 28. Consolidated approval request: deploy the owner screen to production (prepared 2026-12-14, NOT executed)
+
+**Approval phrase (the user writes it in the message that approves):**
+`APPROVE PORTAL PROD DEPLOY: OWNER SCREEN (project=pageloom-portal-prod, service=portal-api, image tag owner-1, from the local commit named in the reply)`
+
+**Scope (nothing else):**
+1. Cloud Build of ONE image `europe-west1-docker.pkg.dev/pageloom-portal-prod/portal/portal-api:owner-1` with `deploy/cloudbuild-api.yaml` (same method as P5; `--substitutions _TAG=owner-1,_BUILD_BUCKET=pageloom-portal-prod-build`, build service account `portal-build`). The build proves the dependencies load and the SPA files are in the image.
+2. `gcloud run deploy portal-api --image ...:owner-1 --region europe-west1 --project pageloom-portal-prod` (image only; service account, environment, scaling and the private scan service stay as they are). The new revision takes traffic only after it is ready.
+3. The Hosting rewrite in `firebase.prod.json` has no `pinTag`, so it follows the service's traffic and NO Hosting deploy is needed. If the post-checks show the old page, stop and ask (a Hosting deploy would be a separate approval).
+
+**Not included:** push/PR, Firestore or Storage rules, IAM or service-account changes, DNS, Identity Platform settings, `pageloom-os-production`, real clients, any data write.
+
+**Rollback:** `gcloud run services update-traffic portal-api --to-revisions=portal-api-00002-llm=100 --region europe-west1 --project pageloom-portal-prod` (current serving revision, image `p5-2`, recorded 2026-12-14). Nothing in this change migrates data; `/api/me` only gains read-only fields.
+
+**Checks after the deploy (read-only, no real data):**
+- the new revision is ready and serves 100%; `/healthz` 200; `https://portal.pageloom.co.il/` 200 and its `app.js` imports `/owner.js`; `/api/me` without sign-in 401; `/api/owner/clients` without sign-in 401;
+- the owner (the user, typing the password and TOTP code) signs in and sees "Client management" with the empty state and the new-client form, and no console errors;
+- Cloud Run and Cloud Build logs: no errors after the deploy; audit log: no unexpected entries.
+- Not included in these checks (separate approval, needs a temporary service account): a live E3/E5 isolation re-run.
+
+**Cost:** one Cloud Build run and one image of a few MB (free tiers); expected below 1 NIS; running cost unchanged (about 2 to 3 NIS per month, cap 35).
+
+**Before approving:** the owner enrols a fresh TOTP factor (the factor was removed on 2026-12-14 because the old key appeared in a screenshot); do not photograph or paste the key.
+
+### 28.1 Update 2026-12-14 (single approval, current commit)
+
+- main (4 newer commits: approval v2, compliance docs) was merged into the branch with no conflicts; full suite 47 files / 409 tests, tsc clean, secret scan clean. Dependabot branches touch only package files and are not part of this deploy.
+- One approval covers: build, Cloud Run deploy, the read-only checks, and (only if the checks show the old page still served) ONE Hosting deploy of the existing config (`firebase deploy --only hosting --project pageloom-portal-prod --config firebase.prod.json`), followed by a re-check. A failed check means an immediate rollback to `portal-api-00002-llm` and a report; nothing else is touched.
+- Phrase: `APPROVE PORTAL PROD DEPLOY: OWNER SCREEN (project=pageloom-portal-prod, API image owner-1 from commit 0ad5ed6, plus Hosting only if needed, rollback to portal-api-00002-llm on failure)`
+
+### 28.2 Pre-deploy finding (2026-12-14): approval for 0ad5ed6 NOT executed
+
+- Review before building found that `deploy/Dockerfile.api` did not copy `templates/` into the image, so `POST /api/owner/clients` (reads `../templates/<name>/schema.json`) would fail with a server error in production. It fails before any write, so nothing would have been created, but the "new client" button would not work.
+- Fix: `COPY templates ./templates` in the final stage, plus a regression test. Suite 47 files / 410 tests, tsc clean. Because this is a new commit, the earlier approval (commit 0ad5ed6) was not used; nothing was built or deployed. A new approval naming the new commit is required.
+
+## 29. Owner screen deployed to production (2026-12-14)
+
+Approved by the owner in the message containing the phrase for commit 674bc0d (see 28.1/28.2).
+
+- Build: Cloud Build `2529ffd1` SUCCESS, image `portal-api:owner-1` from a clean export of commit 674bc0d (not the working tree), build account `portal-build`.
+- Deploy: `gcloud run deploy portal-api --image ...:owner-1`; revision `portal-api-00003-chq` is ready and serves 100 percent. Previous revision `portal-api-00002-llm` (image p5-2) is the rollback target (`gcloud run services update-traffic portal-api --to-revisions=portal-api-00002-llm=100 --region europe-west1 --project pageloom-portal-prod`). No Hosting deploy was needed: `portal.pageloom.co.il` and `web.app` follow the service.
+- Read-only checks passed: `/` 200 (both hosts); `app.js` imports `/owner.js` and has the staff start screen; `owner.js` calls `/api/owner/clients`; `/api/me` and `POST /api/owner/clients` without sign-in 401; no warnings or errors in the service log for the new revision; audit log unchanged (only the 2026-12-12 `owner.create`).
+- Correction: the API has no `/healthz` (only the scan service has one); a ready revision plus the checks above is the health evidence.
+- Not verified in production (would need a write or the owner): the owner-screen rendering after sign-in, and that `templates/` is inside the image (no local Docker; the Dockerfile line is covered by a test and the build context was checked). First look: the owner signs in and sees "Client management" with the empty state; creating a client for real is a data write and waits for the first approved client.
+- Added locally after the deploy (NOT deployed): client search from 4 clients on; `OWNER-GUIDE-HE.md` (short Hebrew owner guide, invitation and sign-in text). Suite 47 files / 411 tests, tsc clean.
+
+### 29.1 Security and reliability review (read-only)
+- Production dependency audit: 0 vulnerabilities; the 8 moderate advisories are in development-only packages.
+- 2FA: one TOTP factor, enrolled 2026-12-14 20:10 UTC, owner role. The older key is not valid (a new secret is generated at every enrolment).
+- Identity Platform password hash signing key: a tool output printed it once in the working session transcript on the owner's machine (not stored in any file, repository, log or message to an outside service). It is only useful together with the password hashes, which only project administrators can read, and the project has a single account. Assessment: low risk, no rotation needed now. Rule kept: configuration with a `hashConfig` or `signerKey` field is never printed again (read single fields only).
+- Backups and alerts: Cloud Scheduler `portal-backup-daily` enabled, last run 2026-12-14 01:00 UTC succeeded; 5 alert policies enabled (scheduled backup failed, API 5xx, site unreachable, scheduler job failed, scan service errors). Open: a "backup never ran" alert.
+- Not re-run: live E3/E5 isolation checks (need a temporary service account; separate approval).
+
+## 30. Continuous-execution round (2026-12-14, later)
+
+- main moved again (enquiry management, client account disable/erase, retention, ops readiness): merged locally (commit ed04ee9), conflicts were additive; suite now 50 files / 421 tests, tsc clean, secret scan clean. The deployed revision is still from 674bc0d; the merge, search, notice fix and docs below are NOT deployed.
+- Browser check on the local demo (dummy data): tablet 768 px, Hebrew and English, search (shown from 4 clients; hides items only, no request; "no match" message), open editor and back, create client.
+- Bug found and fixed: the one-time invitation link stayed in Hebrew after switching to English; it is now kept as data and redrawn on every render (regression test added).
+- Local isolation coverage (equivalent to the live E3/E5 checks, without cloud access): \`isolation\`, \`owner-flow\`, \`owner-panel\`, \`e2e-client\`, \`c4\` and \`onboarding-auth\` suites (clients, admins, owner, anonymous; read/edit/publish/restore/enquiries/audit/backup across tenants). The live re-run on the new revision still needs a temporary service account (separate approval).
+- Production screen after sign-in: the owner's browser tab holds a session on the old page (the session lives in memory, so a reload signs out). Checking the new screen in production needs the owner to sign in again (password and code are the owner's).
+- Added \`EMAIL-TEMPLATES-HE.md\` (Hebrew text for Google's two automatic emails; manual console change, needs its own approval).
+
+## 31. Integrated candidate (2026-12-14, evening)
+
+- Merged main again (PR 111: single OWNER-QUEUE, retention fix). Suite 50 files / 422 tests, tsc and secret scan clean.
+- Owner help button fixed locally: on the client list it opens its own help card (5 steps, he/en); inside an editor it still replays the site tour. Regression test added.
+- New guard `portal/scripts/predeploy-check.mjs` (run in the tree to be built): fails if the owner screen, the owner-only endpoint or `templates/` are missing from the tree. Rule recorded in MASTER-STATUS and OWNER-QUEUE (approval 3): the Feedback release must be built from this integrated branch, never from main alone, or it would replace the deployed owner screen.
+- Deployed revision is still portal-api-00003-chq (commit 674bc0d); everything in this section is local only.
+
+## 32. Email templates attempt (2026-12-14, approval APPROVE PORTAL PROD: EMAIL TEMPLATES)
+
+- Opened Firebase Console, Authentication, Templates for `pageloom-portal-prod` (signed in by the owner as the project's account). Result: Google shows "Email template updates are currently unavailable for this project. For assistance with template changes, contact Firebase Support." The Message field is locked; saving sender name and subject failed with "An error occurred updating the email template"; changing the template language to Hebrew did not take effect (still English after save).
+- Nothing was changed in production (verified by reload: sender not provided, English subject). No workaround was attempted: the lock is a platform control, and the locked field was not bypassed.
+- The live reset-email check was therefore not run (nothing to verify). The Hebrew texts stay in `EMAIL-TEMPLATES-HE.md`.
+- Options (owner decision): open a Firebase Support request to unlock templates for this project; or send the invitation and sign-in instructions in Hebrew ourselves (the invitation link is already copied by the owner and sent in Hebrew, see OWNER-GUIDE-HE.md); password-reset and verification mails stay in English until unlocked.
+
+## 33. Deploy: FEEDBACK RELEASE (integrated), 2026-12-14 ~21:45 UTC
+
+Approval phrase: `APPROVE PORTAL PROD DEPLOY: FEEDBACK RELEASE (BUILD + API + HOSTING)` for the integrated branch at commit d9ebb07 (clean `git archive` export; `predeploy-check` OK on the export).
+- Pre-flight (read-only): serving revision portal-api-00003-chq (image owner-1, rollback target); scheduler `portal-backup-daily` enabled, last run 01:00 UTC. One manual backup run (`portal-backup-daily` run, `/api/internal/backup-all` returned 200; no tenants yet, so only the account export exists).
+- Cloud Build `95bf9d1a-c441-4561-86b1-d1575a667d26` SUCCESS, image `portal-api:feedback-1` (digest sha256:81b07853...). Cloud Run: revision `portal-api-00004-smm` serves 100%. Hosting deployed with the existing `firebase.prod.json` (content: 404 page; rewrite to Cloud Run, unpinned).
+- Post-checks (read-only): portal.pageloom.co.il and the web.app address: `/` 200; `app.js` contains owner screen, owner help and feedback section; `owner.js`, `feedback-ui.js` 200; `/api/me`, `/api/owner/clients`, `/api/feedback/overview`, `/api/owner/feedback` unauthenticated 401; no warnings or errors in the new revision's logs except the expected 401s. Not verified: owner sign-in after deploy (the password and code are the owner's; the in-memory session means a fresh sign-in is needed).
+- Rollback if needed: `gcloud run services update-traffic portal-api --to-revisions=portal-api-00003-chq=100 --region europe-west1 --project pageloom-portal-prod` (and a previous Hosting release from the console). No data migration; Feedback records are additive.
+- Not done: dummy rehearsal (approval 5), feedback alerts (approval 4), push/PR, real clients, email templates.
+
+## 34. Final-readiness round (2026-12-14, night)
+
+- Verified read-only: portal-api-00004-smm serves 100% (image feedback-1). Alerts: 5 policies enabled (backup failed, API 5xx, site unreachable, backup scheduler failed, scan errors); Scheduler `portal-backup-daily` enabled; email channel `PageLoom portal alerts` (ENABLED) is the existing channel to pass to `feedback-alerts.sh --channel` (dry run only; creating the two Feedback policies still needs `APPROVE PRODUCTION MONITORING: FEEDBACK ALERTS`). The script's own dry run could not run here (bash lacks python for gcloud); the policies it would create are the two named in the script header.
+- Owner UI in the connected browser: no signed-in session exists (the in-memory session ended when the tab was used for the Firebase console), so the production owner screen and help button were not checked. They are verified locally and are served in production (`app.js` contains the owner screen, help card and feedback section).
+- Dry run (FEEDBACK DRY RUN): not started. The journey needs a signed-in dummy client; the assistant must not type passwords, and the existing live-check tooling (service account `portal-livecheck` with temporary IAM) requires an explicit IAM approval that the dry-run phrase does not name (and the owner declined it earlier). Nothing was created or granted in production; no cleanup was needed.
+- Local: full suite 422 tests (50 files) pass; secret scan clean; branch diff scanned clean.
+
+## 35. Production dry run (FEEDBACK DRY RUN), 2026-12-15 (all dummy data, cleaned and verified)
+
+Approval: `APPROVE PORTAL PROD: FEEDBACK DRY RUN` (owner, current turn), including temporary access and the OAuth consent of the isolated login (the owner told the assistant to do the technical steps itself).
+- **Temporary access created:** service account `portal-livecheck`, custom role `portalLiveCheckAuth_prod` (firebaseauth.users create/delete/get/update), project roles `datastore.user` + `serviceusage.serviceUsageConsumer` + the custom role, `objectUser` on the three data buckets, `tokenCreator` for the owner on the account and for the account on `portal-api` (E4), `objectViewer` on the backup bucket (unconditional on the shared bucket, read only). Isolated gcloud login (`CLOUDSDK_CONFIG` private dir, impersonation file; the interactive consent was approved in the in-app browser).
+- **E5 (client journey, existing tool), 13/13:** two dummy clients and an admin with a second factor: sign-in, edit, real scan service upload, preview, publish, mutual isolation, admin view, public data. Cleaned, `problems: none`.
+- **E4 (backup and restore, existing tool), 9/9 on the second run** (the first run had 5 failures only because the viewer role on the conditional backup bucket was not applied: a setup error, fixed with `--condition=None`). Backup, restore, cross-tenant restore refused, accounts backup without hashes or secrets, `portal-api` cannot delete, overwrite, write outside `prod/`, change retention or IAM.
+- **E6 (new, `live/e6-checks.ts`, `live/e6-run.ts`), 9/9 on the second run:** version restore (draft, publish v1, v2, restore v1); Feedback: only staff open a round, client B cannot reach A's feedback, requests with revision check and lock after submit, staff resolution (out of scope needs a note), client cannot resolve, final approval (staff cannot approve, wrong wording refused, create-only), SEPARATE publish authorization, export and records; enquiries: public form with CORS for the allowed origin, list, handled, subject export, delete, client B cannot see or touch A's. First run failed one assertion that was a check bug (a foreign-origin post is stored too; CORS only stops browsers); fixed.
+- **Observation (not a defect, documented):** the public enquiry endpoint stores a post from any origin; the allowed-origin list only controls the browser's CORS permission. Spam protection is the existing rate limits plus the honeypot field; see OWNER-QUEUE for the notification and spam decision.
+- **Not covered here:** E3 (scan fail-closed, EICAR) was not re-run; the owner's approver designation endpoint and account disable/erase are covered by the local suite (the dry run seeded the approver); the browser-visual path (RTL, mobile) is verified locally only.
+- **Cleanup and verification (read only):** every run was cleaned by the journaled cleanup (`problems: none`). Afterwards: project and bucket IAM policies contain no livecheck binding, the service account and the custom role are gone (the role is soft-deleted by Google for 7 days), the isolated credentials directory was deleted. Data: Firestore `tenants` 0, `publicSites` 0, `members` 1, `auditLog` 1, `rateLimits` 8 (counters, same as before); three data buckets 0 objects in all versions; Auth 1 user (the owner). Backup bucket holds small write-once dummy backups under `prod/` until the 14-day retention ends.
