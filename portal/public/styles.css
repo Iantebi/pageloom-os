@@ -93,3 +93,4 @@ ul.clients { list-style:none; margin:0; padding:0; } li.client { padding:12px 0;
 
 .search { width:100%; min-height:44px; padding:8px 12px; margin:0 0 8px; font:inherit; border:1px solid #8b93a8; border-radius:8px; }
 li.client[hidden] { display:none; }
+.enq-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; } .enq-actions button { min-height:44px; }

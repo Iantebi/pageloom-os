@@ -183,8 +183,28 @@ const enquiryItem = q => h("li", { class: "enq" },
   h("div", { class: "enq-head" }, h("strong", {}, q.name), h("span", { class: "help" }, q.createdAt ? new Date(q.createdAt).toLocaleString(lang === "he" ? "he-IL" : "en-GB") : "")),
   h("div", { class: "enq-contact", dir: "ltr" }, [q.phone, q.email].filter(Boolean).join(" · ")),
   [q.occasion, q.guests && `${t("enqGuests")}: ${q.guests}`, q.location].filter(Boolean).length ? h("div", { class: "help" }, [q.occasion, q.guests && `${t("enqGuests")}: ${q.guests}`, q.location].filter(Boolean).join(" · ")) : null,
-  h("p", { class: "enq-msg" }, q.message));
-const enquiriesCard = () => h("section", { class: "card", "aria-labelledby": "enqH" }, h("h2", { id: "enqH" }, t("enquiries")),
+  h("p", { class: "enq-msg" }, q.message),
+  enquiryActions(q));
+async function enqAct(fn, okText) {
+  try { await fn(); await loadEnquiries(); $("enq")?.replaceChildren(enquiriesCard()); say(okText); }
+  catch (e) { if (e.message !== "UNAUTH") say(errText(e.code)); }
+}
+const enquiryActions = q => {
+  const base = `/api/tenants/${encodeURIComponent(current.tenantId)}/enquiries/${encodeURIComponent(q.id)}`, handled = q.status === "handled", box = h("div", { class: "enq-actions" });
+  const toggle = h("button", { type: "button", class: "ghost", onclick: () => enqAct(() => api("PUT", `${base}/status`, { status: handled ? "new" : "handled" }), handled ? t("enqMarkNew") : t("enqHandled")) }, handled ? t("enqMarkNew") : t("enqMarkHandled"));
+  box.append(handled ? h("span", { class: "help" }, t("enqHandled")) : null, toggle);
+  if (me.role !== "client") {
+    const del = h("button", { type: "button", class: "ghost", onclick: () => {
+      const bar = h("div", { class: "msg info", role: "alertdialog", "aria-label": t("enqDeleteConfirm") }, t("enqDeleteConfirm"), " ",
+        h("button", { type: "button", onclick: () => enqAct(() => api("POST", `${base}/delete`, { confirm: true }), t("enqDeleted")) }, t("enqDeleteYes")), " ",
+        h("button", { type: "button", class: "ghost", onclick: () => { bar.remove(); del.focus(); } }, t("cancel")));
+      box.append(bar); bar.querySelector("button").focus();
+    } }, t("enqDelete"));
+    box.append(del);
+  }
+  return box;
+};
+const enquiriesCard = () => h("section", { class: "card", id: "enq", "aria-labelledby": "enqH" }, h("h2", { id: "enqH" }, t("enquiries")),
   enquiriesFailed ? banner("error", t("enqFailed")) : h("ul", { class: "versions enqs" }, enquiries.length ? enquiries.map(enquiryItem) : [h("li", {}, t("noEnquiries"))]));
 
 const label = fieldLabel;

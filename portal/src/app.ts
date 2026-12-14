@@ -13,7 +13,9 @@ import { claimInvitation, createInvitation } from "./invitations.js";
 import { DEFAULT_LIMITS, rateLimit, type LimitName, type Limits } from "./rate-limit.js";
 import { provisionTenant } from "./tenants.js";
 import { onboardClient, TEMPLATES } from "./onboard.js";
-import { listEnquiries, registerEnquiryRoutes } from "./enquiries.js";
+import { deleteEnquiry, exportSubject, listEnquiries, registerEnquiryRoutes, setEnquiryStatus } from "./enquiries.js";
+import { disableMember, eraseMember, requestErasure } from "./members.js";
+import { runEnquiryRetention } from "./enquiry-retention.js";
 import { exportFeedback, feedbackOverview } from "./feedback-admin.js";
 import { purgeSiteAttachments, runRetention } from "./feedback-retention.js";
 import { listApprovers, setApprovers } from "./feedback-approvers.js";
@@ -87,6 +89,17 @@ export function createApp(deps: Partial<Deps> = {}) {
     res.json({ data: await feedbackOverview(p) });
   });
 
+  // Enquiry retention: owner only, dry run unless {"dryRun": false}, and the period is always passed explicitly (no default exists until the owner decides one).
+  app.post("/api/enquiries/retention", async (req, res) => {
+    const p = (req as Req).principal!;
+    if (p.role !== "owner" || p.member.disabled || !p.mfaOk) return void res.status(403).json({ error: { code: "FORBIDDEN" } });
+    const o = z.object({ olderThanDays: z.number().int().min(30).max(3650), dryRun: z.boolean().optional(), tenantId: z.string().min(1).max(128).optional(), handledOnly: z.boolean().optional() }).strict().safeParse(req.body ?? {});
+    if (!o.success) return void res.status(400).json({ error: { code: "INVALID_REQUEST" } });
+    const out = await runEnquiryRetention({ ...o.data, dryRun: o.data.dryRun ?? true });
+    await audit({ actorUid: p.uid, tenantId: o.data.tenantId ?? null, action: "enquiries.retention_run", outcome: "allowed", detail: { dryRun: out.dryRun, olderThanDays: out.olderThanDays, handledOnly: out.handledOnly, count: out.count } });
+    res.json({ data: out });
+  });
+
   // Retention policy run. Owner only. Reports by default; it deletes files only with an explicit {"dryRun": false}. Nothing schedules it.
   app.post("/api/feedback/retention", async (req, res) => {
     const p = (req as Req).principal!;
@@ -102,6 +115,14 @@ export function createApp(deps: Partial<Deps> = {}) {
   app.get(`${site}/content`, guarded("content.read", (_r, _p, t, s) => getContent(t, s)));
   app.put(`${site}/draft`, guarded("content.edit", (r, p, t, s) => saveDraft(t, s, p, r.body)));
   app.get("/api/tenants/:tenantId/enquiries", guarded("enquiries.read", (_r, _p, t) => listEnquiries(t))); // read-only; same access as the site's own content
+  // Enquiry management. Handled flag: any member of the tenant. Delete and subject export: staff only. Every route is tenant-scoped by guarded().
+  app.get("/api/tenants/:tenantId/enquiries/export", guarded("enquiries.export", (r, _p, t) => exportSubject(t, r.query)));
+  app.put("/api/tenants/:tenantId/enquiries/:id/status", guarded("enquiries.handle", (r, _p, t) => setEnquiryStatus(t, String(r.params.id), r.body)));
+  app.post("/api/tenants/:tenantId/enquiries/:id/delete", guarded("enquiries.delete", (r, _p, t) => deleteEnquiry(t, String(r.params.id), r.body)));
+  // Client accounts: staff disable/enable; erasure is request first (client for self, staff for any), then owner-confirmed.
+  app.put("/api/tenants/:tenantId/members/:uid/disabled", guarded("members.manage", (r, p, t) => disableMember(t, String(r.params.uid), p, r.body)));
+  app.post("/api/tenants/:tenantId/members/:uid/erasure-request", guarded("members.request_erasure", (r, p, t) => requestErasure(t, String(r.params.uid), p), 201));
+  app.post("/api/tenants/:tenantId/members/:uid/erase", guarded("members.erase", (r, p, t) => eraseMember(t, String(r.params.uid), p, r.body)));
   app.post(`${site}/publish`, guarded("content.publish", (_r, p, t, s) => publish(t, s, p, store), 201));
   app.get(`${site}/versions`, guarded("content.read", (_r, _p, t, s) => listVersions(t, s)));
   app.post(`${site}/restore/:version`, guarded("content.restore", (r, p, t, s) => {
