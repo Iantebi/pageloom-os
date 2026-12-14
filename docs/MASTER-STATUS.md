@@ -20,8 +20,8 @@ a human), OPEN (not started), PARKED.
 | T7 | Backup vault verification and watchdog option | DONE in code | PR 95 merged | CI green, 66 and 59 tests | Applying vault, lien or watchdog param is a production change: needs approval | none until approved |
 | T8 | Firestore restore evidence | DONE | runbook entries of 2026-12-10 | Real restore drill passed; old drill database deleted | none | do not repeat unless the export format changes |
 | T9 | Feedback alert policies (prepared script) | BLOCKED | `scripts/ops/feedback-alerts.sh` on main | Stub tests 6/6 | Needs `APPROVE PRODUCTION MONITORING: FEEDBACK ALERTS` and an email channel | wait for approval |
-| T10 | Dependabot PRs | ACTIVE | PRs 74-91, 99 | Merged 2026-12-13: 74, 75, 78, 79, 91, 99 (CI green after branch update). Portal covered by local emulator suite only | firebase-tools 15 needs JDK 25: PRs 84, 85, 86, 89 stay open and blocked | none until JDK 25 move |
-| T11 | Portal dependency advisories | OPEN | none | Production audit of the portal: 0 high, 8 moderate (all need a firebase-admin 14 major). The earlier grpc advisory is gone from production dependencies; remaining highs are dev-only (firebase-tools 14) | firebase-admin 14 is a major upgrade: needs its own test pass | plan with the JDK 25 move |
+| T10 | Dependabot PRs | DONE | PRs 74-91, 99 and the firebase-tools 15 PR | All merged 2026-12-13/14. firebase-tools 15 needs Java 21 or newer (official release notes, 15.3.1), not JDK 25: verified on the installed JDK 21 with a per-process JAVA_HOME (no system change); portal emulator suite 374 passed, 4 skipped, 1 Windows-only line-ending failure | PRs 84, 85, 86, 89 superseded by one bump | none |
+| T11 | Portal dependency advisories | OPEN | none | Production audit: 0 high, 8 moderate (need a firebase-admin 14 major). Dev-only: one high `tar` 7.5.24 inside firebase-tools (tar 8 needs Node 22 and firebase-tools pins tar 7; not shipped) | firebase-admin 14 needs its own test pass | plan separately |
 | T12 | Public repo hygiene | OPEN | none | GCP project numbers remain in `portal/live/target.ts`, a test file and git history | Rewriting history needs approval | decide |
 | T13 | Client panel | ACTIVE (other session) | `feat/client-panel-20261203`, own worktree | not checked here | owned by another session | do not touch |
 | T14 | Security hardening | ACTIVE (other session) | own worktree | not checked here | owned by another session | do not touch |
@@ -42,6 +42,10 @@ Everything unique on them is in the reconciliation PR except `c5024cf` (T15).
 3. T5: which other apps get a scheduled daily backup, plus one read-only token each.
 4. T7: vault and lien setup, watchdog parameter.
 5. T12: history rewrite for project numbers.
+
+## Local tooling note
+
+Emulator tests need Java 21 or newer. The default `JAVA_HOME` on the dev machine is JDK 17; a JDK 21 is installed next to it. Use a per-process `JAVA_HOME` (and `PATH`) pointing at the 21 install; do not change the system-wide setting. CI already uses Java 21.
 
 ## Update log
 
