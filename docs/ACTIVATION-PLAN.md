@@ -1,6 +1,6 @@
 # Consolidated activation plan: Client Portal, Feedback and the first client (pilot)
 
-Prepared 2026-12-14 from existing evidence; nothing here was executed. Every action below is a request; **each needs its own fresh, specific approval in the message that asks for it** (root `CLAUDE.md`). Phrases marked *proposed* are suggestions for the exact wording; the others already exist in `docs/client-portal/PRODUCTION-CLOUD-PLAN.md`.
+Prepared 2026-12-14 from existing evidence; nothing here was executed. Every action below is a request; **each needs its own fresh, specific approval in the message that asks for it** (root `CLAUDE.md`). **The approval phrases below are final (confirmed by the owner, 2026-12-14).** Use them verbatim, one per message, with the bracketed values filled in; the older ones also appear in `docs/client-portal/PRODUCTION-CLOUD-PLAN.md`.
 
 ## 1. Where things stand (verified, not repeated)
 
@@ -14,14 +14,14 @@ Prepared 2026-12-14 from existing evidence; nothing here was executed. Every act
 |---|---|---|---|---|
 | 0 | Legal review of the approval wording (section 5) | Human decision | n/a | none needed; tell me the outcome |
 | 1 | P8: portal address and SSL (record added by you at the DNS host) | Cloud + DNS | yes | `APPROVE PORTAL PROD: P8 DOMAINS (portal=portal.pageloom.co.il, site=<site address>)` |
-| 2 | Hebrew email templates (try via API, else paste in console) and one live reset-email check | Config | yes | *proposed* `APPROVE PORTAL PROD: EMAIL TEMPLATES` |
-| 3 | Feedback release: build images, deploy API and Hosting together as a precaution (the OS project showed that a Hosting rewrite can stay pinned to an older API revision; whether the Portal's rewrite does was not checked) | Deploy | yes (previous revision and release) | *proposed* `APPROVE PORTAL PROD DEPLOY: FEEDBACK RELEASE (BUILD + API + HOSTING)` |
+| 2 | Hebrew email templates (try via API, else paste in console) and one live reset-email check | Config | yes | `APPROVE PORTAL PROD: EMAIL TEMPLATES` |
+| 3 | Feedback release: build images, deploy API and Hosting together as a precaution (the OS project showed that a Hosting rewrite can stay pinned to an older API revision; whether the Portal's rewrite does was not checked) | Deploy | yes (previous revision and release) | `APPROVE PORTAL PROD DEPLOY: FEEDBACK RELEASE (BUILD + API + HOSTING)` |
 | 4 | Staff alerts: run `scripts/ops/feedback-alerts.sh --project pageloom-portal-prod --execute --channel <existing email channel>` after a dry run you have seen | Monitoring | yes (`--remove --execute`) | `APPROVE PRODUCTION MONITORING: FEEDBACK ALERTS` (state the project and channel) |
-| 5 | Dummy-client rehearsal in production (full Feedback flow, then cleanup verified read-only) | Dummy data | yes | *proposed* `APPROVE PORTAL PROD: FEEDBACK DRY RUN` |
+| 5 | Dummy-client rehearsal in production (full Feedback flow, then cleanup verified read-only) | Dummy data | yes | `APPROVE PORTAL PROD: FEEDBACK DRY RUN` |
 | 6 | First real tenant: create tenant and site, register the exact site origin, invite the client, owner designates the approver | Client data | partly | `APPROVE PORTAL PROD: P9 FIRST CLIENT (...)` as defined in the cloud plan |
-| 7 | Base44: add the loader tag in a **checkpoint**, check it on a staging copy | Site change | yes (revert checkpoint) | *proposed* `APPROVE BASE44 CHANGE: LOADER TAG, CHECKPOINT ONLY (site=<name>)` |
-| 8 | Base44 publish of the tagged version (production change) | Publish | yes (previous checkpoint) | *proposed* `APPROVE BASE44 PUBLISH: <site name>` |
-| 9 | Open round 1 for real with the published checkpoint id as the version reference | Client-facing | n/a | included in step 6 or *proposed* `APPROVE FEEDBACK: OPEN ROUND 1 (site=<name>)` |
+| 7 | Base44: add the loader tag in a **checkpoint**, check it on a staging copy | Site change | yes (revert checkpoint) | `APPROVE BASE44 CHANGE: LOADER TAG, CHECKPOINT ONLY (site=<name>)` |
+| 8 | Base44 publish of the tagged version (production change) | Publish | yes (previous checkpoint) | `APPROVE BASE44 PUBLISH: <site name>` |
+| 9 | Open round 1 for real with the published checkpoint id as the version reference | Client-facing | n/a | included in step 6 or `APPROVE FEEDBACK: OPEN ROUND 1 (site=<name>)` |
 | 10 | Backups: refresh the backup before step 8 and after each publish; daily schedule on the site's repo | GitHub | yes | `APPROVE BACKUP: ENABLE DAILY SCHEDULE (app=<label>)` (see BACKUP-COVERAGE-PLAN) |
 | 11 | Retention run: owner runs it by hand monthly (owner-only, dry run by default). Scheduling it needs new code and a Scheduler job | Later | yes | not requested now |
 
