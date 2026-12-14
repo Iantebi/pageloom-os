@@ -24,6 +24,17 @@ A plan only. Nothing here deletes data, enables a schedule, or touches productio
 5. **Backups keep deleted data until they expire**; deletion promises must say so.
 6. **Base44-side records are outside this repo's control.**
 
+## Status of the plan (updated 2026-12-14)
+
+| Step | State |
+|---|---|
+| R1 periods | **Open: owner decision.** The retention tool has no default period; the owner passes it explicitly |
+| R2 handled flag and single delete | Built and tested (handled: any tenant member; delete: staff only, explicit confirm, audit line holds the id only) |
+| R3 enquiry retention runner | Built and tested: owner only, dry run by default, explicit period, handled-only by default, per-tenant counts. Not scheduled |
+| R4 subject-access export | Built and tested: staff only, tenant-scoped, matches by exact e-mail or phone digits, includes consent evidence |
+| R5 schedule | Not built, needs approval |
+| R6 client accounts | Built and tested: staff disable and enable (kills sessions at once), erasure request (client for self, staff for any client of the tenant), owner-confirmed erase that removes the sign-in account, membership and approver designation while keeping approval records and their digests |
+
 ## Plan (each step a separate small PR; none touches real data)
 
 | Step | Change | Safeguards | Tests |

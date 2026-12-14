@@ -12,7 +12,7 @@ Prepared 2026-12-14 from existing evidence; nothing here was executed. Every act
 
 | Step | Action | Kind | Reversible | Proposed or existing approval phrase |
 |---|---|---|---|---|
-| 0 | Legal review of the approval wording (section 5) | Human decision | n/a | none needed; tell me the outcome |
+| 0 | Approval wording: the owner deferred external legal review (2026-12-14) and the statement is now version 2 with a separate publish authorization; open risks are in `docs/ISRAEL-COMPLIANCE-REVIEW.md` | Decision made | n/a | none needed |
 | 1 | P8: portal address and SSL (record added by you at the DNS host) | Cloud + DNS | yes | `APPROVE PORTAL PROD: P8 DOMAINS (portal=portal.pageloom.co.il, site=<site address>)` |
 | 2 | Hebrew email templates (try via API, else paste in console) and one live reset-email check | Config | yes | `APPROVE PORTAL PROD: EMAIL TEMPLATES` |
 | 3 | Feedback release: build images, deploy API and Hosting together as a precaution (the OS project showed that a Hosting rewrite can stay pinned to an older API revision; whether the Portal's rewrite does was not checked) | Deploy | yes (previous revision and release) | `APPROVE PORTAL PROD DEPLOY: FEEDBACK RELEASE (BUILD + API + HOSTING)` |
@@ -47,7 +47,7 @@ Do not skip the order: 1 and 2 before 6; 3 before 4, 5 and 7; 10 (backup of the 
 | Two alert policies | a few cents per month (unverified) |
 | Custom domain and SSL on Hosting | no charge |
 | Pilot project, if left running | about 1.7 NIS per month |
-| Daily Base44 backups (GitHub) | no charge expected on current usage (unverified for the account plan) |
+| Daily Base44 backups (GitHub) | The organization is on the GitHub Free plan (read from the API 2026-12-14). One daily backup run took about 3 minutes; eight apps are about 100 runner-minutes a day, roughly 800 a month, which is under GitHub's published free allowance for private repositories (2,000 minutes; the figure is from GitHub's documentation, not read from this account's billing page). Entity exports add a few minutes per app. |
 | VAT | 18 percent on top, where it applies |
 
 Sources: `PILOT-COST-ESTIMATE.md`, `PRODUCTION-COST-ESTIMATE.md`. Confirm against the first real invoice; the budget alerts exist.
@@ -108,8 +108,39 @@ Before any release: take a Portal backup (the daily job plus a manual run) and k
 
 ## 9. Final approval queue (collected; each item still needs its own fresh approval message)
 
-Order of use: legal review outcome; then steps 1 to 10 of section 2 with the phrases fixed in PR 104. Added by this program, no new production approvals: the improved approval screen, the request list and the consent-version label ship inside step 3 (the Feedback release) and are covered by its approval.
+Order of use: legal review outcome; then steps 1 to 10 of section 2 with the phrases fixed in PR 104. The Feedback release (step 3) also ships the enquiry handled flag, staff delete, subject export, owner-run enquiry retention and the client account disable and erase workflow (all tested locally with dummy data; none acts until used). Added earlier, no new production approvals: the improved approval screen, the request list and the consent-version label ship inside step 3 (the Feedback release) and are covered by its approval.
 
-## 10. Items outside this plan that remain open
+## 10. Release runbook (prepared 2026-12-14; nothing here was run)
+
+Each command below is run only after the matching approval phrase in section 2 arrives in that message. Names are the ones recorded in the cloud plan and the repo; confirm each by a read-only `describe` on the day.
+
+**Before step 3 (Feedback release), all must be true:**
+1. `git` on `main`, CI green, working tree clean; note the commit id.
+2. Portal backup: the daily job succeeded within 24 hours, then run one manual backup and check it (`docs/BACKUP-OPERATIONS.md`); record the previous image tag and the current Cloud Run revision name (`gcloud run services describe portal-api --region europe-west1 --project pageloom-portal-prod`).
+3. Security checks (section 3) re-run from the repo: `npm audit --omit=dev` is 0; portal emulator suite green on JDK 21; `firestore.rules` and `storage.rules` unchanged (deny-all for browsers).
+4. A pre-release read of the live health endpoint and the current version, so the post-release comparison has a baseline.
+
+**Sequence for step 3** (from `portal/`):
+1. `gcloud builds submit --config deploy/cloudbuild-api.yaml --substitutions _TAG=<new-tag>,_BUILD_BUCKET=pageloom-portal-prod-build --project pageloom-portal-prod`
+2. `gcloud run services update portal-api --image europe-west1-docker.pkg.dev/pageloom-portal-prod/portal/portal-api:<new-tag> --region europe-west1 --project pageloom-portal-prod` (keeps the existing service settings)
+3. `firebase deploy --only hosting --config firebase.prod.json --project pageloom-portal-prod` in the same window (precaution for a pinned rewrite)
+4. Verify read-only: health endpoint, sign-in page loads, one owner sign-in with the second factor, version marker; then step 5 (dummy rehearsal) before any real tenant.
+
+**Rollback:** section 6 (`gcloud run services update-traffic portal-api --to-revisions=<previous>=100 ...` and the previous Hosting release), keeping the recorded revision name.
+
+### Dummy-client rehearsal (step 5) checklist
+Create a dummy tenant and site; invite a dummy client; owner designates the dummy client as approver; open round 1; client creates items with an attachment; submit; staff resolve (one done, one out of scope with a note); complete; client approves (checkbox, button); client authorizes publishing (separate step); export the record and check both digests; enquiry flow: submit from the allowed origin, mark handled, delete one, subject export, retention dry run; account flow: disable, enable, erasure request, owner erase on the dummy client; cleanup verified read-only (zero objects, only owner records left).
+
+### Real-device checklist (before the first real client; not yet done)
+| Check | Pass condition |
+|---|---|
+| iPhone Safari and Android Chrome | Client section, review overlay, approval and publish steps usable; no horizontal scroll; the checkbox and buttons reachable with one thumb |
+| Desktop Chrome, Safari, Firefox | Same, plus keyboard-only: Tab order follows the visual order, focus always visible, Enter and Space work on the checkbox and buttons |
+| Hebrew RTL and English LTR | Statement and terms read correctly; no mirrored or clipped controls; digits and the site address stay left-to-right |
+| Text size 200 percent and browser zoom 200 | No loss of content or function, no overlap |
+| Screen reader (VoiceOver or NVDA) | Headings announced, checkbox announced with its statement, success and error messages announced |
+| Sign-in, reset email, second factor for staff | Works end to end on a real phone; the reset email arrives and reads correctly in Hebrew |
+
+## 11. Items outside this plan that remain open
 
 Portal terms and privacy text; session not persisting on refresh (decision); new-enquiry notification and spam protection for the public form; retention-run scheduling; CI template copy to `.github/workflows` (manual); `firebase-tools` 16 needs Java 25 (planning note in MASTER-STATUS).

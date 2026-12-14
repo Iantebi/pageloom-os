@@ -19,6 +19,7 @@ export type Schema = Record<string, FieldDef>;
 export type Action =
   | "enquiries.read" | "content.read" | "content.edit" | "content.publish" | "content.restore"
   | "audit.read" | "tenant.freeze" | "tenant.create" | "invite.create" | "backup.run" | "backup.restore" | "accounts.backup" | "accounts.restore"
+  | "enquiries.handle" | "enquiries.delete" | "enquiries.export" | "enquiries.retention" | "members.manage" | "members.request_erasure" | "members.erase"
   | "feedback.read" | "feedback.write" | "feedback.submit" | "feedback.approve" | "feedback.open" | "feedback.admin";
 
 /** mfaOk: false when policy demands a second factor for this role and the token lacks one. */

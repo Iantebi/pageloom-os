@@ -25,6 +25,7 @@ a human), OPEN (not started), PARKED.
 | T16 | Delivery SOP, Feedback integration standard, backup coverage plan, activation plan | DONE (docs) | readiness PR | Written from existing evidence; Feedback Start-review button confirmed present; alert script now targets the Portal project by default (was the OS project); scan-secrets Windows line-ending failure fixed; script tests 7/7 | Every activation step needs its own approval (see `docs/ACTIVATION-PLAN.md`) | owner reviews the plan and the legal wording |
 | T17 | Legal review package (approval wording, agreement gaps, privacy, retention, public forms) | DONE (prepared, awaiting counsel) | docs PR | Facts checked in code and docs; no agreement or privacy text exists in the repo; one wording mismatch found (publish authorization); drafts for counsel are NOT adopted | Counsel and owner decisions (`docs/LEGAL-REVIEW-PACKAGE.md`); not legal clearance | owner sends the package to counsel |
 | T20 | Final verification and compliance gaps: approval v2 and publish screens visually checked (Hebrew RTL and English LTR, mobile and desktop, dummy data, mocked API in a static harness); accessibility fix (labelled sections, checkbox tied to its statement); v1 digest compatibility test; official gov.il pages read; draft 08 privacy notice and form disclosure; retention and deletion plan; backup gaps reconfirmed | DONE (repo level) | verification PR | Feedback, admin and digest tests 37 passed on emulators; checks: one checkbox and one button per step, publish step absent before approval, no overflow at 375px, targets at least 44px | Official guide PDF and accessibility standard sub-pages not read; not legal clearance; enquiries cannot be deleted; only 1 of 8 Base44 apps has a scheduled backup | `docs/ISRAEL-COMPLIANCE-REVIEW.md`, `docs/RETENTION-AND-DELETION-PLAN.md`, `docs/BACKUP-COVERAGE-PLAN.md` | owner decisions: retention periods, tick vs notice line, backup tokens |
+| T21 | Operations readiness: enquiry handled flag, staff delete, subject-access export, manual dry-run-first retention tool; client account disable, erasure request and owner-confirmed erase (approval evidence kept, digest valid); encrypted entity-data export tooling with integrity checks and a dummy recovery test; backup limits and costs checked; release runbook, dummy rehearsal and real-device checklists; accessibility and 200 percent text-size check | DONE (repo level) | ops-readiness PR | full portal suite on emulators (JDK 21): 47 files, 387 passed, 4 skipped; entity-export 5 of 5; text-size and contrast checks pass (contrast 6.1 or higher); none of it deployed or run on real data | Nothing acts until the Feedback release is approved; retention periods undecided; B2, B3 export needs the owner to supply records and a private location | `docs/ACTIVATION-PLAN.md` sections 10-11, `docs/RETENTION-AND-DELETION-PLAN.md`, `scripts/entity-export/README.md` | owner decisions below |
 | T19 | Final client approval decision (no external legal review): statement v2 (short, approval separate from publishing, PageLoom responsible for own mistakes), separate publish authorization record, site version + revision history + exact text in record, terms card at start, Israeli desk review | DONE (repo level) | approval-v2 PR | Feedback tests incl. new approval/publish test; sources partly unreadable (official gov.il/LOC 403) | Not legal clearance: see `docs/ISRAEL-COMPLIANCE-REVIEW.md` open risks; ships with the Feedback release (needs its approval); `docs/legal-drafts/` stay internal | `docs/ISRAEL-COMPLIANCE-REVIEW.md` | owner reads official texts when ready |
 | T18 | Final readiness program (approval screen, request visibility, consent version label, legal drafts, SOP stage 8, recovery table, portal readiness review) | DONE (repo level) | readiness PR | Approval card and request list checked on dummy data: Hebrew mobile and English desktop, text-only rendering, no horizontal overflow, button enables only after the tick; tests: enquiries, dear-template, feedback, independence, scan-secrets 55 passed, 4 skipped; tsc clean | Ships with the Feedback release (needs its approval); legal drafts need counsel; session persistence and approver second factor are owner decisions | `docs/ACTIVATION-PLAN.md` sections 8-9 | owner reviews and decides |
 | T12 | Public repo hygiene | OPEN | none | GCP project numbers remain in `portal/live/target.ts`, a test file and git history | Rewriting history needs approval | decide |
@@ -39,14 +40,22 @@ Local worktrees exist for many old branches (`security/*`, `ops/iam-*`, `fix/dis
 once the reconciliation PR is merged: `fix/backup-tooling-windows-gcloud-20261210` and `docs/backup-policy-20261210`.
 Everything unique on them is in the reconciliation PR except `c5024cf` (T15).
 
-## Approval queue (consolidated)
+## Owner decisions and approval queue (consolidated 2026-12-14)
 
-1. T2: legal review of the approval wording (human).
-2. T2/T9: deploy Portal and Hosting rewrite, register the pilot origin, add the loader tag and publish, designate the approver,
-   run the alert script, schedule the retention run. Each is a separate approval.
-3. T5: which other apps get a scheduled daily backup, plus one read-only token each.
-4. T7: vault and lien setup, watchdog parameter.
-5. T12: history rewrite for project numbers.
+**Decisions only the owner can make**
+1. Retention periods: enquiries, approval records, audit log (suggestions in `docs/RETENTION-AND-DELETION-PLAN.md`).
+2. Keep the form's consent tick, or replace it with the notice line in draft 08 (the tick stays until decided).
+3. Whether a client sign-in should survive a page refresh (currently it does not, by design) and whether approvers need a second factor.
+4. The controller details and hosting provider names for the privacy notice, then approval to publish draft 08.
+5. Which Base44 apps get a scheduled backup, a private location for entity exports (B2, B3 first), and one read-only token per app (B4 to B7).
+6. B8: still needed or not.
+7. Vault, lien and watchdog parameter (T7); history rewrite for project numbers (T12).
+
+**Production approval queue, in order (each needs its own fresh message with the exact phrase in `docs/ACTIVATION-PLAN.md` section 2)**
+1. `APPROVE PORTAL PROD: P8 DOMAINS (...)`, 2. `APPROVE PORTAL PROD: EMAIL TEMPLATES`, 3. Feedback release (API and Hosting together, now including the enquiry and account tools), 4. `APPROVE PRODUCTION MONITORING: FEEDBACK ALERTS`, 5. `APPROVE PORTAL PROD: FEEDBACK DRY RUN`, 6. `APPROVE PORTAL PROD: P9 FIRST CLIENT (...)`, 7. loader tag (checkpoint only), 8. Base44 publish, 9. open round 1, 10. backup schedules.
+The external legal review item was removed: the owner deferred it on 2026-12-14; open risks are in `docs/ISRAEL-COMPLIANCE-REVIEW.md`.
+
+**Blocked or waiting (not started)**: everything in the queue above; entity-export activation; B4 to B7 onboarding; retention scheduling.
 
 ## Local tooling note
 
@@ -56,3 +65,4 @@ Emulator tests need Java 21 or newer. The default `JAVA_HOME` on the dev machine
 
 - 2026-12-13: Registry created. Backup repo for the master app repaired (config file was missing since the 2026-12-10 repair
   commit; daily runs failed 2026-12-11 to 2026-12-13). PR 95 merged. Two local backup branches reconciled.
+- 2026-12-14: PRs 106 to 108 merged (approval screen, statement v2 with separate publish authorization, official-source review, draft notice). Operations readiness work (T21) added enquiry and account management, entity-export tooling and the release runbook.
