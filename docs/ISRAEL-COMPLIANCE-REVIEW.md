@@ -37,7 +37,7 @@
 | 4 | No signed customer agreement in the repository; terms are shown in the product at the start of the engagement | Contract not drafted by counsel | Terms card in the client section; internal agreement draft |
 | 5 | Accessibility: official page confirms a duty on the service owner (with turnover-based exemptions) but the technical standard level and the statement duty were not read; no audit of delivered sites; the Portal approval screens got a local review on 2026-12-14 (labels, descriptions, focus, targets) | No external audit | Keyboard, labels and contrast are checked informally in QA |
 | 6 | Cross-border processing and sub-processors (cloud provider, site builder, code host) | Disclosure and terms not reviewed | Sub-processor list in internal drafts; European cloud region |
-| 7 | Retention and deletion on request: enquiries have no delete control, other periods undecided | See `docs/RETENTION-AND-DELETION-PLAN.md` | Attachment purge exists; manual run |
+| 7 | Retention and deletion on request: tools now exist (enquiry delete, subject export, manual retention run, client account erase) but are not deployed and periods are undecided | See `docs/RETENTION-AND-DELETION-PLAN.md` | Attachment purge exists; manual run |
 | 8 | Marketing-message and consumer-protection rules (not researched) | Out of scope of this desk review | PageLoom does not send marketing from form data |
 
 ## Suggested next steps that need no lawyer

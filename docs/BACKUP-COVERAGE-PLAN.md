@@ -41,6 +41,19 @@ Only the master app (B1) has active workflows (daily backup and freshness check)
 5. B8 (copy): confirm it is still needed.
 6. Independent freshness alert (dead-man's switch) once more than one app is scheduled.
 
+## Entity-data export tooling (built 2026-12-14, dummy-data tests only)
+
+`scripts/entity-export/` packs entity records into an encrypted archive with a manifest of counts and hashes, verifies it, and restores it to plain JSON; see its README for the exact owner activation steps. It closes the **tooling** gap for B2, B3 and B5; the **coverage** gap stays open until the owner supplies the records and a private location and runs the first export.
+
+## Onboarding B4 to B7 (kit ready; owner steps)
+For each app: (1) `scripts/backup-onboard/onboard.sh` (repo already exists), (2) the owner sets `BASE44_READONLY_TOKEN` in their own terminal, never an owner or admin token, (3) `verify.sh`, (4) enable the daily and freshness workflows after `APPROVE BACKUP: ENABLE DAILY SCHEDULE (app=<label>)`. Order: B4 before the loader tag is added, then B5, then B6 and B7.
+
+## B8 (copy)
+Its repo has never run a backup and its name marks it as a copy. Recommendation: do not onboard it; ask the owner whether the app is still needed, and if not, keep the repo as it is (no deletion without the owner's say). No evidence in this repo shows it holds records that exist nowhere else.
+
+## Limits and costs (checked 2026-12-14)
+The GitHub organization is on the Free plan. One daily master run took about 3 minutes, so eight apps are about 800 runner-minutes a month, under GitHub's published free allowance for private repositories (2,000 minutes, from GitHub documentation and not read from the account's billing page). Private-repository count is not a constraint. Entity exports add a few minutes per app. No new paid resource is needed.
+
 ## Gaps (documented, not fixed)
 
 1. Entity data has no uniform scheduled export (B2, B3, B5 first).

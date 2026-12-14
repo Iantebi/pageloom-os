@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Express, Request, Response } from "express";
 import { z } from "zod";
 import { audit } from "./audit.js";
+import { ContentError } from "./content.js";
 import { db } from "./firebase.js";
 import { rateLimit, type LimitConfig } from "./rate-limit.js";
 
@@ -28,7 +29,7 @@ export const enquiryInput = z.object({
   website: z.string().max(200).optional(), // honeypot: real visitors never fill it
 }).strict().refine(v => !!v.email || !!v.phone, { message: "MISSING_CONTACT", path: ["email"] });
 
-export interface Enquiry { name: string; email: string; phone: string; occasion: string; guests: string; location: string; message: string; status: "new"; createdAt: string; ipHash: string; consentVersion: string | null }
+export interface Enquiry { name: string; email: string; phone: string; occasion: string; guests: string; location: string; message: string; status: "new" | "handled"; createdAt: string; ipHash: string; consentVersion: string | null }
 
 const fail = (res: Response, status: number, code: string) => void res.status(status).set("Cache-Control", "no-store").json({ error: { code } });
 
@@ -83,4 +84,41 @@ export function registerEnquiryRoutes(app: Express, limits: { enquiryIp: LimitCo
 export async function listEnquiries(tenantId: string) {
   const snap = await db.collection(`tenants/${tenantId}/enquiries`).orderBy("createdAt", "desc").limit(100).get();
   return snap.docs.map(d => { const v = d.data() as Partial<Enquiry>; return { id: d.id, name: v.name ?? "", email: v.email ?? "", phone: v.phone ?? "", occasion: v.occasion ?? "", guests: v.guests ?? "", location: v.location ?? "", message: v.message ?? "", status: v.status ?? "new", createdAt: v.createdAt ?? "" }; });
+}
+
+/* ---------- staff management: handled flag, individual delete, subject export (all tenant-scoped, audit-logged by the route guard) ---------- */
+const ENQ_ID = /^[A-Za-z0-9]{10,40}$/;
+const enquiryRef = async (t: string, id: string) => {
+  if (!ENQ_ID.test(id)) throw new ContentError(404, "NOT_FOUND", "no such enquiry");
+  const ref = db.doc(`tenants/${t}/enquiries/${id}`);
+  if (!(await ref.get()).exists) throw new ContentError(404, "NOT_FOUND", "no such enquiry"); // another tenant's id is simply "not found"
+  return ref;
+};
+const statusInput = z.object({ status: z.enum(["new", "handled"]) }).strict();
+/** Mark an enquiry handled or new again. Changes only the status field. */
+export async function setEnquiryStatus(t: string, id: string, body: unknown) {
+  const { status } = statusInput.parse(body);
+  const ref = await enquiryRef(t, id);
+  await ref.update({ status });
+  return { id, status };
+}
+const deleteInput = z.object({ confirm: z.literal(true) }).strict();
+/** Permanently delete ONE enquiry. Needs an explicit {"confirm": true}; the audit line (written by the route) holds the id only, never the content. */
+export async function deleteEnquiry(t: string, id: string, body: unknown) {
+  deleteInput.parse(body);
+  const ref = await enquiryRef(t, id);
+  await ref.delete();
+  return { id, deleted: true };
+}
+const subjectInput = z.object({ email: z.string().max(254).optional(), phone: z.string().max(30).optional() }).strict()
+  .refine(v => !!v.email?.trim() || !!v.phone?.trim(), { message: "MISSING_SUBJECT" });
+const digits = (s: string) => s.replace(/\D/g, "");
+/** Everything stored for one person (by exact e-mail or phone digits) in this tenant, as plain JSON for a subject-access request. Never includes the ip hash of others; includes consent evidence. */
+export async function exportSubject(t: string, query: unknown) {
+  const q = subjectInput.parse(query);
+  const email = q.email?.trim().toLowerCase(), phone = q.phone ? digits(q.phone) : "";
+  const snap = await db.collection(`tenants/${t}/enquiries`).orderBy("createdAt", "desc").limit(2000).get();
+  const records = snap.docs.map(d => ({ id: d.id, ...(d.data() as Partial<Enquiry>) }))
+    .filter(r => (!!email && (r.email ?? "").toLowerCase() === email) || (phone.length >= 5 && digits(r.phone ?? "") === phone));
+  return { format: "pageloom-subject-export/1", tenantId: t, exportedAt: new Date().toISOString(), count: records.length, records };
 }
