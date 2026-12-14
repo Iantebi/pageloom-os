@@ -19,8 +19,9 @@ async function getJson<T>(url: string | URL, token: string): Promise<T> {
 // the existing P10 alert (pageloom_watchdog_backup_stale) fires. Before, these cases were WARNINGs
 // that no alert policy watched - a silent gap, since the heartbeat kept arriving. The `reason`
 // field separates "proven old" from "could not verify" for diagnosis; neither carries secrets.
-function unverifiable(event: "watchdog.firestore_backup_stale" | "watchdog.storage_backup_stale", reason: string, error?: unknown): void {
+function unverifiable(event: "watchdog.firestore_backup_stale" | "watchdog.storage_backup_stale", reason: string, error?: unknown, extra: Record<string, string> = {}): void {
   operationalLog("error", event, {
+    ...extra,
     reason,
     errorName: error === undefined ? undefined : safeErrorName(error),
     httpStatus: error instanceof HttpStatusError ? error.status : undefined,
@@ -75,9 +76,11 @@ async function checkFirestoreFreshness(now: Date): Promise<void> {
   }
 }
 
-async function checkStorageFreshness(now: Date): Promise<void> {
+// Checks one Storage Transfer job: `media` (Storage files copy) or `vault` (Firestore exports copied
+// to the off-project vault). Both report under the event the existing P2 alert already watches, with
+// a `copy` field, so the vault copy needs no new alert policy.
+async function checkStorageFreshness(now: Date, jobName: string, copy: "media" | "vault"): Promise<void> {
   try {
-    const jobName = params.mediaBackupTransferJobName.value();
     const projectId = params.gcpDeployProject.value();
     const token = await accessToken();
     const filter = encodeURIComponent(JSON.stringify({ projectId, jobNames: [jobName] }));
@@ -93,18 +96,19 @@ async function checkStorageFreshness(now: Date): Promise<void> {
       .sort();
     const latestEnd = successEndTimes.at(-1);
     if (!latestEnd) {
-      unverifiable("watchdog.storage_backup_stale", "no_successful_operations_found");
+      unverifiable("watchdog.storage_backup_stale", "no_successful_operations_found", undefined, { copy });
       return;
     }
     const latestDate = new Date(latestEnd);
     if (isStorageBackupStale(now, latestDate)) {
       operationalLog("error", "watchdog.storage_backup_stale", {
+        copy,
         lastSuccessTime: latestDate.toISOString(),
         hoursSinceLastSuccess: Math.round((now.getTime() - latestDate.getTime()) / 3_600_000),
       });
     }
   } catch (error) {
-    unverifiable("watchdog.storage_backup_stale", "check_failed", error);
+    unverifiable("watchdog.storage_backup_stale", "check_failed", error, { copy });
   }
 }
 
@@ -134,7 +138,9 @@ async function checkServiceHealth(): Promise<void> {
 export async function runBackupFreshnessWatchdog(): Promise<void> {
   const now = new Date();
   await checkFirestoreFreshness(now);
-  await checkStorageFreshness(now);
+  await checkStorageFreshness(now, params.mediaBackupTransferJobName.value(), "media");
+  const vaultJob = params.vaultTransferJobName.value();
+  if (vaultJob) await checkStorageFreshness(now, vaultJob, "vault");
   await checkServiceHealth();
   operationalLog("info", "watchdog.heartbeat", { checkedAt: now.toISOString() });
 }

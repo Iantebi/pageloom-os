@@ -1,6 +1,8 @@
 // Local demo server: emulators + DUMMY data only (refuses non-demo projects via firebase.ts).
 import { auth, db } from "./firebase.js";
 import { createApp } from "./app.js";
+import { openRound } from "./feedback.js";
+import { mintReviewSession } from "./review-session.js";
 import { registerPublicSite } from "./public-site.js";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -29,6 +31,12 @@ const users: [string, Member][] = [
   ["clienta", { role: "client", tenantIds: ["tA"] }], ["clientb", { role: "client", tenantIds: ["tB"] }], ["clientc", { role: "client", tenantIds: ["tC"] }],
 ];
 for (const [name, m] of users) { const u = await auth.createUser({ email: `${name}@example.test`, password: "Dummy-pass-123!", emailVerified: true }); await db.doc(`members/${u.uid}`).set(m); }
+// Visual-review demo: an OPEN round 1 for tA (dummy data) and a review link for the dummy client, printed below.
+const staff = { uid: "seed", role: "admin" as const, member: users[1]![1], mfaOk: true };
+await openRound("tA", "main", staff, { siteVersion: "demo-v1" });
+const clientA = (await auth.getUserByEmail("clienta@example.test")).uid;
+await db.doc("tenants/tA").update({ feedbackApprovers: [clientA] }); // demo: the dummy client may approve (in real use only the owner designates approvers)
+const review = await mintReviewSession("tA", "main", { uid: clientA, role: "client", member: users[2]![1], mfaOk: true }, { origin: `http://127.0.0.1:${process.env.PORTAL_SITE_PORT ?? 8788}` });
 const port = Number(process.env.PORTAL_PORT ?? 8787);
 // Demo "client site" on a DIFFERENT origin (like a real client domain): a static landing page that reads published content only.
 const sitePort = Number(process.env.PORTAL_SITE_PORT ?? 8788), apiOrigin = `http://127.0.0.1:${port}`;
@@ -50,8 +58,14 @@ createServer(async (req, res) => {
     catch { res.writeHead(404).end("build the template first: templates/dear-ra-mona/README.md"); }
     return;
   }
+  // Dummy page for the visual-review overlay: a different origin from the portal, like a real client domain.
+  if (u.pathname === "/review/" || u.pathname === "/review-en/") {
+    const html = (await readFile(new URL(u.pathname === "/review/" ? "../demo-site/review.html" : "../demo-site/review-en.html", import.meta.url), "utf8")).replace(/__API_ORIGIN__/g, apiOrigin);
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }).end(html); return;
+  }
   if (u.pathname !== "/" && u.pathname !== "/index.html") { res.writeHead(404).end(); return; }
   const html = (await readFile(new URL("../demo-site/index.html", import.meta.url), "utf8")).replace("__API_ORIGIN__", apiOrigin).replace("__DEFAULT_SITE__", DEMO_PUBLIC_IDS.tA!);
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }).end(html);
 }).listen(sitePort, "127.0.0.1", () => console.log(`DEMO CLIENT SITE http://127.0.0.1:${sitePort}/?site=${DEMO_PUBLIC_IDS.tA}  (B: ${DEMO_PUBLIC_IDS.tB})`));
+console.log(`REVIEW DEMO (dummy data): http://127.0.0.1:${sitePort}/review/#pl-review=${review.token}`);
 createApp({ store: new MemoryStore(), scanner: testMarkerScanner, devLogin: false, mfaMode: process.env.PORTAL_DEV_MFA === "staff" ? "staff" : "off" /* demo default: off; set PORTAL_DEV_MFA=staff to see the enrollment screen */, webAuth: { apiKey: "demo-api-key", authDomain: "localhost", projectId: "demo-pageloom-portal", emulatorHost: process.env.FIREBASE_AUTH_EMULATOR_HOST } }).listen(port, "127.0.0.1", () => console.log(`PORTAL DEMO http://127.0.0.1:${port}  (dummy users: owner|admin|clienta|clientb|clientc @example.test / Dummy-pass-123!)`));

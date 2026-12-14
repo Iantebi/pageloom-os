@@ -23,10 +23,12 @@ export const enquiryInput = z.object({
   location: clean(100).optional(),
   message: clean(2000).optional(),
   consent: z.literal(true),
+  /** Which version of the form's consent wording the visitor saw (a short label chosen by the site, never the wording itself). Optional; stored as evidence. */
+  consentVersion: z.string().regex(/^[A-Za-z0-9._-]{1,32}$/).optional(),
   website: z.string().max(200).optional(), // honeypot: real visitors never fill it
 }).strict().refine(v => !!v.email || !!v.phone, { message: "MISSING_CONTACT", path: ["email"] });
 
-export interface Enquiry { name: string; email: string; phone: string; occasion: string; guests: string; location: string; message: string; status: "new"; createdAt: string; ipHash: string }
+export interface Enquiry { name: string; email: string; phone: string; occasion: string; guests: string; location: string; message: string; status: "new"; createdAt: string; ipHash: string; consentVersion: string | null }
 
 const fail = (res: Response, status: number, code: string) => void res.status(status).set("Cache-Control", "no-store").json({ error: { code } });
 
@@ -68,7 +70,7 @@ export function registerEnquiryRoutes(app: Express, limits: { enquiryIp: LimitCo
       if (!tenant || tenant.status !== "active") return fail(res, 404, "NOT_FOUND");
       const doc: Enquiry = {
         name: v.name, email: v.email ?? "", phone: v.phone ?? "", occasion: v.occasion ?? "", guests: v.guests ?? "", location: v.location ?? "", message: v.message ?? "",
-        status: "new", createdAt: new Date().toISOString(), ipHash: createHash("sha256").update(`${site.tenantId}:${req.ip ?? ""}`).digest("hex").slice(0, 16),
+        status: "new", createdAt: new Date().toISOString(), consentVersion: v.consentVersion ?? null, ipHash: createHash("sha256").update(`${site.tenantId}:${req.ip ?? ""}`).digest("hex").slice(0, 16),
       };
       const ref = await db.collection(`tenants/${site.tenantId}/enquiries`).add(doc);
       await audit({ actorUid: null, tenantId: site.tenantId, action: "enquiry.create", outcome: "allowed", detail: { id: ref.id } }).catch(() => undefined);

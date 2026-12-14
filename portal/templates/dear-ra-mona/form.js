@@ -7,6 +7,9 @@ const MSG = {
   message: "כמה מילים על מה שאת מחפשת יעזרו לי לחזור אלייך מדויקת.", consent: "כדי לשלוח צריך לאשר שהפרטים יישמרו לצורך מענה לפנייה.", failed: "משהו לא עבד בשליחה. אפשר לנסות שוב, או לכתוב לי בוואטסאפ.", busy: "נשלחו הרבה פניות ממכשיר זה. אפשר לנסות שוב מאוחר יותר, או לכתוב לי בוואטסאפ.",
 };
 
+/** Label of the consent wording shown next to the checkbox; bump it whenever that wording changes (stored with each enquiry as evidence). */
+export const CONSENT_VERSION = "dear-form-1";
+
 /** Pure: returns the payload to send, or { error } with the message to show. Same rules as the original page. */
 export function buildPayload(v) {
   const name = (v.name || "").trim(), phone = (v.phone || "").trim(), email = (v.email || "").trim(), message = (v.message || "").trim();
@@ -15,7 +18,7 @@ export function buildPayload(v) {
   if (email && !/^\S+@\S+\.\S+$/.test(email)) return { error: MSG.email };
   if (message.length < 5) return { error: MSG.message };
   if (v.consent !== true) return { error: MSG.consent }; // an explicit tick is required; it is never assumed
-  return { payload: { name, phone, ...(email ? { email } : {}), message, consent: true, website: v.website || "" } };
+  return { payload: { name, phone, ...(email ? { email } : {}), message, consent: true, consentVersion: CONSENT_VERSION, website: v.website || "" } };
 }
 
 export function wire(root = document) {

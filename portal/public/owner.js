@@ -62,6 +62,7 @@ export function renderOwnerHome({ me, api, h, banner, main, say, onOpen, refresh
 
   const list = me.tenants.length
     ? h("ul", { class: "clients" }, me.tenants.map(clientCard))
-    : h("p", { class: "empty" }, t("ownEmpty"));
-  return [h("h1", {}, t("ownTitle")), h("p", { class: "help" }, `${t("ownCount")}: ${me.tenants.length}`), box(t("ownClients"), list), form];
+    : h("p", { class: "empty" }, me.role === "owner" ? t("ownEmpty") : t("ownEmptyAdmin"));
+  // Creating a client is owner-only on the server (tenant.create); admins just do not get the form.
+  return [h("h1", {}, t("ownTitle")), h("p", { class: "help" }, `${t("ownCount")}: ${me.tenants.length}`), box(t("ownClients"), list), ...(me.role === "owner" ? [form] : [])];
 }

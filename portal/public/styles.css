@@ -81,3 +81,12 @@ ul.clients { list-style:none; margin:0; padding:0; } li.client { padding:12px 0;
 .chip { font-size:.8rem; padding:2px 10px; border-radius:999px; border:1px solid; } .chip.ok { color:var(--ok); border-color:var(--ok); } .chip.warn { color:var(--warn); border-color:var(--warn); }
 .empty { color:var(--muted); margin:0; } .inline-form { display:grid; gap:8px; margin-top:8px; max-width:420px; } .inline-form[hidden] { display:none; } .invite-out { margin-top:8px; }
 @media (max-width: 600px) { main { padding:10px; } li.client .row button { flex:1 1 100%; } }
+/* Feedback: friendly client approval and request list */
+.fb-how { background:#eef2ff; border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin:0 0 12px; } .fb-how p { margin:4px 0 0; }
+.fb-steps { display:flex; gap:6px; margin:4px 0 12px; } .fb-dot { width:28px; height:6px; border-radius:3px; background:var(--line); } .fb-dot.on { background:var(--brand); }
+.fb-reqs { list-style:none; padding:0; margin:0 0 12px; } .fb-reqs li { padding:8px 0; border-bottom:1px solid var(--line); } .fb-n { font-weight:600; color:var(--muted); }
+.fb-chip { display:inline-block; padding:2px 10px; border-radius:999px; font-size:.82rem; border:1px solid var(--line); background:#f1f3f9; } .fb-chip.done { background:#e6f4ec; border-color:var(--ok); color:var(--ok); } .fb-chip.out_of_scope { background:#fff4dc; border-color:var(--warn); color:var(--warn); }
+.fb-approve { background:#f7f9ff; border:1px solid var(--line); border-radius:16px; padding:18px; margin-top:12px; } .fb-approve h3 { margin:0 0 4px; font-size:1.25rem; }
+.fb-statement { margin:10px 0 14px; padding:12px 14px; background:#fff; border-radius:10px; border:1px solid var(--line); border-inline-start:4px solid var(--brand); line-height:1.6; }
+.fb-check { display:flex; align-items:flex-start; gap:10px; margin:0 0 14px; min-height:44px; cursor:pointer; } .fb-check input { width:22px; height:22px; margin-top:2px; flex:none; }
+.fb-go { width:100%; font-size:1.05rem; min-height:50px; border-radius:12px; } @media (min-width:640px) { .fb-go { width:auto; min-width:260px; } }

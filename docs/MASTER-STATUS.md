@@ -1,0 +1,56 @@
+# PageLoom master status registry
+
+Single source of truth for **technical** work (development, infrastructure, GitHub, security, backups, automation).
+Read it before starting work and update it after finishing (rule in `CLAUDE.md`). Concise on purpose: no secrets, client data,
+app ids or client names. Sales, marketing, content and course work is out of scope and is not tracked here.
+
+Last reconciled: 2026-12-13 (main `7a48f9b` plus the reconciliation PR). Status words: DONE, ACTIVE, BLOCKED (needs approval or
+a human), OPEN (not started), PARKED.
+
+## Tasks
+
+| ID | Project | Status | Branch / PR | Verified | Blocker / approval | Next action |
+|---|---|---|---|---|---|---|
+| T1 | Client Portal | DONE | PR 81 merged | CI green; portal suite on main | Deploy needs approval | none until go-live |
+| T2 | Feedback module (review, rounds, approval, retention, approvers, alert log lines) | DONE in code | PRs 82, 92, 93, 94, 96 merged | 64 focused and 357 total Portal tests, dummy-data browser pass (he/en, desktop/mobile) | Legal review of approval wording; deploy, origin registration, loader tag, alert script run, retention schedule: each needs its own approval | see `docs/client-portal/FEEDBACK-DEMO-AND-GOLIVE.md` |
+| T3 | Platform independence policy | DONE | PR 97 merged; this PR adds onboarding and gaps | docs only | none | keep register current |
+| T4 | Backup: Base44 daily source backup, master app | DONE (fixed 2026-12-13) | private repo, direct commit | Run succeeded, freshness check green, 197 text and 18 media files, 0 skipped | none | monitor |
+| T5 | Backup: Base44 daily source backup, other apps | OPEN | private repos | See `docs/BACKUP-COVERAGE-PLAN.md`: one app daily, one disabled, six none | Token and schedule per app need approval | owner picks the order (plan proposes live pilot site and the two apps holding client records first) |
+| T6 | Backup tooling (Windows fixes, runbook evidence, onboarding kit, operations guide) | DONE | reconciliation PR (from two old local branches) | `npm run test:backup-tooling` | none | merge |
+| T7 | Backup vault verification and watchdog option | DONE in code | PR 95 merged | CI green, 66 and 59 tests | Applying vault, lien or watchdog param is a production change: needs approval | none until approved |
+| T8 | Firestore restore evidence | DONE | runbook entries of 2026-12-10 | Real restore drill passed; old drill database deleted | none | do not repeat unless the export format changes |
+| T9 | Feedback alert policies (prepared script) | BLOCKED | `scripts/ops/feedback-alerts.sh` | Stub tests 7/7; default project is now the Portal project | Needs `APPROVE PRODUCTION MONITORING: FEEDBACK ALERTS` (project and channel named) | wait for approval |
+| T10 | Dependabot PRs | DONE | PRs 74-91, 99 and the firebase-tools 15 PR | All merged 2026-12-13/14. firebase-tools 15 needs Java 21 or newer (official release notes, 15.3.1), not JDK 25: verified on the installed JDK 21 with a per-process JAVA_HOME (no system change); portal emulator suite 374 passed, 4 skipped, 1 Windows-only line-ending failure | PRs 84, 85, 86, 89 superseded by one bump | none |
+| T11 | Portal dependency advisories | DONE (prod) | firebase-admin 14 PR | Production audit now 0 vulnerabilities (firebase-admin 14.6, @google-cloud/storage 9); portal suite 374 passed, 4 skipped, 1 Windows-only line-ending failure; tsc clean. Dev-only: one high `tar` 7.5.24 inside firebase-tools (tar 8 needs Node 22 and firebase-tools pins tar 7; not shipped) ; re-checked 2026-12-14: 7.5.24 is the latest 7.x, the fix is tar 8 (breaking), so no supported fix exists yet | Deploy of the portal needs approval, as before | none |
+| T16 | Delivery SOP, Feedback integration standard, backup coverage plan, activation plan | DONE (docs) | readiness PR | Written from existing evidence; Feedback Start-review button confirmed present; alert script now targets the Portal project by default (was the OS project); scan-secrets Windows line-ending failure fixed; script tests 7/7 | Every activation step needs its own approval (see `docs/ACTIVATION-PLAN.md`) | owner reviews the plan and the legal wording |
+| T17 | Legal review package (approval wording, agreement gaps, privacy, retention, public forms) | DONE (prepared, awaiting counsel) | docs PR | Facts checked in code and docs; no agreement or privacy text exists in the repo; one wording mismatch found (publish authorization); drafts for counsel are NOT adopted | Counsel and owner decisions (`docs/LEGAL-REVIEW-PACKAGE.md`); not legal clearance | owner sends the package to counsel |
+| T18 | Final readiness program (approval screen, request visibility, consent version label, legal drafts, SOP stage 8, recovery table, portal readiness review) | DONE (repo level) | readiness PR | Approval card and request list checked on dummy data: Hebrew mobile and English desktop, text-only rendering, no horizontal overflow, button enables only after the tick; tests: enquiries, dear-template, feedback, independence, scan-secrets 55 passed, 4 skipped; tsc clean | Ships with the Feedback release (needs its approval); legal drafts need counsel; session persistence and approver second factor are owner decisions | `docs/ACTIVATION-PLAN.md` sections 8-9 | owner reviews and decides |
+| T12 | Public repo hygiene | OPEN | none | GCP project numbers remain in `portal/live/target.ts`, a test file and git history | Rewriting history needs approval | decide |
+| T13 | Client panel | ACTIVE (other session) | `feat/client-panel-20261203`, own worktree | not checked here | owned by another session | do not touch |
+| T14 | Security hardening | ACTIVE (other session) | own worktree | not checked here | owned by another session | do not touch |
+| T15 | Old security-audit branch (dependency hardening, 2026-11-06) | PARKED | `codex/security-audit-remediation-main-20261106`, commit `c5024cf` | Predates 150 main commits | Superseded by dependabot and later fixes; do not merge as is | decide whether to close |
+
+## Branches and worktrees (do not delete without the owner)
+
+Local worktrees exist for many old branches (`security/*`, `ops/iam-*`, `fix/discovery-secret-crlf`, `feat/client-panel-*`,
+`ops/vault-verify-*`, deploy and verify scratch trees). Two local-only branches were reconciled on 2026-12-13 and can be removed
+once the reconciliation PR is merged: `fix/backup-tooling-windows-gcloud-20261210` and `docs/backup-policy-20261210`.
+Everything unique on them is in the reconciliation PR except `c5024cf` (T15).
+
+## Approval queue (consolidated)
+
+1. T2: legal review of the approval wording (human).
+2. T2/T9: deploy Portal and Hosting rewrite, register the pilot origin, add the loader tag and publish, designate the approver,
+   run the alert script, schedule the retention run. Each is a separate approval.
+3. T5: which other apps get a scheduled daily backup, plus one read-only token each.
+4. T7: vault and lien setup, watchdog parameter.
+5. T12: history rewrite for project numbers.
+
+## Local tooling note
+
+Emulator tests need Java 21 or newer. The default `JAVA_HOME` on the dev machine is JDK 17; a JDK 21 is installed next to it. Use a per-process `JAVA_HOME` (and `PATH`) pointing at the 21 install; do not change the system-wide setting. CI already uses Java 21. firebase-tools 15 prints a warning that version 16 will drop Java below 25: plan a JDK 25 move (portal scripts and CI `setup-java`) before taking firebase-tools 16.
+
+## Update log
+
+- 2026-12-13: Registry created. Backup repo for the master app repaired (config file was missing since the 2026-12-10 repair
+  commit; daily runs failed 2026-12-11 to 2026-12-13). PR 95 merged. Two local backup branches reconciled.

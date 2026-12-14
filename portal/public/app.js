@@ -3,6 +3,7 @@ import * as A from "/auth-client.js";
 import { draftState } from "/status.js";
 import { createPreview } from "/preview.js";
 import { renderOwnerHome } from "/owner.js";
+import { feedbackSection } from "/feedback-ui.js";
 
 // Security: the ID token lives in memory only (never localStorage), and every user-supplied value is
 // rendered with textContent or property assignment - no HTML-string injection anywhere in this file.
@@ -129,6 +130,7 @@ function renderMfaEnroll() {
   main.append(card);
 }
 
+const isStaff = () => me.role === "owner" || me.role === "admin";
 let ownerNotice = null; // the one-time invitation link of a just-created client; dropped when the owner leaves the list
 async function ownerRefresh(notice) {
   me = await api("GET", "/api/me"); ownerNotice = notice ?? null; renderApp();
@@ -144,23 +146,24 @@ function renderApp() {
   applyLang(); chrome(); main.replaceChildren();
   if (me.mfaRequired) { renderMfaEnroll(); return; }
   const sites = sitesOf(me);
-  if (me.role === "owner" && !current) { renderOwner(); return; } // the owner starts on the client list, also when there are no clients yet
+  if (isStaff() && !current) { renderOwner(); return; } // owner and admin start on the client list (admin: only the assigned clients), also when it is empty
   if (!sites.length) { main.append(banner("error", t("noSites"))); return; }
   if (!current) current = sites[0];
   const children = [];
-  if (me.role === "owner") children.push(h("div", { class: "row" }, h("button", { type: "button", class: "ghost", onclick: () => { current = null; renderApp(); } }, t("ownBack"))));
+  if (isStaff()) children.push(h("div", { class: "row" }, h("button", { type: "button", class: "ghost", onclick: () => { current = null; renderApp(); } }, t("ownBack"))));
   if (!localStorage.getItem("tourDone")) children.push(h("section", { class: "card tour", "aria-labelledby": "tourH" }, h("h2", { id: "tourH" }, t("tourTitle")), h("ol", {}, ["tour1", "tour2", "tour3", "tour4"].map(k => h("li", {}, t(k)))), h("button", { type: "button", onclick: ev => { localStorage.setItem("tourDone", "1"); ev.target.closest("section").remove(); } }, t("gotIt"))));
   if (sites.length > 1) {
     const sel = h("select", { id: "siteSel", onchange: ev => { current = sites[Number(ev.target.value)]; loadSite(); } }, sites.map((s, i) => h("option", { value: String(i), selected: s === current }, `${s.tenantName} — ${s.siteId}`)));
     children.push(h("div", { class: "card field" }, h("label", { for: "siteSel" }, t("chooseSite")), sel));
   }
-  children.push(h("div", { id: "site" }));
+  children.push(h("div", { id: "site" }), h("div", { id: "fb" }));
   main.append(...children); loadSite();
 }
 
 async function loadSite() {
   const root = $("site"); root.replaceChildren(h("p", {}, t("loading")));
   clearTimeout(saveTimer); dirtyIds = new Set();
+  $("fb").replaceChildren(feedbackSection({ h, api, banner, say, lang, role: me.role, tenantId: current.tenantId, siteId: current.siteId }));
   try {
     const c = await api("GET", `${siteBase()}/content`);
     schema = c.schema; values = { ...c.draft.values }; draftVersion = c.draft.version; published = c.published;

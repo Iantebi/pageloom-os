@@ -22,7 +22,7 @@ export function describeProjectCommand(projectId = PRODUCTION_PROJECT_ID) {
 
 export function listFirestoreExportObjectsCommand(bucket) {
   if (!bucket) throw new Error("A backup bucket name is required.");
-  return { command: "gcloud", args: ["storage", "objects", "list", `gs://${bucket}/firestore/`, "--format=json"] };
+  return { command: "gcloud", args: ["storage", "objects", "list", `gs://${bucket}/firestore/**`, "--format=json"] };
 }
 
 export function describeTransferJobCommand(jobName, projectId = PRODUCTION_PROJECT_ID) {

@@ -89,3 +89,7 @@ test("createFirestoreDatabaseCommand builds the exact create command", () => {
     "--format=json",
   ]);
 });
+
+test("the Firestore export listing is recursive (`firestore/**`): the exports live under dated sub-folders, and a plain `firestore/` prefix lists nothing", () => {
+  assert.deepEqual(listFirestoreExportObjectsCommand("some-bucket").args, ["storage", "objects", "list", "gs://some-bucket/firestore/**", "--format=json"]);
+});

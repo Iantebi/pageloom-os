@@ -1,0 +1,30 @@
+name: Backup freshness check
+on:
+  schedule:
+    - cron: '45 8 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  freshness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify heartbeat age, last run and flags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node -e '
+            const s=JSON.parse(require("fs").readFileSync("STATUS.json","utf8"));
+            const age=(Date.now()-Date.parse(s.last_success_utc))/3600000;
+            console.log("heartbeat age hours:",age.toFixed(1),"text:",s.text_files,"media:",s.media_files,"skipped:",s.skipped,"secret_flags:",s.secret_flags);
+            let bad=0;
+            if(!(age<36)){console.error("STALE: last successful backup is older than 36h");bad=1}
+            if(s.secret_flags>0){console.error("ALERT: files withheld for secret patterns");bad=1}
+            if(s.text_files<100){console.error("ALERT: unexpectedly few files");bad=1}
+            process.exit(bad)'
+          last=$(gh run list --workflow backup.yml --limit 1 --json conclusion,status --jq '.[0]|"\(.status) \(.conclusion)"')
+          echo "last backup run: $last"
+          case "$last" in *failure*|*cancelled*|*timed_out*) echo "ALERT: last backup run did not succeed"; exit 1;; esac

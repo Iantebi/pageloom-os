@@ -97,10 +97,10 @@ describe("panel code", () => {
     expect(app_js).toContain('import { renderOwnerHome } from "/owner.js"');
   });
   it("a one-time invitation link is dropped on sign-out and on sign-in", () => {
-    expect(app_js).toMatch(/await A\.logout\(\); me = null; current = null; ownerNotice = null/); expect(app_js).toMatch(/async function enterApp\(\) \{\n  let claimErr = null; ownerNotice = null/);
+    expect(app_js).toMatch(/await A\.logout\(\); me = null; current = null; ownerNotice = null/); expect(app_js).toMatch(/async function enterApp\(\) \{\r?\n  let claimErr = null; ownerNotice = null/);
   });
   it("the owner starts on the client list (also with zero clients) and never links to another app", () => {
-    expect(app_js).toMatch(/me\.role === "owner" && !current\) \{ renderOwner\(\)/);
+    expect(app_js).toMatch(/isStaff\(\) && !current\) \{ renderOwner\(\)/); expect(app_js).toContain("const isStaff = () => me.role === \"owner\" || me.role === \"admin\""); expect(owner_js).toContain("me.role === \"owner\" ? [form] : []");
     expect(owner_js + app_js).not.toMatch(/base44|backend-master|master panel/i);
   });
 });

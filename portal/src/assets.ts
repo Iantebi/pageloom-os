@@ -8,19 +8,41 @@ import { LIMITS } from "./media.js";
 import { processQuarantined, type Processor } from "./processing.js";
 import type { ObjectStore, Scanner } from "./storage.js";
 import type { UploadSlots } from "./upload-url.js";
+import { FEEDBACK_LIMITS } from "./feedback.js";
 
 /** Per-tenant caps: stop mass uploads and runaway storage from one tenant. */
 export const QUOTA = { maxOpenUploads: 10, maxAssets: 100, maxCleanBytes: 100 * 1024 * 1024 } as const;
+/** Feedback attachments use the same collection and pipeline, but never count against the content quota (and vice versa). */
+export const FEEDBACK_QUOTA = { maxOpenUploads: 10, maxAssets: 300, maxCleanBytes: 400 * 1024 * 1024 } as const;
 const assets = (t: string) => db.collection(`tenants/${t}/assets`);
 const OPEN = ["pending", "quarantined", "scan_failed", "processing"];
 
-async function load(t: string, id: string) {
-  // Looked up under the CALLER's tenant path only: another tenant's asset id simply does not exist here.
-  if (!/^[0-9a-f-]{36}$/.test(id)) throw new ContentError(404, "NOT_FOUND", "Asset not found");
-  const snap = await assets(t).doc(id).get();
-  if (!snap.exists) throw new ContentError(404, "NOT_FOUND", "Asset not found");
-  return { ref: snap.ref, data: snap.data()! };
+type Kind = "content" | "feedback";
+/** Assets written before kinds existed are content. */
+const kindOf = (d: FirebaseFirestore.DocumentData): Kind => (d.kind ?? "content") as Kind;
+
+/** One family of asset routes: the same upload, scan, re-encode and serve pipeline with its own paths, permissions, quota and "in use" rule. */
+interface Family {
+  kind: Kind;
+  base: string;
+  quota: { readonly maxOpenUploads: number; readonly maxAssets: number; readonly maxCleanBytes: number };
+  read: "content.read" | "feedback.read";
+  write: "content.edit" | "feedback.write";
+  inUse: (t: string, siteId: string, assetId: string) => Promise<boolean>;
 }
+
+const contentInUse = async (t: string, siteId: string, assetId: string) => {
+  const content = db.collection(`tenants/${t}/sites/${siteId}/content`);
+  return (await Promise.all([content.doc("draft").get(), content.doc("current").get()])).some(s => Object.values((s.data()?.values ?? {}) as Record<string, unknown>).includes(assetId));
+};
+/** A feedback attachment cannot be deleted while any item (in any round) still references it. Items are locked once submitted, so a submitted reference is permanent. */
+const feedbackInUse = async (t: string, siteId: string, assetId: string) => {
+  for (let n = 1; n <= FEEDBACK_LIMITS.maxRounds; n++) {
+    const hit = await db.collection(`tenants/${t}/feedback/${siteId}/rounds/${n}/items`).where("attachments", "array-contains", assetId).limit(1).get();
+    if (!hit.empty) return true;
+  }
+  return false;
+};
 
 /**
  * Without `uploads` the browser PUTs the bytes THROUGH this API (development / tests). With `uploads` the browser PUTs them
@@ -28,27 +50,42 @@ async function load(t: string, id: string) {
  * first checks the object's size from metadata before a single byte is read.
  */
 export function registerAssetRoutes(app: Express, store: ObjectStore, scanner: Scanner, uploadLimit: RequestHandler, uploads?: UploadSlots, remote?: Processor) {
+  const site = "/api/tenants/:tenantId/sites/:siteId";
+  registerFamily(app, store, scanner, uploadLimit, uploads, remote, { kind: "content", base: `${site}/assets`, quota: QUOTA, read: "content.read", write: "content.edit", inUse: contentInUse });
+  registerFamily(app, store, scanner, uploadLimit, uploads, remote, { kind: "feedback", base: `${site}/feedback/attachments`, quota: FEEDBACK_QUOTA, read: "feedback.read", write: "feedback.write", inUse: feedbackInUse });
+}
+
+function registerFamily(app: Express, store: ObjectStore, scanner: Scanner, uploadLimit: RequestHandler, uploads: UploadSlots | undefined, remote: Processor | undefined, f: Family) {
   // Everything that needs the quarantine bucket runs through ONE function: in-process by default, or in the private scan service.
   const process: Processor = remote ?? (a => processQuarantined(store, scanner, a));
-  const base = "/api/tenants/:tenantId/sites/:siteId/assets";
+  const { base, quota } = f;
 
-  app.post(base, uploadLimit, guarded("content.edit", async (req: Req, p, t) => {
+  async function load(t: string, siteId: string, id: string) {
+    // Looked up under the CALLER's tenant path only: another tenant's asset id simply does not exist here.
+    // A route family only ever sees its own kind (and, for feedback, its own site): the other family's ids look missing.
+    if (!/^[0-9a-f-]{36}$/.test(id)) throw new ContentError(404, "NOT_FOUND", "Asset not found");
+    const snap = await assets(t).doc(id).get();
+    if (!snap.exists || kindOf(snap.data()!) !== f.kind || (f.kind === "feedback" && snap.data()!.siteId !== siteId)) throw new ContentError(404, "NOT_FOUND", "Asset not found");
+    return { ref: snap.ref, data: snap.data()! };
+  }
+
+  app.post(base, uploadLimit, guarded(f.write, async (req: Req, p, t, s) => {
     const { size } = z.object({ size: z.number().int().positive(), contentType: z.string().max(100).optional() }).strict().parse(req.body);
     if (size > LIMITS.maxBytes) throw new ContentError(413, "TOO_LARGE", "File too large");
-    const all = await assets(t).where("status", "!=", "deleted").get();
-    const open = all.docs.filter(d => OPEN.includes(d.data().status)).length;
-    const cleanBytes = all.docs.filter(d => d.data().status === "clean").reduce((n, d) => n + (d.data().outBytes as number), 0);
-    if (open >= QUOTA.maxOpenUploads) throw new ContentError(409, "TOO_MANY_OPEN_UPLOADS", "Too many uploads in progress");
-    if (all.size >= QUOTA.maxAssets || cleanBytes + size > QUOTA.maxCleanBytes) throw new ContentError(409, "QUOTA_EXCEEDED", "Storage quota reached");
+    const all = (await assets(t).where("status", "!=", "deleted").get()).docs.filter(d => kindOf(d.data()) === f.kind && d.data().status !== "purged");
+    const open = all.filter(d => OPEN.includes(d.data().status)).length;
+    const cleanBytes = all.filter(d => d.data().status === "clean").reduce((n, d) => n + (d.data().outBytes as number), 0);
+    if (open >= quota.maxOpenUploads) throw new ContentError(409, "TOO_MANY_OPEN_UPLOADS", "Too many uploads in progress");
+    if (all.length >= quota.maxAssets || cleanBytes + size > quota.maxCleanBytes) throw new ContentError(409, "QUOTA_EXCEEDED", "Storage quota reached");
     const id = randomUUID(); // server-generated name: no client-controlled path or file name anywhere
     const upload = uploads ? await uploads.create({ tenantId: t, assetId: id, declaredSize: size }) : undefined; // may throw: nothing is persisted yet
-    await assets(t).doc(id).set({ id, status: "pending", ownerUid: p.uid, declaredSize: size, createdAt: new Date().toISOString() });
+    await assets(t).doc(id).set({ id, kind: f.kind, siteId: s, status: "pending", ownerUid: p.uid, declaredSize: size, createdAt: new Date().toISOString() });
     return upload ? { assetId: id, upload } : { assetId: id };
   }, 201));
 
   // Stand-in for the signed-URL upload to the QUARANTINE bucket.
-  if (!uploads) app.put(`${base}/:assetId/blob`, express.raw({ type: "application/octet-stream", limit: LIMITS.maxBytes }), guarded("content.edit", async (req: Req, _p, t) => {
-    const { ref, data } = await load(t, String(req.params.assetId));
+  if (!uploads) app.put(`${base}/:assetId/blob`, express.raw({ type: "application/octet-stream", limit: LIMITS.maxBytes }), guarded(f.write, async (req: Req, _p, t, s) => {
+    const { ref, data } = await load(t, s, String(req.params.assetId));
     if (data.status !== "pending") throw new ContentError(409, "INVALID_STATE", "Upload already received");
     const body = req.body as Buffer | undefined;
     if (!Buffer.isBuffer(body) || body.length === 0) throw new ContentError(400, "EMPTY_BODY", "Send the file as application/octet-stream");
@@ -57,8 +94,8 @@ export function registerAssetRoutes(app: Express, store: ObjectStore, scanner: S
     return { assetId: ref.id, status: "quarantined" };
   }));
 
-  app.post(`${base}/:assetId/finalize`, guarded("content.edit", async (req: Req, _p, t) => {
-    const { ref, data: asset } = await load(t, String(req.params.assetId));
+  app.post(`${base}/:assetId/finalize`, guarded(f.write, async (req: Req, _p, t, s) => {
+    const { ref, data: asset } = await load(t, s, String(req.params.assetId));
     const claimable = uploads ? ["pending", "quarantined", "scan_failed"] : ["quarantined", "scan_failed"];
     const prior = await db.runTransaction(async tx => { // exactly one concurrent finalize wins
       const st = (await tx.get(ref)).data()!.status as string;
@@ -81,13 +118,13 @@ export function registerAssetRoutes(app: Express, store: ObjectStore, scanner: S
     }
   }));
 
-  app.get(`${base}/:assetId`, guarded("content.read", async (req: Req, _p, t) => {
-    const { data } = await load(t, String(req.params.assetId));
+  app.get(`${base}/:assetId`, guarded(f.read, async (req: Req, _p, t, s) => {
+    const { data } = await load(t, s, String(req.params.assetId));
     return { assetId: data.id, status: data.status, reason: data.reason ?? null, width: data.width ?? null, height: data.height ?? null };
   }));
 
-  app.get(`${base}/:assetId/file`, guarded("content.read", async (req: Req, _p, t) => {
-    const { ref, data } = await load(t, String(req.params.assetId));
+  app.get(`${base}/:assetId/file`, guarded(f.read, async (req: Req, _p, t, s) => {
+    const { ref, data } = await load(t, s, String(req.params.assetId));
     if (data.status !== "clean") throw new ContentError(404, "NOT_FOUND", "Asset not available"); // only clean bytes are ever served
     const bytes = await store.get("clean", `${t}/${ref.id}.webp`);
     if (!bytes) throw new ContentError(404, "NOT_FOUND", "Asset not available");
@@ -95,12 +132,11 @@ export function registerAssetRoutes(app: Express, store: ObjectStore, scanner: S
   }));
 
   // Soft delete only: bytes stay in the clean zone for restore; hard purge is a separate gated job.
-  app.delete(`${base}/:assetId`, guarded("content.edit", async (req: Req, p, t) => {
-    const { ref } = await load(t, String(req.params.assetId));
-    // An asset that the draft or the live version still uses cannot be deleted: it would break the site.
-    const content = db.collection(`tenants/${t}/sites/${String(req.params.siteId)}/content`);
-    const inUse = (await Promise.all([content.doc("draft").get(), content.doc("current").get()])).some(s => Object.values((s.data()?.values ?? {}) as Record<string, unknown>).includes(ref.id));
-    if (inUse) throw new ContentError(409, "ASSET_IN_USE", "Remove the image from the content before deleting it");
+  app.delete(`${base}/:assetId`, guarded(f.write, async (req: Req, p, t, s) => {
+    const { ref, data } = await load(t, s, String(req.params.assetId));
+    if (data.status === "purged") return { assetId: ref.id, status: "purged" }; // already removed by the retention policy; keep its purge record
+    // An asset that the draft or the live version (or a feedback item) still uses cannot be deleted.
+    if (await f.inUse(t, s, ref.id)) throw new ContentError(409, "ASSET_IN_USE", f.kind === "content" ? "Remove the image from the content before deleting it" : "Remove the attachment from its item before deleting it");
     await ref.update({ status: "deleted", deletedAt: new Date().toISOString(), deletedBy: p.uid });
     return { assetId: ref.id, status: "deleted" };
   }));

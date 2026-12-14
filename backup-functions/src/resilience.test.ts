@@ -201,6 +201,25 @@ describe("backupFreshnessWatchdog failure modes", () => {
     expect(errorsOf("watchdog.storage_backup_stale")).toHaveLength(1);
     expect(logs.at(-1)?.event).toBe("watchdog.heartbeat");
   });
+  it("no vault configured: only the media transfer job is queried (behaviour unchanged)", async () => {
+    delete process.env.PAGELOOM_VAULT_TRANSFER_JOB;
+    wire({ transfer: () => json({ operations: [{ metadata: { status: "SUCCESS", endTime: hoursAgo(1) } }] }) });
+    await runBackupFreshnessWatchdog();
+    expect(calls.filter((u) => u.startsWith("https://storagetransfer.googleapis.com/"))).toHaveLength(1);
+    expect(errorsOf("watchdog.storage_backup_stale")).toEqual([]);
+  });
+  it("vault copy with only failed runs: storage stale ERROR tagged copy=vault (the existing P2 alert)", async () => {
+    process.env.PAGELOOM_VAULT_TRANSFER_JOB = "transferJobs/vault-test";
+    try {
+      wire({ transfer: (url: string) => json({ operations: [{ metadata: { status: decodeURIComponent(url).includes("vault-test") ? "FAILED" : "SUCCESS", endTime: hoursAgo(1) } }] }) });
+      await runBackupFreshnessWatchdog();
+      const stale = errorsOf("watchdog.storage_backup_stale");
+      expect(stale).toHaveLength(1);
+      expect(stale[0]?.meta).toMatchObject({ copy: "vault", reason: "no_successful_operations_found" });
+    } finally {
+      delete process.env.PAGELOOM_VAULT_TRANSFER_JOB;
+    }
+  });
   it("one alert per problem per run, and no token or secret in any log", async () => {
     wire({ gcs: () => json({}, 403), transfer: () => json({}, 403) });
     await runBackupFreshnessWatchdog();
