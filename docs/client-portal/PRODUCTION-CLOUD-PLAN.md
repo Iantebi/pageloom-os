@@ -393,3 +393,10 @@ Approved by the owner in the message containing the phrase for commit 674bc0d (s
 - Owner help button fixed locally: on the client list it opens its own help card (5 steps, he/en); inside an editor it still replays the site tour. Regression test added.
 - New guard `portal/scripts/predeploy-check.mjs` (run in the tree to be built): fails if the owner screen, the owner-only endpoint or `templates/` are missing from the tree. Rule recorded in MASTER-STATUS and OWNER-QUEUE (approval 3): the Feedback release must be built from this integrated branch, never from main alone, or it would replace the deployed owner screen.
 - Deployed revision is still portal-api-00003-chq (commit 674bc0d); everything in this section is local only.
+
+## 32. Email templates attempt (2026-12-14, approval APPROVE PORTAL PROD: EMAIL TEMPLATES)
+
+- Opened Firebase Console, Authentication, Templates for `pageloom-portal-prod` (signed in by the owner as the project's account). Result: Google shows "Email template updates are currently unavailable for this project. For assistance with template changes, contact Firebase Support." The Message field is locked; saving sender name and subject failed with "An error occurred updating the email template"; changing the template language to Hebrew did not take effect (still English after save).
+- Nothing was changed in production (verified by reload: sender not provided, English subject). No workaround was attempted: the lock is a platform control, and the locked field was not bypassed.
+- The live reset-email check was therefore not run (nothing to verify). The Hebrew texts stay in `EMAIL-TEMPLATES-HE.md`.
+- Options (owner decision): open a Firebase Support request to unlock templates for this project; or send the invitation and sign-in instructions in Hebrew ourselves (the invitation link is already copied by the owner and sent in Hebrew, see OWNER-GUIDE-HE.md); password-reset and verification mails stay in English until unlocked.
