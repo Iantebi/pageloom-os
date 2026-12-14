@@ -38,6 +38,21 @@ A plan only. Nothing here deletes data, enables a schedule, or touches productio
 
 **Legal requirement versus recommendation:** the only verified legal point here is that information at collection must state purpose, recipients, whether giving it is voluntary, the controller and the access and correction rights (official duty-to-inform page). All periods above are business recommendations; no statutory period for enquiries or approval evidence was found in the sources read.
 
+## D1 and D2: recommendation and uncertainties (2026-12-14)
+
+**D1 enquiries: recommend 12 months after the last handling activity.** For: the form promises use only to reply; shorter holding limits exposure; the Authority's amendment removed the shortened limitation period for privacy claims (official guide page), so old personal data carries lasting risk. Against: deleting an enquiry also deletes its consent evidence, so a later dispute about that person cannot be answered; 12 months may be shorter than the client wants for repeat customers. Uncertain: no statutory period for enquiries was found; whether the client or PageLoom is responsible for deletion depends on the controller question below. Do not activate: the tool is owner-run, dry run first.
+
+**D2 approval and publish-authorization records: recommend 7 years.** For: these are the evidence that the client approved and authorized publication; a seven-year horizon is commonly used for civil claims and business records. Against: they hold the approver's name and email, so keeping them longer than needed is itself a privacy cost. Uncertain: the general limitation period and any legal minimum were **not verified from an official source**; the recommendation rests on business necessity only. Option to reduce risk later: keep the signed record but redact contact details after a shorter period (needs a small change; not built).
+
+## Controller and processor information still needed for the privacy notice (not invented here)
+| Needed | From | Note |
+|---|---|---|
+| Client business: legal name, type (company, licensed dealer, exempt dealer), registration number, address, contact email for privacy requests | The client | Likely the controller of enquiry data |
+| PageLoom: legal name, type, registration number, address, contact email | Owner | Likely the technical operator (processor) |
+| Whether a written service or data-processing agreement exists or will be signed | Owner | Draft 07 is internal only |
+| Hosting providers to list | Verified below: Google Cloud (Firebase, Cloud Run, Firestore, Storage, Auth) in `europe-west1`; the site builder (its host serves the public site); GitHub (private source backups, no personal data by design); the DNS provider; an email-forwarding service for business mail | Confirm each against the real accounts before publishing |
+| Contact route and response time for access and correction requests | Owner | Draft 08 has a placeholder |
+
 ## Verified processing facts (for the notice)
 - **Where data lives:** Google Cloud project `pageloom-portal-prod`, Firestore and Cloud Run in `europe-west1`, Hosting and Auth on Google (cloud plan, sections P2a and region). Backups in the separate backup project, same region.
 - **Site builder and public site:** the site is hosted through the site-builder platform (its subdomain resolves to the builder's host); form submissions go to the Portal API, not to the builder.
