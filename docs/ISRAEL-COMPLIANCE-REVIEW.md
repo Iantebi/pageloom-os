@@ -47,3 +47,8 @@
 ## Suggested next steps that need no lawyer
 
 Read the Amendment 13 guide PDF and the Authority's Q&A on registration and DPO; read the accessibility sub-pages on the standard and the statement; locate the official Electronic Signature Law text; decide retention periods (plan in `docs/RETENTION-AND-DELETION-PLAN.md`); approve and publish draft 08 once the controller details are filled in.
+
+## Additional source checks, 2026-12-15 (secondary sources found by search; official Hebrew texts NOT read; no legal clearance)
+- **Electronic signature:** the 2001 law has simple, secure and certified signatures; evidentiary presumptions attach only to the higher tiers (identity only to certified). A simple signature, which is what a tick and button approval is, is judged on general rules of evidence, so its value rests on proof of intent: account login, the stored statement text and version, timestamps, the approval digest and audit trail. This matches what the Portal already records. A 2018 amendment reportedly eases use of simple signatures. Not verified against the official text; counsel should confirm.
+- **Website accessibility:** commonly reported baseline is WCAG 2.0 Level AA through Israeli Standard 5568 (updated 2023 toward 2.1), under the 2013 service-accessibility regulations; an accessibility statement and contact are expected on covered sites. Only an undue-burden exemption was found in search results; the small-business turnover exemption recorded earlier comes from the official guide read in the browser. Which of these applies to the client sites and to the Portal is unresolved. Real screen-reader testing is still pending (registry R10).
+- Still unread: the Amendment 13 PDF and the registration Q&A answers (registry R13 stays open).
