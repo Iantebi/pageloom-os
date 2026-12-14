@@ -354,3 +354,8 @@
 - main (4 newer commits: approval v2, compliance docs) was merged into the branch with no conflicts; full suite 47 files / 409 tests, tsc clean, secret scan clean. Dependabot branches touch only package files and are not part of this deploy.
 - One approval covers: build, Cloud Run deploy, the read-only checks, and (only if the checks show the old page still served) ONE Hosting deploy of the existing config (`firebase deploy --only hosting --project pageloom-portal-prod --config firebase.prod.json`), followed by a re-check. A failed check means an immediate rollback to `portal-api-00002-llm` and a report; nothing else is touched.
 - Phrase: `APPROVE PORTAL PROD DEPLOY: OWNER SCREEN (project=pageloom-portal-prod, API image owner-1 from commit 0ad5ed6, plus Hosting only if needed, rollback to portal-api-00002-llm on failure)`
+
+### 28.2 Pre-deploy finding (2026-12-14): approval for 0ad5ed6 NOT executed
+
+- Review before building found that `deploy/Dockerfile.api` did not copy `templates/` into the image, so `POST /api/owner/clients` (reads `../templates/<name>/schema.json`) would fail with a server error in production. It fails before any write, so nothing would have been created, but the "new client" button would not work.
+- Fix: `COPY templates ./templates` in the final stage, plus a regression test. Suite 47 files / 410 tests, tsc clean. Because this is a new commit, the earlier approval (commit 0ad5ed6) was not used; nothing was built or deployed. A new approval naming the new commit is required.

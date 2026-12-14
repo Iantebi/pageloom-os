@@ -19,5 +19,7 @@ RUN npm ci --omit=dev --no-audit --no-fund && npm install -g --no-audit --no-fun
 COPY --from=build /app/src ./src
 COPY --from=build /app/public ./public
 COPY --from=build /app/site-builder ./site-builder
+# the owner screen's "new client" reads the site templates at run time (src/onboard.ts: ../templates/<name>/schema.json)
+COPY templates ./templates
 USER node
 CMD ["tsx", "src/server.ts"]

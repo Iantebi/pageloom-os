@@ -88,6 +88,13 @@ describe("permissions and isolation", () => {
   });
 });
 
+describe("production image", () => {
+  it("ships the site templates that /api/owner/clients reads at run time (else new client would fail in the container)", () => {
+    expect(readFileSync(new URL("../deploy/Dockerfile.api", import.meta.url), "utf8")).toMatch(/^COPY templates \.\/templates\s*$/m);
+    expect(readFileSync(new URL("../.dockerignore", import.meta.url), "utf8")).not.toMatch(/^\/?templates/m);
+  });
+});
+
 describe("panel code", () => {
   const owner_js = readFileSync(new URL("../public/owner.js", import.meta.url), "utf8"), app_js = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   it("builds the invitation link from the page's own origin and encodes the token", () => { expect(inviteLink("https://portal.pageloom.co.il", "a_b-c")).toBe("https://portal.pageloom.co.il/?invite=a_b-c"); });
