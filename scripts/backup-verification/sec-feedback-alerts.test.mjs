@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { isolatedEnv, assertStubResolves } from "./lib/test-sandbox.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "..", "ops", "feedback-alerts.sh");
-const CH = "projects/pageloom-os-production/notificationChannels/123456";
+const CH = "projects/pageloom-portal-prod/notificationChannels/123456";
 
 // Flags: sub, app (a policy with that display name exists). Every policy JSON passed to `create` is copied to $STUB_DIR/created-N.json.
 const STUB = `#!/usr/bin/env bash
@@ -19,18 +19,18 @@ echo "$*" >> "$STUB_DIR/calls"
 case "$*" in
   "--version") echo stub ;;
   "config get-value account") echo alerts-test@example.invalid ;;
-  "projects describe pageloom-os-production"*) echo pageloom-os-production ;;
+  "projects describe pageloom-portal-prod"*) echo pageloom-portal-prod ;;
   "alpha monitoring channels list"*) printf '${CH}\\tPageLoom email\\n' ;;
   "alpha monitoring channels describe ${CH}"*) echo email ;;
   "alpha monitoring channels describe"*) echo webhook ;;
-  "alpha monitoring policies list"*"round submitted"*) [[ -f "$STUB_DIR/sub" ]] && echo projects/pageloom-os-production/alertPolicies/1 ;;
-  "alpha monitoring policies list"*"final approval"*) [[ -f "$STUB_DIR/app" ]] && echo projects/pageloom-os-production/alertPolicies/2 ;;
+  "alpha monitoring policies list"*"round submitted"*) [[ -f "$STUB_DIR/sub" ]] && echo projects/pageloom-portal-prod/alertPolicies/1 ;;
+  "alpha monitoring policies list"*"final approval"*) [[ -f "$STUB_DIR/app" ]] && echo projects/pageloom-portal-prod/alertPolicies/2 ;;
   "alpha monitoring policies create"*)
     f=""; for a in "$@"; do case "$a" in --policy-from-file=*) f="\${a#--policy-from-file=}" ;; esac; done
     n=$(ls "$STUB_DIR" | grep -c '^created-'); cp "$f" "$STUB_DIR/created-$n.json"
     if grep -q round_submitted "$f"; then touch "$STUB_DIR/sub"; else touch "$STUB_DIR/app"; fi ;;
-  "alpha monitoring policies delete projects/pageloom-os-production/alertPolicies/1"*) rm -f "$STUB_DIR/sub" ;;
-  "alpha monitoring policies delete projects/pageloom-os-production/alertPolicies/2"*) rm -f "$STUB_DIR/app" ;;
+  "alpha monitoring policies delete projects/pageloom-portal-prod/alertPolicies/1"*) rm -f "$STUB_DIR/sub" ;;
+  "alpha monitoring policies delete projects/pageloom-portal-prod/alertPolicies/2"*) rm -f "$STUB_DIR/app" ;;
   *) echo "stub: unexpected gcloud $*" >&2; exit 99 ;;
 esac
 `;
@@ -69,6 +69,16 @@ test("dry run without a channel lists the email channels, previews both policies
   done(dir);
 });
 
+test("only the Portal project (default) or the OS project is accepted; anything else aborts before any gcloud call", async () => {
+  const dir = sandbox();
+  const r = await alerts(dir, ["--project", "some-client-project"]);
+  assert.notEqual(r.code, 0); assert.match(r.out, /--project must be/);
+  assert.doesNotMatch(r.calls, /monitoring/);
+  const ok = await alerts(dir, []);
+  assert.match(ok.out, /pageloom-portal-prod/);
+  done(dir);
+});
+
 test("--execute without a channel aborts before changing anything", async () => {
   const dir = sandbox();
   const r = await alerts(dir, ["--execute"]);
@@ -83,7 +93,7 @@ test("a channel of another project, a malformed one, or one that is not email is
     const r = await alerts(dir, ["--execute", "--channel", bad]);
     assert.notEqual(r.code, 0, bad); assert.match(r.out, /must look like/);
   }
-  const hook = await alerts(dir, ["--execute", "--channel", "projects/pageloom-os-production/notificationChannels/999"]);
+  const hook = await alerts(dir, ["--execute", "--channel", "projects/pageloom-portal-prod/notificationChannels/999"]);
   assert.notEqual(hook.code, 0); assert.match(hook.out, /not an existing email channel/);
   assert.doesNotMatch(readFileSync(join(dir, "calls"), "utf8"), MUTATING);
   done(dir);
@@ -115,8 +125,8 @@ test("--remove deletes exactly the two policies, and does nothing when they are 
   const dir = sandbox(["sub", "app"]);
   const r = await alerts(dir, ["--remove", "--execute"]);
   assert.equal(r.code, 0, r.out);
-  assert.match(r.calls, /policies delete projects\/pageloom-os-production\/alertPolicies\/1/);
-  assert.match(r.calls, /policies delete projects\/pageloom-os-production\/alertPolicies\/2/);
+  assert.match(r.calls, /policies delete projects\/pageloom-portal-prod\/alertPolicies\/1/);
+  assert.match(r.calls, /policies delete projects\/pageloom-portal-prod\/alertPolicies\/2/);
   assert.ok(!existsSync(join(dir, "sub")) && !existsSync(join(dir, "app")));
   const none = await alerts(dir, ["--remove", "--execute"]);
   assert.match(none.out, /not present, nothing to remove/);

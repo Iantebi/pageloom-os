@@ -23,7 +23,7 @@ describe("CI secret scanner", () => {
   });
   it("the portal tree itself is clean, and the CI template is pinned and secret-free", () => {
     expect(scanDir(root)).toEqual([]);
-    const ci = readFileSync(new URL("../ci/portal-ci.yml", import.meta.url), "utf8");
+    const ci = readFileSync(new URL("../ci/portal-ci.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n"); // normalise: a Windows (CRLF) checkout must pass too
     for (const line of ci.split("\n").filter(l => /uses:/.test(l))) expect(line).toMatch(/@[0-9a-f]{40}/); // every action pinned by SHA
     expect(ci).toContain("permissions:\n  contents: read"); expect(ci).not.toMatch(/secrets\./);
   });

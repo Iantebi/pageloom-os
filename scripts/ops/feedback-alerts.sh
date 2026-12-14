@@ -6,13 +6,16 @@
 #   {"severity":"NOTICE","event":"feedback.approved","tenantId","siteId","rounds","at"}      (no names, emails or digests)
 #
 # PRODUCTION-CHANGING (Monitoring). Approval: APPROVE PRODUCTION MONITORING: FEEDBACK ALERTS
-# Usage: feedback-alerts.sh [--execute] [--channel projects/<project>/notificationChannels/<id>]   dry run by default
+# Usage: feedback-alerts.sh [--project pageloom-portal-prod] [--execute] [--channel projects/<project>/notificationChannels/<id>]   dry run by default
 #        feedback-alerts.sh --remove [--execute]                                                    undo: delete the two policies
 # Without --channel the script only LISTS the project's email channels (read-only) so you can pick one; --execute needs --channel.
 # Safe to run twice: a policy that already exists (same display name) is skipped. Policies live in the project's alerting setup
 # and are only useful once the Portal that writes the log lines is deployed.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../iam/h2-common.sh"
+# The Feedback log lines are written by the Portal, which runs in the Portal project, so alerts belong there (not in the OS project that
+# h2-common.sh defaults to). Only these two projects are accepted.
+PROJECT="pageloom-portal-prod"
 
 NAME_SUBMITTED="PageLoom Feedback - round submitted"
 NAME_APPROVED="PageLoom Feedback - final approval"
@@ -21,11 +24,13 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --execute) EXECUTE=true ;;
     --remove) REMOVE=true ;;
+    --project) [[ $# -ge 2 ]] || { echo "--project needs a value" >&2; exit 2; }; PROJECT="$2"; shift ;;
     --channel) [[ $# -ge 2 ]] || { echo "--channel needs a value" >&2; exit 2; }; CHANNEL="$2"; shift ;;
-    *) echo "usage: $0 [--execute] [--channel projects/<project>/notificationChannels/<id>] | --remove [--execute]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--project pageloom-portal-prod|pageloom-os-production] [--execute] [--channel projects/<project>/notificationChannels/<id>] | --remove [--execute]" >&2; exit 2 ;;
   esac
   shift
 done
+case "$PROJECT" in pageloom-portal-prod|pageloom-os-production) ;; *) echo "ABORT: --project must be pageloom-portal-prod or pageloom-os-production" >&2; exit 2 ;; esac
 $EXECUTE || echo "### DRY RUN - nothing is changed. ###"
 preflight
 

@@ -1,0 +1,38 @@
+# Base44 backup coverage and onboarding plan
+
+Status as verified on 2026-12-14 (read-only inspection of the private backup repos). Generic on purpose: apps are labelled B1-B8 by role; the private inventory maps labels to apps. No credentials were created and no schedule was enabled for this plan. Procedure: [BACKUP-OPERATIONS.md](BACKUP-OPERATIONS.md).
+
+## Verified coverage
+
+| Label | Role (confirm in the private inventory) | Source snapshot | Daily workflow | Last result | Entity data export |
+|---|---|---|---|---|---|
+| B1 | Internal master app | yes (2026-12-10) | **running** | success 2026-12-13 after the config fix; freshness green | partly (lead-form Sheets backup, per earlier work); not uniform |
+| B2 | Client discovery app (holds client records) | yes | none | n/a | **no** |
+| B3 | Client onboarding app (holds client records) | yes | none | n/a | **no** |
+| B4 | Live pilot client site | yes | present, **manually disabled** | last success 2026-12-10 | n/a (site) |
+| B5 | Pilot client panel app | yes | none | n/a | **no** |
+| B6 | Client site | yes | none | n/a | n/a |
+| B7 | Client site | yes | none | n/a | n/a |
+| B8 | Copy or prototype app | yes | none | n/a | n/a |
+
+Snapshots are one-time (2026-12-10). Only B1 is refreshed daily. Source backups contain code and public media only; database records, user files, secrets and connector tokens are not exported (see the register in [PLATFORM-INDEPENDENCE.md](PLATFORM-INDEPENDENCE.md)).
+
+## Prioritized onboarding plan (nothing below has been started)
+
+| Priority | Apps | Why first | Owner actions needed | Claude can prepare |
+|---|---|---|---|---|
+| 1 | B4 (live pilot site) | The Feedback loader tag will be added to this site; a refreshed backup must exist before any change and after each publish | Read-only, one-app Base44 token set in the repo secret; decision to re-enable the disabled workflows | Verify run, freshness check, restore note |
+| 1 | B2, B3 (apps holding client records) | They hold real client records that a source backup does not cover | Token each; decide the entity-data export design (format, private location) | A generic entity-export design (JSON/CSV, private store, record counts) for approval |
+| 2 | B5 (pilot client panel) | Pilot dependency | Token | Same kit |
+| 2 | B6, B7 (client sites) | Source-only value, low change rate | Token each | Same kit |
+| 3 | B8 (copy) | Confirm it is still needed; delete the repo only on the owner's say | Decision | none |
+
+Per app, about 10 minutes: `scripts/backup-onboard/onboard.sh` (repo exists already), owner sets `BASE44_READONLY_TOKEN` in their own terminal, then `verify.sh`; then the daily and freshness workflows are enabled. Never reuse an owner or admin token.
+
+## Gaps (documented, not fixed)
+
+1. Entity data has no uniform scheduled export (B2, B3, B5 first).
+2. Freshness failures reach the owner only through GitHub failure email; no independent dead-man's-switch (optional free check service needs an approval to create).
+3. Six repos have no workflow at all; one is disabled by hand. Enabling any schedule needs approval (CLAUDE.md approval gate).
+4. Runner-minute use for eight daily jobs is an estimate (about 1,000 minutes a month) and should fit a free private-repo allowance; not verified against the account's plan.
+5. A restore of one backup into a clean folder was rehearsed for the earlier snapshots; each newly enabled app needs its own `verify.sh` run.

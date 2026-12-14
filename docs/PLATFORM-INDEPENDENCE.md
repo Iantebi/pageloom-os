@@ -82,3 +82,20 @@ anything that is proprietary and new. Keep this document and the root `CLAUDE.md
 6. Record every Base44-only dependency in the register above.
 7. Restore note: how to rebuild from the backup repo (copy `daily/`, `npm ci`, `npm run build`, re-create secrets and connectors).
 8. Add the project to `docs/MASTER-STATUS.md` and, after each publish, refresh the backup.
+
+## 8. Verified capabilities versus assumptions (2026-12-14)
+
+| Claim | Status | Basis |
+|---|---|---|
+| Base44 source of each app is held in a private PageLoom GitHub repo | **Verified** | Read-only listing: eight private repos in the organization |
+| Source can be restored and built outside Base44 | **Verified** for the rehearsed snapshots (copy, install, build) | Backup kit `verify.sh`; runbook 2026-12-10 |
+| One app has a working daily backup with a green freshness check | **Verified** | Run and freshness check succeeded 2026-12-13 |
+| The other seven apps are backed up daily | **Not true**: one-time snapshots only | BACKUP-COVERAGE-PLAN |
+| Entity data (records) is exported on a schedule | **Not verified / not in place** for the apps holding client records | BACKUP-COVERAGE-PLAN |
+| Feedback and the Portal run without Base44 | **Verified** locally on emulators and live with dummy data in the production Portal project (older build) | Tests; INDEPENDENCE-PROOF.md; PRODUCTION-CLOUD-PLAN section 21 |
+| The Feedback module works on a real Base44 page with its real security settings | **Assumed**: only a dummy page was checked | Integration standard, limits |
+| Firestore data can be restored | **Verified** (drill 2026-12-10, plus tenant backup/restore live E4 9/9) | Runbook; PRODUCTION-CLOUD-PLAN |
+| Users, passwords and connector tokens move with an exported app | **No**: not exportable | Register (section 3) |
+| Hosting, custom domain and SSL move with the source | **No**: re-created on the new host; DNS is owned by PageLoom | Register |
+| Moving the backend off Firebase is a configuration change | **No**: a port of the data layer | Section 4 |
+| The cost of running independently is as estimated | **Assumed**: estimates, no invoice yet | ACTIVATION-PLAN section 4 |
