@@ -7,7 +7,7 @@ let api: Awaited<ReturnType<typeof startServer>>;
 let owner: U, adminA: U, adminB: U, a1: U, a2: U, a3: U, off: U, cB: U;
 const FB = (t: string) => `/api/tenants/${t}/sites/main/feedback`;
 const code = (r: { body: any }) => r.body?.error?.code;
-const approve = (u: U, t = "tA") => api.call(u.token, "POST", `${FB(t)}/approval`, { confirm: true, statementVersion: "1" });
+const approve = (u: U, t = "tA") => api.call(u.token, "POST", `${FB(t)}/approval`, { confirm: true, statementVersion: "2" });
 const designate = (u: U, uids: string[], t = "tA") => api.call(u.token, "PUT", `${FB(t)}/approvers`, { uids });
 
 beforeAll(async () => {

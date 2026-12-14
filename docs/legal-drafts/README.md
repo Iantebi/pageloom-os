@@ -1,5 +1,7 @@
 # Legal drafts (NOT in force, NOT legal advice)
 
+**Update 2026-12-14:** the owner decided not to pursue external legal review now. These drafts are kept for internal use only and are not shown at final approval. The approval screen uses the short statement version 2 and a separate publish authorization; see `docs/ISRAEL-COMPLIANCE-REVIEW.md` for unresolved risks.
+
 Working drafts for counsel and the owner to edit, replace or discard. **Nothing here is adopted, shown to a client, or built into the product.** Nothing here is legal clearance. Wording in `[brackets]` is a placeholder or a decision for the owner or counsel. Each draft states which facts come from the product (checked in the code on 2026-12-14) and which points are open.
 
 Written in friendly Hebrew for customers, with a one-line English summary on top. The approved approval-statement wording (version 1) is not changed by these drafts; see `docs/ACTIVATION-PLAN.md` section 5 and `docs/LEGAL-REVIEW-PACKAGE.md`.

@@ -35,7 +35,7 @@ export function inReviewScope(path: string, tenantId: string, siteId: string): b
   const prefix = `/tenants/${tenantId}/sites/${siteId}/feedback`;
   if (path !== prefix && !path.startsWith(prefix + "/")) return false;
   const rest = path.slice(prefix.length);
-  return !(rest === "/approval" || rest.startsWith("/review-session"));
+  return !(rest === "/approval" || rest === "/publish-authorization" || rest.startsWith("/review-session"));
 }
 
 export type ReviewResult = { ok: true; principal: Principal & { review: { tenantId: string; siteId: string } } } | { ok: false };

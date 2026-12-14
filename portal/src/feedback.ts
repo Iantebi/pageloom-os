@@ -19,12 +19,25 @@ import type { Principal } from "./types.js";
  * Free text is plain text: it must be rendered with textContent, never as HTML.
  */
 export const FEEDBACK_LIMITS = { maxRounds: 2, maxItemsPerRound: 500, maxAttachmentsPerItem: 5 } as const;
-export const APPROVAL_STATEMENT_VERSION = "1";
-/** What the client confirms when approving (statement version 1). Shown in the UI and written into the exported record. */
-export const APPROVAL_STATEMENT = {
-  he: "אני מאשר/ת שעברתי על האתר, שכל הבקשות שלי בסבבי התיקונים שנפתחו טופלו או הוכרעו, ושהאתר מאושר בגרסתו הנוכחית. לאחר האישור לא ייפתחו סבבי תיקונים נוספים במסגרת ההסכם.",
-  en: "I confirm that I have reviewed the website, that my requests in the revision rounds that were opened were handled or settled, and that the website is approved in its current version. No further revision rounds will be opened under the agreement after approval."
+/** Approval statements by version. Version 1 is kept so records approved under it still verify; new approvals use the current version. Shown in the UI and written (exact text) into the record. */
+export const APPROVAL_STATEMENTS = {
+  "1": { he: "אני מאשר/ת שעברתי על האתר, שכל הבקשות שלי בסבבי התיקונים שנפתחו טופלו או הוכרעו, ושהאתר מאושר בגרסתו הנוכחית. לאחר האישור לא ייפתחו סבבי תיקונים נוספים במסגרת ההסכם.", en: "I confirm that I have reviewed the website, that my requests in the revision rounds that were opened were handled or settled, and that the website is approved in its current version. No further revision rounds will be opened under the agreement after approval." },
+  "2": {
+    he: "אני מאשר/ת שעברתי על האתר ושהוא מאושר בגרסתו הנוכחית, ושהבקשות שלי בסבבי התיקונים טופלו או הוכרעו. לאחר האישור לא ייפתחו סבבי תיקונים נוספים. אישור זה אינו מאשר פרסום; ההרשאה לפרסם ניתנת בנפרד. PageLoom ממשיכה לתקן טעויות שלה.",
+    en: "I confirm that I have reviewed the website and approve it in its current version, and that my requests in the revision rounds were handled or settled. No further revision rounds will be opened after approval. This approval does not authorize publishing; that is given separately. PageLoom remains responsible for fixing its own mistakes."
+  }
 } as const;
+export const APPROVAL_STATEMENT_VERSION = "2";
+export const APPROVAL_STATEMENT = APPROVAL_STATEMENTS[APPROVAL_STATEMENT_VERSION];
+/** Separate, later authorization to connect the domain and publish. Approving the website never implies it. */
+export const PUBLISH_STATEMENT_VERSION = "1";
+export const PUBLISH_STATEMENT = {
+  he: "אני מאשר/ת ל-PageLoom לחבר את הדומיין ולפרסם את האתר בגרסה שאושרה.",
+  en: "I authorize PageLoom to connect the domain and publish the website in the version that was approved."
+} as const;
+/** Tamper-evidence digest. Version 1: tenant, site, rounds, version. Version 2 and later also covers the exact statement text. */
+export const approvalDigest = (t: string, s: string, record: unknown, version: string) =>
+  createHash("sha256").update(JSON.stringify(version === "1" ? { t, s, record, statementVersion: version } : { t, s, record, statementVersion: version, statement: APPROVAL_STATEMENTS[version as "2"] ?? null })).digest("hex");
 
 /** Notification when a client submits a round. Default: one structured log line (the log-based alert to the existing email channel picks it up). Never fails the submit. */
 export type RoundSubmittedEvent = { tenantId: string; siteId: string; round: number; items: number; at: string };
@@ -65,6 +78,7 @@ const openInput = z.object({ siteVersion: clean(64).pipe(z.string().min(1)), sco
 const statusInput = z.object({ status: z.enum(["new", "in_progress", "done", "needs_clarification", "out_of_scope"]), note: clean(300).optional() }).strict()
   .refine(v => v.status !== "out_of_scope" || !!v.note, { message: "NOTE_REQUIRED" });
 const approveInput = z.object({ confirm: z.literal(true), statementVersion: z.literal(APPROVAL_STATEMENT_VERSION) }).strict();
+const publishInput = z.object({ confirm: z.literal(true), statementVersion: z.literal(PUBLISH_STATEMENT_VERSION) }).strict();
 
 type RoundStatus = "open" | "submitted" | "in_progress" | "completed";
 interface Round { number: number; status: RoundStatus; siteVersion: string; scopeNote: string | null; openedBy: string; openedAt: string; nextNumber: number; itemCount: number; submittedAt?: string; submittedBy?: string; itemsHash?: string; completedAt?: string; completedBy?: string }
@@ -90,6 +104,7 @@ async function txn<T>(fn: (tx: FirebaseFirestore.Transaction) => Promise<T>): Pr
 const base = (t: string, s: string) => `tenants/${t}/feedback/${s}`;
 const roundRef = (t: string, s: string, n: number) => db.doc(`${base(t, s)}/rounds/${n}`);
 const approvalRef = (t: string, s: string) => db.doc(`${base(t, s)}/approval/final`);
+const publishRef = (t: string, s: string) => db.doc(`${base(t, s)}/approval/publish`);
 const now = () => new Date().toISOString();
 const notFound = () => new ContentError(404, "NOT_FOUND", "Not found");
 
@@ -109,7 +124,8 @@ export async function getFeedback(t: string, s: string, p?: Principal) {
   const fb = (await db.doc(base(t, s)).get()).data() as FbSite | undefined;
   const rounds = (await db.collection(`${base(t, s)}/rounds`).orderBy("number").get()).docs.map(d => summary(d.data() as Round));
   const approval = (await approvalRef(t, s).get()).data();
-  return { reviewOrigins: Array.isArray(origins) ? origins.filter((o): o is string => typeof o === "string") : [], maxRounds: fb?.maxRounds ?? FEEDBACK_LIMITS.maxRounds, roundsOpened: fb?.roundsOpened ?? 0, rounds, approversSet: designated.length > 0, canApprove: !!p && p.role === "client" && designated.includes(p.uid), approval: approval ? { approvedAt: approval.approvedAt, statementVersion: approval.statementVersion, digest: approval.digest } : null };
+  const publish = (await publishRef(t, s).get()).data();
+  return { publishAuthorization: publish ? { authorizedAt: publish.authorizedAt } : null, reviewOrigins: Array.isArray(origins) ? origins.filter((o): o is string => typeof o === "string") : [], maxRounds: fb?.maxRounds ?? FEEDBACK_LIMITS.maxRounds, roundsOpened: fb?.roundsOpened ?? 0, rounds, approversSet: designated.length > 0, canApprove: !!p && p.role === "client" && designated.includes(p.uid), approval: approval ? { approvedAt: approval.approvedAt, statementVersion: approval.statementVersion, digest: approval.digest } : null };
 }
 
 /** Staff opens round n. Round 1 any time; round n+1 only after round n is completed; never beyond maxRounds; never after approval. */
@@ -267,12 +283,32 @@ export async function approve(t: string, s: string, p: Principal, body: unknown)
     for (let n = 1; n <= fb.roundsOpened; n++) rounds.push(((await tx.get(roundRef(t, s, n))).data() as Round));
     if (rounds.at(-1)?.status !== "completed") throw new ContentError(409, "ROUNDS_NOT_COMPLETED", "The latest round must be completed first");
     const record = rounds.map(r => ({ number: r.number, siteVersion: r.siteVersion, itemCount: r.itemCount, itemsHash: r.itemsHash ?? "", completedAt: r.completedAt ?? "" }));
+    const revisionHistory = rounds.map(r => ({ number: r.number, siteVersion: r.siteVersion, openedAt: r.openedAt, submittedAt: r.submittedAt ?? "", completedAt: r.completedAt ?? "", itemCount: r.itemCount }));
     const approvedAt = now();
-    const digest = createHash("sha256").update(JSON.stringify({ t, s, record, statementVersion: APPROVAL_STATEMENT_VERSION })).digest("hex");
-    tx.create(approvalRef(t, s), { approvedBy: p.uid, approverName: who.name, approverEmail: who.email, role: p.role, approvedAt, statementVersion: APPROVAL_STATEMENT_VERSION, rounds: record, digest });
+    const digest = approvalDigest(t, s, record, APPROVAL_STATEMENT_VERSION);
+    tx.create(approvalRef(t, s), { approvedBy: p.uid, approverName: who.name, approverEmail: who.email, role: p.role, approvedAt, statementVersion: APPROVAL_STATEMENT_VERSION, statementText: APPROVAL_STATEMENT, siteVersion: rounds.at(-1)?.siteVersion ?? "", revisionHistory, rounds: record, digest });
     return { approvedAt, digest, rounds: record.length };
   });
   await audit({ actorUid: p.uid, tenantId: t, action: "feedback.approved", outcome: "allowed", detail: { siteId: s, digest: r.digest } });
   try { await approvalNotifier({ tenantId: t, siteId: s, rounds: r.rounds, at: r.approvedAt }); } catch { /* a failed notification must never undo or fail a recorded approval */ }
+  return r;
+}
+
+/** Authorization to connect the domain and publish: a separate, later, create-only record by a designated approver, tied to the approval's digest and the approved site version. Never implied by the approval. */
+export async function authorizePublish(t: string, s: string, p: Principal, body: unknown) {
+  publishInput.parse(body);
+  const who = await identityOf(p.uid);
+  const r = await txn(async tx => {
+    const designated = approverUids((await tx.get(db.doc(`tenants/${t}`))).data());
+    if (!designated.length) throw new ContentError(409, "NO_APPROVER_SET", "No approver has been designated for this site yet");
+    if (!designated.includes(p.uid)) throw new ContentError(403, "NOT_AN_APPROVER", "Only a designated approver can authorize publishing");
+    const ap = (await tx.get(approvalRef(t, s))).data();
+    if (!ap) throw new ContentError(409, "NOT_APPROVED", "The website must be approved first");
+    if ((await tx.get(publishRef(t, s))).exists) throw new ContentError(409, "ALREADY_AUTHORIZED", "Publishing was already authorized");
+    const authorizedAt = now();
+    tx.create(publishRef(t, s), { authorizedBy: p.uid, authorizerName: who.name, authorizerEmail: who.email, role: p.role, authorizedAt, statementVersion: PUBLISH_STATEMENT_VERSION, statementText: PUBLISH_STATEMENT, siteVersion: ap.siteVersion ?? "", approvalDigest: ap.digest });
+    return { authorizedAt };
+  });
+  await audit({ actorUid: p.uid, tenantId: t, action: "feedback.publish_authorized", outcome: "allowed", detail: { siteId: s } });
   return r;
 }
