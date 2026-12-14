@@ -20,6 +20,22 @@ const D = {
     err: { UNAUTHENTICATED: "Session expired. Please sign in again.", VERSION_CONFLICT: "Someone else updated the draft. Reload to continue.", TOO_LONG: "The text is too long.", FORBIDDEN_CHARACTERS: "The characters < and > and control characters are not allowed.", INVALID_LINK: "Links must start with https://, mailto: or tel:.", EDITING_DISABLED: "Editing is temporarily disabled. Please contact support.", PROTECTED_FIELD: "This field is protected.", MISSING_REQUIRED: "Fill in all required fields before publishing.", INVALID_ASSET: "That image is not available. Please upload it again.", TOO_MANY_OPEN_UPLOADS: "Too many uploads in progress. Try again shortly.", QUOTA_EXCEEDED: "Storage quota reached.", UPLOAD_NETWORK: "The upload could not reach storage. Check your connection and try again.", UPLOAD_REJECTED: "Storage rejected the file. Try another file or try again.", TOO_LARGE: "File too large (max 5MB).", UNSUPPORTED_TYPE: "Unsupported file type. Use JPG, PNG or WebP.", INVALID_IMAGE: "The image could not be read.", TOO_MANY_PIXELS: "The image resolution is too large.", ANIMATED: "Animated images are not supported.", INFECTED: "The file was blocked for security reasons.", SCAN_FAILED: "The security check is unavailable right now. Try again later.", FORBIDDEN: "You are not allowed to do that.", NOT_FOUND: "Item not found.", INVALID_INVITATION: "The invitation is not valid or was already used.", GENERIC: "Something went wrong. Try again, and contact support if it persists." },
   },
 };
+Object.assign(D.he, {
+  ownTitle: "ניהול לקוחות", ownCount: "מספר לקוחות", ownClients: "הלקוחות שלי", ownEmpty: "עדיין אין לקוחות. הקם את הלקוח הראשון בטופס שמתחת.", ownNewTitle: "הקמת לקוח חדש",
+  ownName: "שם הלקוח", ownEmailInv: "אימייל הלקוח (לקישור ההזמנה)", ownTemplate: "תבנית האתר", tplLanding: "דף נחיתה בסיסי", tplDear: "DEAR · RA · MONA", ownSiteUrl: "כתובת האתר של הלקוח (לא חובה)",
+  ownSiteUrlHint: "רק האתר הזה יוכל לשלוח פניות מטופס יצירת הקשר.", ownCreate: "הקם לקוח וצור הזמנה", ownCreated: "הלקוח הוקם. הקישור להזמנה מוצג בראש הדף.",
+  ownInviteShown: "קישור ההזמנה מוצג פעם אחת ואינו נשלח במייל. העתק אותו ושלח ללקוח בעצמך.", ownCopy: "העתקת הקישור", ownCopied: "הועתק", ownCopyManual: "סמן והעתק ידנית", ownExpires: "תקף עד",
+  stActive: "פעיל", stProvisioning: "בהקמה", editOpen: "עריכה פתוחה", editFrozen: "עריכה מוקפאת", pubYes: "פורסם", pubNo: "טרם פורסם", ownSites: "אתרים",
+  ownOpen: "פתח עורך", ownFreeze: "הקפא עריכה", ownUnfreeze: "שחרר עריכה", ownNewInvite: "הזמנה חדשה", ownMakeInvite: "צור קישור הזמנה", ownBack: "חזרה לרשימת הלקוחות",
+});
+Object.assign(D.en, {
+  ownTitle: "Client management", ownCount: "Clients", ownClients: "My clients", ownEmpty: "No clients yet. Create the first one with the form below.", ownNewTitle: "Create a new client",
+  ownName: "Client name", ownEmailInv: "Client email (for the invitation link)", ownTemplate: "Site template", tplLanding: "Basic landing page", tplDear: "DEAR · RA · MONA", ownSiteUrl: "Client's website address (optional)",
+  ownSiteUrlHint: "Only this site may send enquiries from its contact form.", ownCreate: "Create client and invitation", ownCreated: "Client created. The invitation link is shown at the top.",
+  ownInviteShown: "The invitation link is shown once and is not emailed. Copy it and send it to the client yourself.", ownCopy: "Copy link", ownCopied: "Copied", ownCopyManual: "Select and copy manually", ownExpires: "Valid until",
+  stActive: "Active", stProvisioning: "Being set up", editOpen: "Editing open", editFrozen: "Editing frozen", pubYes: "Published", pubNo: "Not published yet", ownSites: "Sites",
+  ownOpen: "Open editor", ownFreeze: "Freeze editing", ownUnfreeze: "Unfreeze editing", ownNewInvite: "New invitation", ownMakeInvite: "Create invitation link", ownBack: "Back to the client list",
+});
 export let lang = localStorage.getItem("lang") === "en" ? "en" : "he";
 export const t = k => D[lang][k] ?? k;
 export const errText = code => D[lang].err[code] ?? D[lang].err.GENERIC;

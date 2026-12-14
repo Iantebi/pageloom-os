@@ -62,7 +62,10 @@ export async function meHandler(req: Req, res: Response) {
     const t = await db.doc(`tenants/${id}`).get();
     if (!t.exists) continue;
     const sites = (await db.collection(`tenants/${id}/sites`).get()).docs.map(d => d.id);
-    tenants.push({ id, name: String(t.data()!.name ?? id), sites });
+    // status of each site (never content): has anything been published yet? Used by the owner's client list.
+    const publishedSites: string[] = [];
+    for (const s of sites) if ((await db.doc(`tenants/${id}/sites/${s}/content/current`).get()).exists) publishedSites.push(s);
+    tenants.push({ id, name: String(t.data()!.name ?? id), sites, publishedSites, status: String(t.data()!.status ?? "active"), editingDisabled: t.data()!.editingDisabled === true });
   }
   res.json({ data: { uid: p.uid, role: p.role, mfaRequired: !p.mfaOk, tenants } });
 }

@@ -2,6 +2,7 @@ import { applyLang, errText, fieldGroup, fieldHelp, fieldLabel, lang, t, toggleL
 import * as A from "/auth-client.js";
 import { draftState } from "/status.js";
 import { createPreview } from "/preview.js";
+import { renderOwnerHome } from "/owner.js";
 
 // Security: the ID token lives in memory only (never localStorage), and every user-supplied value is
 // rendered with textContent or property assignment - no HTML-string injection anywhere in this file.
@@ -36,14 +37,14 @@ function chrome() {
   document.title = "PageLoom";
 }
 $("lang").addEventListener("click", () => { toggleLang(); me ? renderApp() : renderLogin(); });
-$("logout").addEventListener("click", async () => { await A.logout(); me = null; current = null; renderLogin(); });
+$("logout").addEventListener("click", async () => { await A.logout(); me = null; current = null; ownerNotice = null; renderLogin(); });
 $("help").addEventListener("click", () => { localStorage.removeItem("tourDone"); renderApp(); });
 
 let inviteToken = new URLSearchParams(location.search).get("invite");
 if (inviteToken) history.replaceState(null, "", location.pathname); // keep the invitation token out of history and referrers
 
 async function enterApp() {
-  let claimErr = null;
+  let claimErr = null; ownerNotice = null; // a one-time invitation link never survives a sign-out/sign-in
   if (inviteToken) { try { await api("POST", "/api/invitations/claim", { token: inviteToken }); } catch (e) { if (e.message === "UNAUTH") return; claimErr = e.code; } inviteToken = null; }
   try { me = await api("GET", "/api/me"); }
   catch (e) {
@@ -128,15 +129,26 @@ function renderMfaEnroll() {
   main.append(card);
 }
 
+let ownerNotice = null; // the one-time invitation link of a just-created client; dropped when the owner leaves the list
+async function ownerRefresh(notice) {
+  me = await api("GET", "/api/me"); ownerNotice = notice ?? null; renderApp();
+}
+function renderOwner() {
+  const [title, ...rest] = renderOwnerHome({ me, api, h, banner, main, say, onOpen: s => { ownerNotice = null; current = s; renderApp(); }, refresh: ownerRefresh });
+  main.append(title, ...(ownerNotice ? [ownerNotice] : []), ...rest);
+}
+
 function sitesOf(me) { return me.tenants.flatMap(tn => tn.sites.map(s => ({ tenantId: tn.id, tenantName: tn.name, siteId: s }))); }
 
 function renderApp() {
   applyLang(); chrome(); main.replaceChildren();
   if (me.mfaRequired) { renderMfaEnroll(); return; }
   const sites = sitesOf(me);
+  if (me.role === "owner" && !current) { renderOwner(); return; } // the owner starts on the client list, also when there are no clients yet
   if (!sites.length) { main.append(banner("error", t("noSites"))); return; }
   if (!current) current = sites[0];
   const children = [];
+  if (me.role === "owner") children.push(h("div", { class: "row" }, h("button", { type: "button", class: "ghost", onclick: () => { current = null; renderApp(); } }, t("ownBack"))));
   if (!localStorage.getItem("tourDone")) children.push(h("section", { class: "card tour", "aria-labelledby": "tourH" }, h("h2", { id: "tourH" }, t("tourTitle")), h("ol", {}, ["tour1", "tour2", "tour3", "tour4"].map(k => h("li", {}, t(k)))), h("button", { type: "button", onclick: ev => { localStorage.setItem("tourDone", "1"); ev.target.closest("section").remove(); } }, t("gotIt"))));
   if (sites.length > 1) {
     const sel = h("select", { id: "siteSel", onchange: ev => { current = sites[Number(ev.target.value)]; loadSite(); } }, sites.map((s, i) => h("option", { value: String(i), selected: s === current }, `${s.tenantName} — ${s.siteId}`)));

@@ -12,6 +12,7 @@ import type { UploadSlots } from "./upload-url.js";
 import { claimInvitation, createInvitation } from "./invitations.js";
 import { DEFAULT_LIMITS, rateLimit, type LimitName, type Limits } from "./rate-limit.js";
 import { provisionTenant } from "./tenants.js";
+import { onboardClient, TEMPLATES } from "./onboard.js";
 import { listEnquiries, registerEnquiryRoutes } from "./enquiries.js";
 import { registerScheduledBackup } from "./scheduled-backup.js";
 import { registerPublicRoutes } from "./public-site.js";
@@ -91,6 +92,13 @@ export function createApp(deps: Partial<Deps> = {}) {
   registerAssetRoutes(app, store, scanner, rateLimit("upload", lim("upload"), byUid), deps.uploads, deps.processor);
 
   app.post("/api/tenants", rateLimit("provision", lim("provision"), byUid), guarded("tenant.create", (r, p) => provisionTenant(p.uid, r.body), 201));
+  // Owner-only, same gate as tenant creation (owner role + second factor). The owner panel's "new client": the existing staff onboarding
+  // (tenant from a template + isolation self-check + one invitation). Nothing is emailed; the raw token is returned once so the panel can show the link.
+  app.post("/api/owner/clients", rateLimit("provision", lim("provision"), byUid), guarded("tenant.create", async (r, p) => {
+    const i = z.object({ name: z.string().min(2).max(100).regex(/^[^<>]*$/), email: z.string().email().max(254), template: z.enum(TEMPLATES), siteUrl: z.string().url().max(300).refine(u => /^https?:$/.test(new URL(u).protocol), "http(s) only").optional() }).strict().parse(r.body);
+    const o = await onboardClient({ ...i, baseUrl: "https://link.invalid", actor: p.uid });
+    return { tenantId: o.tenantId, reused: o.reusedTenant, inviteToken: o.inviteToken, inviteExpiresAt: o.inviteExpiresAt };
+  }, 201));
   app.post("/api/tenants/:tenantId/invitations", rateLimit("inviteCreate", lim("inviteCreate"), byUid), guarded("invite.create", (r, p, t) => createInvitation(t, p.uid, r.body), 201));
   app.post("/api/tenants/:tenantId/freeze", guarded("tenant.freeze", async (r, _p, t) => { await db.doc(`tenants/${t}`).update({ editingDisabled: r.body?.disabled === true }); return { tenantId: t, editingDisabled: r.body?.disabled === true }; }));
   app.get("/api/tenants/:tenantId/audit", guarded("audit.read", async (_r, _p, t) => (await db.collection("auditLog").where("tenantId", "==", t).orderBy("at", "desc").limit(100).get()).docs.map(d => d.data())));

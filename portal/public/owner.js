@@ -1,0 +1,67 @@
+import { errText, t } from "/i18n.js";
+import { clientState, inviteLink } from "/owner-state.js";
+
+/**
+ * Owner home: the list of clients (tenants) and their sites, with status, plus "new client". Everything shown comes from /api/me (owner = all
+ * tenants, decided on the server) and every action is an existing, server-authorized endpoint; nothing here grants anything. All text is set with
+ * textContent/properties via `h` (no HTML strings). Invitation links are shown once and never persisted anywhere by the page.
+ */
+export function renderOwnerHome({ me, api, h, banner, main, say, onOpen, refresh }) {
+  const box = (title, ...kids) => h("section", { class: "card" }, h("h2", {}, title), ...kids);
+  const chip = (text, kind) => h("span", { class: `chip ${kind}` }, text);
+
+  /** One-time invitation link with a copy button. */
+  const linkBox = (token, expiresAt) => {
+    const link = inviteLink(location.origin, token), status = h("span", { class: "status", role: "status" });
+    return h("div", { class: "invite-out" }, banner("ok", t("ownInviteShown")),
+      h("p", { class: "mono", id: "inviteOut" }, link),
+      h("div", { class: "row" }, h("button", { type: "button", class: "ghost", onclick: async () => { try { await navigator.clipboard.writeText(link); status.textContent = t("ownCopied"); } catch { status.textContent = t("ownCopyManual"); } } }, t("ownCopy")), status),
+      h("p", { class: "help" }, `${t("ownExpires")}: ${new Date(expiresAt).toLocaleDateString(document.documentElement.lang === "he" ? "he-IL" : "en-GB")}`));
+  };
+
+  const clientCard = tn => {
+    const s = clientState(tn), out = h("div"), inviteForm = h("form", { hidden: true, class: "inline-form", onsubmit: async e => {
+      e.preventDefault(); out.replaceChildren();
+      try { const r = await api("POST", `/api/tenants/${encodeURIComponent(tn.id)}/invitations`, { email: mail.value.trim() }); out.replaceChildren(linkBox(r.token, r.expiresAt)); mail.value = ""; inviteForm.hidden = true; }
+      catch (ex) { if (ex.message !== "UNAUTH") out.replaceChildren(banner("error", errText(ex.code))); }
+    } }), mail = h("input", { type: "email", required: true, "aria-label": t("ownEmailInv"), autocomplete: "off", dir: "ltr" });
+    inviteForm.append(h("label", {}, t("ownEmailInv")), mail, h("button", { type: "submit" }, t("ownMakeInvite")));
+    const freeze = h("button", { type: "button", class: "ghost", onclick: async ev => {
+      ev.target.disabled = true;
+      try { await api("POST", `/api/tenants/${encodeURIComponent(tn.id)}/freeze`, { disabled: !s.frozen }); await refresh(); }
+      catch (ex) { if (ex.message !== "UNAUTH") out.replaceChildren(banner("error", errText(ex.code))); ev.target.disabled = false; }
+    } }, s.frozen ? t("ownUnfreeze") : t("ownFreeze"));
+    return h("li", { class: "client" },
+      h("div", { class: "client-head" }, h("strong", {}, tn.name), chip(s.active ? t("stActive") : t("stProvisioning"), s.active ? "ok" : "warn"), chip(s.frozen ? t("editFrozen") : t("editOpen"), s.frozen ? "warn" : "ok")),
+      h("div", { class: "help" }, `${t("ownSites")}: ${s.sites} · ${s.published ? t("pubYes") : t("pubNo")}`),
+      h("div", { class: "row" },
+        ...tn.sites.map(site => h("button", { type: "button", onclick: () => onOpen({ tenantId: tn.id, tenantName: tn.name, siteId: site }) }, tn.sites.length > 1 ? `${t("ownOpen")} — ${site}` : t("ownOpen"))),
+        freeze, h("button", { type: "button", class: "ghost", disabled: !s.active, onclick: () => { inviteForm.hidden = !inviteForm.hidden; if (!inviteForm.hidden) mail.focus(); } }, t("ownNewInvite"))),
+      inviteForm, out);
+  };
+
+  // New client
+  const created = h("div"), name = h("input", { id: "ncName", type: "text", required: true, minLength: 2, maxLength: 100, autocomplete: "off" }), email = h("input", { id: "ncEmail", type: "email", required: true, autocomplete: "off", dir: "ltr" });
+  const tpl = h("select", { id: "ncTpl" }, h("option", { value: "landing-basic" }, t("tplLanding")), h("option", { value: "dear-ra-mona" }, t("tplDear")));
+  const siteUrl = h("input", { id: "ncUrl", type: "url", autocomplete: "off", dir: "ltr", placeholder: "https://" });
+  const submit = h("button", { type: "submit" }, t("ownCreate"));
+  const form = h("form", { class: "card", "aria-labelledby": "ncH", onsubmit: async e => {
+    e.preventDefault(); created.replaceChildren(); submit.disabled = true;
+    try {
+      const body = { name: name.value.trim(), email: email.value.trim(), template: tpl.value, ...(siteUrl.value.trim() ? { siteUrl: siteUrl.value.trim() } : {}) };
+      const r = await api("POST", "/api/owner/clients", body);
+      const hold = linkBox(r.inviteToken, r.inviteExpiresAt); // keep the one-time link on screen across the list refresh
+      await refresh(hold); say(t("ownCreated"));
+    } catch (ex) { if (ex.message !== "UNAUTH") created.replaceChildren(banner("error", errText(ex.code))); submit.disabled = false; }
+  } }, h("h2", { id: "ncH" }, t("ownNewTitle")), created,
+    h("div", { class: "field" }, h("label", { for: "ncName" }, t("ownName")), name),
+    h("div", { class: "field" }, h("label", { for: "ncEmail" }, t("ownEmailInv")), email),
+    h("div", { class: "field" }, h("label", { for: "ncTpl" }, t("ownTemplate")), tpl),
+    h("div", { class: "field" }, h("label", { for: "ncUrl" }, t("ownSiteUrl")), siteUrl, h("div", { class: "hint" }, t("ownSiteUrlHint"))),
+    submit);
+
+  const list = me.tenants.length
+    ? h("ul", { class: "clients" }, me.tenants.map(clientCard))
+    : h("p", { class: "empty" }, t("ownEmpty"));
+  return [h("h1", {}, t("ownTitle")), h("p", { class: "help" }, `${t("ownCount")}: ${me.tenants.length}`), box(t("ownClients"), list), form];
+}
