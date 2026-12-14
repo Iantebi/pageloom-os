@@ -106,6 +106,11 @@ describe("panel code", () => {
   it("a one-time invitation link is dropped on sign-out and on sign-in", () => {
     expect(app_js).toMatch(/await A\.logout\(\); me = null; current = null; ownerNotice = null/); expect(app_js).toMatch(/async function enterApp\(\) \{\r?\n  let claimErr = null; ownerNotice = null/);
   });
+  it("the client list has a search that only filters items already on the page (from 4 clients, no request, no HTML strings)", () => {
+    expect(owner_js).toContain("me.tenants.length >= 4");
+    expect(owner_js).toMatch(/li\.hidden = !hit/); expect(owner_js).toContain('type: "search"');
+    expect(owner_js.slice(owner_js.indexOf("ownSearch\", class"), owner_js.indexOf("const list ="))).not.toMatch(/api\(/);
+  });
   it("the owner starts on the client list (also with zero clients) and never links to another app", () => {
     expect(app_js).toMatch(/isStaff\(\) && !current\) \{ renderOwner\(\)/); expect(app_js).toContain("const isStaff = () => me.role === \"owner\" || me.role === \"admin\""); expect(owner_js).toContain("me.role === \"owner\" ? [form] : []");
     expect(owner_js + app_js).not.toMatch(/base44|backend-master|master panel/i);

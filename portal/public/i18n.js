@@ -21,7 +21,7 @@ const D = {
   },
 };
 Object.assign(D.he, {
-  ownTitle: "ניהול לקוחות", ownCount: "מספר לקוחות", ownClients: "הלקוחות שלי", ownEmpty: "עדיין אין לקוחות. הקם את הלקוח הראשון בטופס שמתחת.", ownEmptyAdmin: "עדיין לא שויכו אליך לקוחות. פנה לבעל המערכת.", ownNewTitle: "הקמת לקוח חדש",
+  ownTitle: "ניהול לקוחות", ownSearch: "חיפוש לפי שם לקוח", ownNoMatch: "לא נמצא לקוח בשם הזה.", ownCount: "מספר לקוחות", ownClients: "הלקוחות שלי", ownEmpty: "עדיין אין לקוחות. הקם את הלקוח הראשון בטופס שמתחת.", ownEmptyAdmin: "עדיין לא שויכו אליך לקוחות. פנה לבעל המערכת.", ownNewTitle: "הקמת לקוח חדש",
   ownName: "שם הלקוח", ownEmailInv: "אימייל הלקוח (לקישור ההזמנה)", ownTemplate: "תבנית האתר", tplLanding: "דף נחיתה בסיסי", tplDear: "DEAR · RA · MONA", ownSiteUrl: "כתובת האתר של הלקוח (לא חובה)",
   ownSiteUrlHint: "רק האתר הזה יוכל לשלוח פניות מטופס יצירת הקשר.", ownCreate: "הקם לקוח וצור הזמנה", ownCreated: "הלקוח הוקם. הקישור להזמנה מוצג בראש הדף.",
   ownInviteShown: "קישור ההזמנה מוצג פעם אחת ואינו נשלח במייל. העתק אותו ושלח ללקוח בעצמך.", ownCopy: "העתקת הקישור", ownCopied: "הועתק", ownCopyManual: "סמן והעתק ידנית", ownExpires: "תקף עד",
@@ -29,7 +29,7 @@ Object.assign(D.he, {
   ownOpen: "פתח עורך", ownFreeze: "הקפא עריכה", ownUnfreeze: "שחרר עריכה", ownNewInvite: "הזמנה חדשה", ownMakeInvite: "צור קישור הזמנה", ownBack: "חזרה לרשימת הלקוחות",
 });
 Object.assign(D.en, {
-  ownTitle: "Client management", ownCount: "Clients", ownClients: "My clients", ownEmpty: "No clients yet. Create the first one with the form below.", ownEmptyAdmin: "No clients are assigned to you yet. Ask the system owner.", ownNewTitle: "Create a new client",
+  ownTitle: "Client management", ownSearch: "Search by client name", ownNoMatch: "No client with that name.", ownCount: "Clients", ownClients: "My clients", ownEmpty: "No clients yet. Create the first one with the form below.", ownEmptyAdmin: "No clients are assigned to you yet. Ask the system owner.", ownNewTitle: "Create a new client",
   ownName: "Client name", ownEmailInv: "Client email (for the invitation link)", ownTemplate: "Site template", tplLanding: "Basic landing page", tplDear: "DEAR · RA · MONA", ownSiteUrl: "Client's website address (optional)",
   ownSiteUrlHint: "Only this site may send enquiries from its contact form.", ownCreate: "Create client and invitation", ownCreated: "Client created. The invitation link is shown at the top.",
   ownInviteShown: "The invitation link is shown once and is not emailed. Copy it and send it to the client yourself.", ownCopy: "Copy link", ownCopied: "Copied", ownCopyManual: "Select and copy manually", ownExpires: "Valid until",

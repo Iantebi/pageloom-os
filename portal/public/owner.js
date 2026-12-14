@@ -60,8 +60,16 @@ export function renderOwnerHome({ me, api, h, banner, main, say, onOpen, refresh
     h("div", { class: "field" }, h("label", { for: "ncUrl" }, t("ownSiteUrl")), siteUrl, h("div", { class: "hint" }, t("ownSiteUrlHint"))),
     submit);
 
+  // Search (name contains, case-insensitive) is shown from 4 clients on; it only hides list items in the page, nothing is requested.
+  const items = me.tenants.map(tn => { const li = clientCard(tn); li.dataset.name = tn.name.toLowerCase(); return li; });
+  const noMatch = h("p", { class: "empty", hidden: true, role: "status" }, t("ownNoMatch"));
+  const search = me.tenants.length >= 4 ? h("input", { type: "search", id: "ownSearch", class: "search", autocomplete: "off", "aria-label": t("ownSearch"), placeholder: t("ownSearch"), oninput: ev => {
+    const q = ev.target.value.trim().toLowerCase(); let shown = 0;
+    for (const li of items) { const hit = !q || li.dataset.name.includes(q); li.hidden = !hit; if (hit) shown++; }
+    noMatch.hidden = shown > 0;
+  } }) : null;
   const list = me.tenants.length
-    ? h("ul", { class: "clients" }, me.tenants.map(clientCard))
+    ? h("div", {}, search, h("ul", { class: "clients" }, items), noMatch)
     : h("p", { class: "empty" }, me.role === "owner" ? t("ownEmpty") : t("ownEmptyAdmin"));
   // Creating a client is owner-only on the server (tenant.create); admins just do not get the form.
   return [h("h1", {}, t("ownTitle")), h("p", { class: "help" }, `${t("ownCount")}: ${me.tenants.length}`), box(t("ownClients"), list), ...(me.role === "owner" ? [form] : [])];

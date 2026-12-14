@@ -359,3 +359,21 @@
 
 - Review before building found that `deploy/Dockerfile.api` did not copy `templates/` into the image, so `POST /api/owner/clients` (reads `../templates/<name>/schema.json`) would fail with a server error in production. It fails before any write, so nothing would have been created, but the "new client" button would not work.
 - Fix: `COPY templates ./templates` in the final stage, plus a regression test. Suite 47 files / 410 tests, tsc clean. Because this is a new commit, the earlier approval (commit 0ad5ed6) was not used; nothing was built or deployed. A new approval naming the new commit is required.
+
+## 29. Owner screen deployed to production (2026-12-14)
+
+Approved by the owner in the message containing the phrase for commit 674bc0d (see 28.1/28.2).
+
+- Build: Cloud Build `2529ffd1` SUCCESS, image `portal-api:owner-1` from a clean export of commit 674bc0d (not the working tree), build account `portal-build`.
+- Deploy: `gcloud run deploy portal-api --image ...:owner-1`; revision `portal-api-00003-chq` is ready and serves 100 percent. Previous revision `portal-api-00002-llm` (image p5-2) is the rollback target (`gcloud run services update-traffic portal-api --to-revisions=portal-api-00002-llm=100 --region europe-west1 --project pageloom-portal-prod`). No Hosting deploy was needed: `portal.pageloom.co.il` and `web.app` follow the service.
+- Read-only checks passed: `/` 200 (both hosts); `app.js` imports `/owner.js` and has the staff start screen; `owner.js` calls `/api/owner/clients`; `/api/me` and `POST /api/owner/clients` without sign-in 401; no warnings or errors in the service log for the new revision; audit log unchanged (only the 2026-12-12 `owner.create`).
+- Correction: the API has no `/healthz` (only the scan service has one); a ready revision plus the checks above is the health evidence.
+- Not verified in production (would need a write or the owner): the owner-screen rendering after sign-in, and that `templates/` is inside the image (no local Docker; the Dockerfile line is covered by a test and the build context was checked). First look: the owner signs in and sees "Client management" with the empty state; creating a client for real is a data write and waits for the first approved client.
+- Added locally after the deploy (NOT deployed): client search from 4 clients on; `OWNER-GUIDE-HE.md` (short Hebrew owner guide, invitation and sign-in text). Suite 47 files / 411 tests, tsc clean.
+
+### 29.1 Security and reliability review (read-only)
+- Production dependency audit: 0 vulnerabilities; the 8 moderate advisories are in development-only packages.
+- 2FA: one TOTP factor, enrolled 2026-12-14 20:10 UTC, owner role. The older key is not valid (a new secret is generated at every enrolment).
+- Identity Platform password hash signing key: a tool output printed it once in the working session transcript on the owner's machine (not stored in any file, repository, log or message to an outside service). It is only useful together with the password hashes, which only project administrators can read, and the project has a single account. Assessment: low risk, no rotation needed now. Rule kept: configuration with a `hashConfig` or `signerKey` field is never printed again (read single fields only).
+- Backups and alerts: Cloud Scheduler `portal-backup-daily` enabled, last run 2026-12-14 01:00 UTC succeeded; 5 alert policies enabled (scheduled backup failed, API 5xx, site unreachable, scheduler job failed, scan service errors). Open: a "backup never ran" alert.
+- Not re-run: live E3/E5 isolation checks (need a temporary service account; separate approval).
