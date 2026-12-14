@@ -66,3 +66,12 @@ About 2 to 3 NIS (Portal, idle) rising to about 3 to 7 NIS with the pilot client
 
 ## E. Shortest safe path to the first client
 Answer D0, then decide D1, D2, D4 and D6; send approvals 2, 3, 5 (and 4); set up the B4 backup (7); then 6, 8, 9 (only if D6 needs the live address) and 10. Real-device and accessibility checks (`ACTIVATION-PLAN.md` section 10) run during step 5.
+
+## F. Owner checklist (everything only you can do, in one place)
+1. **B4 token (dependency, already investigated):** in the platform account settings confirm one read-only token limited to the pilot app, or set a new one yourself (`gh secret set BASE44_READONLY_TOKEN --repo <org>/<repo>`).
+2. **Backup state found 2026-12-14 (read-only):** all 8 backup repos are private and hold a 2026-12-10 snapshot with a manifest. Only B1 has active workflows and a token. B4 has workflows (disabled) and a token. The other six have **no workflows and no token**; B8 stays unchanged. For B2, B3, B5, B6, B7 the owner needs: one read-only one-app token each (owner-created), the `onboard.sh` kit refresh, then the matching `APPROVE BACKUP: ENABLE DAILY SCHEDULE (app=<label>)` phrase. B2 and B3 also need one passphrase each in your password manager and a private place for the encrypted entity export (`scripts/entity-export/README.md`); the first real export is yours to run, I do not read client records. Order: B4, B2, B3, B5, B6, B7. Cost 0.
+3. **Draft preview test:** open the Ramona draft preview in a private window while signed out and tell me whether it loads (see `ONBOARDING-CHECKLIST.md` C).
+4. **Identity and contact checklist:** `legal-drafts/09-privacy-notice-template-and-identity-checklist.md`, six items.
+5. **Decisions:** D1, D2 (proposed defaults, not statutory), D4, D6.
+6. **Real-device test:** a person with an iPhone, an Android phone and a screen reader runs the section 10 checklist once, before the first client.
+7. **Email sender name and reply-to** for the Hebrew templates.
