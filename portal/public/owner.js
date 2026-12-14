@@ -6,7 +6,7 @@ import { clientState, inviteLink } from "/owner-state.js";
  * tenants, decided on the server) and every action is an existing, server-authorized endpoint; nothing here grants anything. All text is set with
  * textContent/properties via `h` (no HTML strings). Invitation links are shown once and never persisted anywhere by the page.
  */
-export function renderOwnerHome({ me, api, h, banner, main, say, onOpen, refresh, notice }) {
+export function renderOwnerHome({ me, api, h, banner, main, say, onOpen, refresh, notice, help, closeHelp }) {
   const box = (title, ...kids) => h("section", { class: "card" }, h("h2", {}, title), ...kids);
   const chip = (text, kind) => h("span", { class: `chip ${kind}` }, text);
 
@@ -72,5 +72,6 @@ export function renderOwnerHome({ me, api, h, banner, main, say, onOpen, refresh
     ? h("div", {}, search, h("ul", { class: "clients" }, items), noMatch)
     : h("p", { class: "empty" }, me.role === "owner" ? t("ownEmpty") : t("ownEmptyAdmin"));
   // Creating a client is owner-only on the server (tenant.create); admins just do not get the form.
-  return [h("h1", {}, t("ownTitle")), ...(notice ? [linkBox(notice.token, notice.expiresAt)] : []), h("p", { class: "help" }, `${t("ownCount")}: ${me.tenants.length}`), box(t("ownClients"), list), ...(me.role === "owner" ? [form] : [])];
+  const helpCard = help ? h("section", { class: "card tour", id: "ownHelp", "aria-labelledby": "ownHelpH" }, h("h2", { id: "ownHelpH" }, t("ownHelpTitle")), h("ol", {}, ["ownHelp1", "ownHelp2", "ownHelp3", "ownHelp4", "ownHelp5"].map(k => h("li", {}, t(k)))), h("button", { type: "button", onclick: closeHelp }, t("gotIt"))) : null;
+  return [h("h1", {}, t("ownTitle")), ...(helpCard ? [helpCard] : []), ...(notice ? [linkBox(notice.token, notice.expiresAt)] : []), h("p", { class: "help" }, `${t("ownCount")}: ${me.tenants.length}`), box(t("ownClients"), list), ...(me.role === "owner" ? [form] : [])];
 }

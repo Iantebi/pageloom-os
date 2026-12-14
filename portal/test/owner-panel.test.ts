@@ -96,7 +96,7 @@ describe("production image", () => {
 });
 
 describe("panel code", () => {
-  const owner_js = readFileSync(new URL("../public/owner.js", import.meta.url), "utf8"), app_js = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const i18n_js = readFileSync(new URL("../public/i18n.js", import.meta.url), "utf8"), owner_js = readFileSync(new URL("../public/owner.js", import.meta.url), "utf8"), app_js = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   it("builds the invitation link from the page's own origin and encodes the token", () => { expect(inviteLink("https://portal.pageloom.co.il", "a_b-c")).toBe("https://portal.pageloom.co.il/?invite=a_b-c"); });
   it("clientState copes with missing optional fields", () => { expect(clientState({ status: "provisioning", sites: [] })).toEqual({ active: false, frozen: false, sites: 0, published: 0 }); });
   it("never renders HTML strings or stores the link", () => {
@@ -110,6 +110,10 @@ describe("panel code", () => {
     expect(owner_js).toContain("me.tenants.length >= 4");
     expect(owner_js).toMatch(/li\.hidden = !hit/); expect(owner_js).toContain('type: "search"');
     expect(owner_js.slice(owner_js.indexOf("ownSearch\", class"), owner_js.indexOf("const list ="))).not.toMatch(/api\(/);
+  });
+  it("owner help button: staff on the client list get their own help card, not the site tour", () => {
+    expect(app_js).toContain("ownerHelp = !ownerHelp"); expect(owner_js).toContain("ownHelpTitle");
+    for (const k of ["ownHelpTitle", "ownHelp1", "ownHelp2", "ownHelp3", "ownHelp4", "ownHelp5"]) expect((i18n_js.match(new RegExp(k + ":", "g")) ?? []).length).toBe(2);
   });
   it("the one-time link is kept as data and redrawn on every render, so a language switch translates it", () => {
     expect(app_js).toContain("notice: ownerNotice"); expect(owner_js).toContain("notice ? [linkBox(notice.token, notice.expiresAt)] : []");

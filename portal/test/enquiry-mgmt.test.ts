@@ -9,7 +9,7 @@ const code = (r: { body: any }) => r.body?.error?.code;
 const E = (t: string) => `/api/tenants/${t}/enquiries`;
 const day = (n: number) => new Date(Date.now() - n * 86400000).toISOString();
 const add = async (t: string, o: Record<string, unknown>) => (await db.collection(`tenants/${t}/enquiries`).add({ name: "Dana Dummy", email: "dana@example.test", phone: "050-123-4567", occasion: "", guests: "", location: "", message: "hi", status: "new", createdAt: day(1), ipHash: "x", consentVersion: "dear-form-1", ...o })).id;
-let a1 = "", a2 = "", a3 = "", b1 = "";
+let a1 = "", a2 = "", a3 = "", a4 = "", b1 = "";
 
 beforeAll(async () => {
   await resetAll();
@@ -22,6 +22,7 @@ beforeAll(async () => {
   api = await startServer();
   a1 = await add("tA", {}); a2 = await add("tA", { name: "Old Handled", email: "old@example.test", phone: "", status: "handled", createdAt: day(400) });
   a3 = await add("tA", { name: "Old New", email: "oldnew@example.test", phone: "", createdAt: day(400) });
+  a4 = await add("tA", { name: "Old But Recently Handled", email: "rh@example.test", phone: "", status: "handled", createdAt: day(400), handledAt: day(10) });
   b1 = await add("tB", { email: "dana@example.test" });
 });
 afterAll(async () => { await api.close(); });
@@ -30,7 +31,9 @@ describe("handled flag", () => {
   it("any member of the tenant can mark handled and back; only that tenant", async () => {
     expect((await api.call(cA.token, "PUT", `${E("tA")}/${a1}/status`, { status: "handled" })).status).toBe(200);
     expect((await db.doc(`tenants/tA/enquiries/${a1}`).get()).data()?.status).toBe("handled");
+    expect((await db.doc(`tenants/tA/enquiries/${a1}`).get()).data()?.handledAt).toEqual(expect.any(String));
     expect((await api.call(adminA.token, "PUT", `${E("tA")}/${a1}/status`, { status: "new" })).status).toBe(200);
+    expect((await db.doc(`tenants/tA/enquiries/${a1}`).get()).data()?.handledAt).toBeNull();
     expect(code(await api.call(cA.token, "PUT", `${E("tA")}/${a1}/status`, { status: "bogus" }))).toBe("INVALID_REQUEST");
     // another tenant's user, and another tenant's enquiry id, are plain "not found"
     expect(code(await api.call(cB.token, "PUT", `${E("tA")}/${a1}/status`, { status: "handled" }))).toBe("NOT_FOUND");
@@ -88,6 +91,7 @@ describe("manual retention", () => {
     expect((await db.doc(`tenants/tA/enquiries/${a2}`).get()).exists).toBe(false); // old and handled: gone
     expect((await db.doc(`tenants/tA/enquiries/${a3}`).get()).exists).toBe(true); // old but never handled: kept
     expect((await db.doc(`tenants/tA/enquiries/${a1}`).get()).exists).toBe(true); // recent: kept
+    expect((await db.doc(`tenants/tA/enquiries/${a4}`).get()).exists).toBe(true); // created long ago but handled 10 days ago: the clock restarts at the last handling
     const all = await runEnquiryRetention({ olderThanDays: 365, handledOnly: false });
     expect(all).toMatchObject({ dryRun: true, count: 1 });
     await expect(runEnquiryRetention({ olderThanDays: 3 })).rejects.toThrow();

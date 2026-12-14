@@ -386,3 +386,10 @@ Approved by the owner in the message containing the phrase for commit 674bc0d (s
 - Local isolation coverage (equivalent to the live E3/E5 checks, without cloud access): \`isolation\`, \`owner-flow\`, \`owner-panel\`, \`e2e-client\`, \`c4\` and \`onboarding-auth\` suites (clients, admins, owner, anonymous; read/edit/publish/restore/enquiries/audit/backup across tenants). The live re-run on the new revision still needs a temporary service account (separate approval).
 - Production screen after sign-in: the owner's browser tab holds a session on the old page (the session lives in memory, so a reload signs out). Checking the new screen in production needs the owner to sign in again (password and code are the owner's).
 - Added \`EMAIL-TEMPLATES-HE.md\` (Hebrew text for Google's two automatic emails; manual console change, needs its own approval).
+
+## 31. Integrated candidate (2026-12-14, evening)
+
+- Merged main again (PR 111: single OWNER-QUEUE, retention fix). Suite 50 files / 422 tests, tsc and secret scan clean.
+- Owner help button fixed locally: on the client list it opens its own help card (5 steps, he/en); inside an editor it still replays the site tour. Regression test added.
+- New guard `portal/scripts/predeploy-check.mjs` (run in the tree to be built): fails if the owner screen, the owner-only endpoint or `templates/` are missing from the tree. Rule recorded in MASTER-STATUS and OWNER-QUEUE (approval 3): the Feedback release must be built from this integrated branch, never from main alone, or it would replace the deployed owner screen.
+- Deployed revision is still portal-api-00003-chq (commit 674bc0d); everything in this section is local only.

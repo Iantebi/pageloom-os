@@ -4,6 +4,8 @@ Prepared 2026-12-14 from existing evidence; nothing here was executed. Every act
 
 ## 1. Where things stand (verified, not repeated)
 
+- **Domain finding 2026-12-14 (read-only):** `portal.pageloom.co.il` already resolves to the production Hosting site and serves the Portal over HTTPS, although the cloud plan recorded it as free on 2026-12-13. Step 1 may already be done; see `OWNER-QUEUE.md` section A. `ramona.pageloom.co.il` serves the live pilot site from the site builder and is the likely origin to register.
+
 - Portal production project: identity, API, scan job, hosting, daily backup job and email alert channel were created and verified live with dummy data through P7 (see PRODUCTION-CLOUD-PLAN sections 19-23). The production Portal currently runs the **older build, without the Feedback module**.
 - Feedback module, approvers, retention and alert log lines: merged in the repo, tested locally. Not deployed. Rules need no change (Firestore stays deny-all).
 - Dependencies refreshed (production audit 0 vulnerabilities); portal emulator suite 374 passed, 4 skipped.
@@ -78,18 +80,9 @@ Questions for the reviewer: (1) Does "under the agreement" match the signed enga
 
 Before any release: take a Portal backup (the daily job plus a manual run) and keep the previous image tag.
 
-## 7. Exact approvals required, in one list
+## 7. Exact approvals
 
-1. Legal review outcome (human).
-2. P8 (domain) with the site address.
-3. Email templates and a live reset check.
-4. Feedback release (build + API + Hosting).
-5. Feedback alerts (project, channel).
-6. Production dry run with a dummy client.
-7. First client tenant (P9) with the exact origin and the approver.
-8. Base44 loader tag in a checkpoint; then the Base44 publish.
-9. Daily backup schedule for the site (and, separately, for each other app, see BACKUP-COVERAGE-PLAN).
-10. Anything not listed: stop and ask.
+Moved to the single owner queue: [`OWNER-QUEUE.md`](OWNER-QUEUE.md) (phrases, effects, costs, rollback, and which are mandatory). Do not keep a second list here.
 
 ## 8. Portal readiness review (repo evidence, 2026-12-14)
 
@@ -106,9 +99,9 @@ Before any release: take a Portal backup (the daily job plus a manual run) and k
 | Consent evidence | Public form now stores the consent wording version label with each enquiry | Wording itself unchanged; privacy-notice link on forms needs an approved notice |
 | Client visibility of requests | The client section now lists each request with its status and any team note | none |
 
-## 9. Final approval queue (collected; each item still needs its own fresh approval message)
+## 9. Final approval queue
 
-Order of use: legal review outcome; then steps 1 to 10 of section 2 with the phrases fixed in PR 104. The Feedback release (step 3) also ships the enquiry handled flag, staff delete, subject export, owner-run enquiry retention and the client account disable and erase workflow (all tested locally with dummy data; none acts until used). Added earlier, no new production approvals: the improved approval screen, the request list and the consent-version label ship inside step 3 (the Feedback release) and are covered by its approval.
+See [`OWNER-QUEUE.md`](OWNER-QUEUE.md).
 
 ## 10. Release runbook (prepared 2026-12-14; nothing here was run)
 

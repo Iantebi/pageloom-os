@@ -39,13 +39,13 @@ function chrome() {
 }
 $("lang").addEventListener("click", () => { toggleLang(); me ? renderApp() : renderLogin(); });
 $("logout").addEventListener("click", async () => { await A.logout(); me = null; current = null; ownerNotice = null; renderLogin(); });
-$("help").addEventListener("click", () => { localStorage.removeItem("tourDone"); renderApp(); });
+$("help").addEventListener("click", () => { if (isStaff() && !current) { ownerHelp = !ownerHelp; renderApp(); return; } localStorage.removeItem("tourDone"); renderApp(); }); // staff on the client list: show/hide its own help (the site tour only exists inside the editor)
 
 let inviteToken = new URLSearchParams(location.search).get("invite");
 if (inviteToken) history.replaceState(null, "", location.pathname); // keep the invitation token out of history and referrers
 
 async function enterApp() {
-  let claimErr = null; ownerNotice = null; // a one-time invitation link never survives a sign-out/sign-in
+  let claimErr = null; ownerNotice = null; ownerHelp = false; // a one-time invitation link never survives a sign-out/sign-in
   if (inviteToken) { try { await api("POST", "/api/invitations/claim", { token: inviteToken }); } catch (e) { if (e.message === "UNAUTH") return; claimErr = e.code; } inviteToken = null; }
   try { me = await api("GET", "/api/me"); }
   catch (e) {
@@ -131,13 +131,14 @@ function renderMfaEnroll() {
 }
 
 const isStaff = () => me.role === "owner" || me.role === "admin";
+let ownerHelp = false; // owner/admin help card on the client list
 let ownerNotice = null; // the one-time invitation link of a just-created client; dropped when the owner leaves the list
 async function ownerRefresh(notice) {
   me = await api("GET", "/api/me"); ownerNotice = notice ?? null; renderApp();
 }
 function renderOwner() {
   // ownerNotice is data ({ token, expiresAt }), drawn again on every render so a language switch translates it too
-  main.append(...renderOwnerHome({ me, api, h, banner, main, say, onOpen: s => { ownerNotice = null; current = s; renderApp(); }, refresh: ownerRefresh, notice: ownerNotice }));
+  main.append(...renderOwnerHome({ me, api, h, banner, main, say, onOpen: s => { ownerNotice = null; current = s; renderApp(); }, refresh: ownerRefresh, notice: ownerNotice, help: ownerHelp, closeHelp: () => { ownerHelp = false; renderApp(); } }));
 }
 
 function sitesOf(me) { return me.tenants.flatMap(tn => tn.sites.map(s => ({ tenantId: tn.id, tenantName: tn.name, siteId: s }))); }
