@@ -42,6 +42,8 @@ Dummy accounts (password `Dummy-pass-123!`, from `run-demo.ps1`): `clienta@`, `c
 
 After merge of the Client Portal and Feedback PRs: Portal suite 344 passed / 4 skipped (3 files cannot import a `#!` script on Windows; they pass in CI on Linux), typecheck clean, CI green. Browser pass on the local demo: Hebrew desktop (full flow earlier), English desktop and mobile (select image and heading, two notes in one round, autosave, recovery after reload, token stripped from the address). Server-side locking, two rounds, completion rules, approval digest and tenant isolation are covered by the automated tests. Not checked: real phone, Safari, Firefox, image upload through the browser file picker (covered by tests).
 
+> Site integration requirements (tag, origin, CSP, checklist): [FEEDBACK-INTEGRATION-STANDARD.md](FEEDBACK-INTEGRATION-STANDARD.md). One consolidated activation plan with approval phrases, costs and rollback: [../ACTIVATION-PLAN.md](../ACTIVATION-PLAN.md).
+
 ## 6. Go-live checklist for Ramona (every step needs your explicit approval; none has been started)
 Ramona is a Base44 site. Per the architecture decision, Base44 builds the site and Firebase/GCP only hosts the backend. Order matters:
 1. **Decide**: legal wording review.

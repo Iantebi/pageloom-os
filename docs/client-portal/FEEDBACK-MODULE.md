@@ -55,7 +55,7 @@
 - Element identity: `data-pl-id` when the site declares one, else fingerprint (section anchor + tag + ordinal + text/image hash); notes whose element is gone are listed as "not found on this page".
 - **Review sessions** (`src/review-session.ts`): a signed-in client mints a 60-minute opaque token for one tenant + one site + one registered site origin (`allowedOrigins`). Only its SHA-256 is stored. It works only on that site's feedback routes (never approval, minting, content, enquiries, other sites/tenants), only from its own browser Origin, and its authority is re-read from the member record on every call (disabled / removed = dead). CORS on the feedback routes allows only the site's registered origins.
 - Dummy demo: `run-demo.ps1` prints `REVIEW DEMO ... http://127.0.0.1:8788/review/#pl-review=...` (seeded round 1 for dummy tenant tA).
-- Not done yet: a "Start review" button in the Portal UI (the token is minted by API / the demo seed only), SRI hash for the loaded script, purge of expired `reviewSessions`, direct-to-bucket upload needs the client site's CSP to allow `storage.googleapis.com`, a real-device check, and the admin dashboard (phase 4).
+- Not done yet: SRI hash for the loaded script, purge of expired `reviewSessions`, direct-to-bucket upload needs the client site's CSP to allow `storage.googleapis.com`, a real-device check, and the admin dashboard (phase 4).
 
 ## Phase 4: dashboard, notification, documented approval (done, emulator + dummy data only)
 
