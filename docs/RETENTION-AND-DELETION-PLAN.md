@@ -24,6 +24,28 @@ A plan only. Nothing here deletes data, enables a schedule, or touches productio
 5. **Backups keep deleted data until they expire**; deletion promises must say so.
 6. **Base44-side records are outside this repo's control.**
 
+## Proposed operational defaults (owner proposal 2026-12-14; NOT active, NOT authorization to delete or to publish any notice)
+
+| Data | Proposed default | Basis |
+|---|---|---|
+| Enquiries | 12 months after the last handling activity (status change, reply logged); the manual tool now counts from the last handling timestamp (`handledAt`, set when an enquiry is marked handled), else from creation | Owner proposal; purpose limitation (the form promises use only to reply) |
+| Approval and publish-authorization records | 7 years, subject to applicable legal requirements and documented business necessity | Owner proposal; evidence of the client's approval. A legal minimum was not verified |
+| Feedback attachments | Existing policy: 12 months after approval, 90 days if never approved | Decided 2026-12-13 |
+| Application audit log (who did what, ids only) | Recommend 24 months | Recommendation. Regulation 10(d) of the 2017 data-security regulations requires access logs for databases at medium or high security level (official guide: https://www.gov.il/BlobFolder/reports/takana10d/ar/takanat10d.pdf, found by search, not read in full); a specific period was **not** found in the sources read |
+| Cloud platform logs (Cloud Run, Hosting, Auth) | Platform default (documented default for the standard log bucket is 30 days; not verified for this project) | Recommendation: leave as is unless counsel or the guide requires longer |
+| CI logs (GitHub) | Platform default (documented 90 days) | No personal data expected |
+| Daily exports and backups | Per bucket lifecycle (to verify before launch) | Deleted data persists in backups until they expire; the notice must say so |
+
+**Legal requirement versus recommendation:** the only verified legal point here is that information at collection must state purpose, recipients, whether giving it is voluntary, the controller and the access and correction rights (official duty-to-inform page). All periods above are business recommendations; no statutory period for enquiries or approval evidence was found in the sources read.
+
+## Verified processing facts (for the notice)
+- **Where data lives:** Google Cloud project `pageloom-portal-prod`, Firestore and Cloud Run in `europe-west1`, Hosting and Auth on Google (cloud plan, sections P2a and region). Backups in the separate backup project, same region.
+- **Site builder and public site:** the site is hosted through the site-builder platform (its subdomain resolves to the builder's host); form submissions go to the Portal API, not to the builder.
+- **Source backups:** GitHub private repositories (code and public media only, no personal data by design).
+- **Email:** inbound business email is forwarded by a forwarding service (DNS record observed); Portal emails come from the Firebase Auth sender.
+- **Roles (not a legal conclusion):** the client business decides why enquiries are collected (likely controller); PageLoom operates the systems (likely processor). A short service agreement should state this; unresolved.
+- **Gaps to close before the first real enquiry:** verify the backup bucket lifecycle; fill in controller details in draft 08.
+
 ## Status of the plan (updated 2026-12-14)
 
 | Step | State |

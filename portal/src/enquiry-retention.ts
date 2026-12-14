@@ -6,7 +6,7 @@ export interface EnquiryRetentionResult { dryRun: boolean; olderThanDays: number
 /**
  * Manual, owner-run enquiry retention. There is NO built-in period: the caller must pass `olderThanDays` (the owner decides it).
  * Dry run is the default and only counts; deleting needs an explicit dryRun:false. By default only enquiries already marked handled
- * are eligible (`handledOnly`), so an unanswered enquiry is never removed by age alone. Reports counts per tenant, never content.
+ * are eligible (`handledOnly`), counted from the last handling activity (`handledAt`, else creation), so an unanswered enquiry is never removed by age alone. Reports counts per tenant, never content.
  * Nothing schedules this.
  */
 export async function runEnquiryRetention(opts: { olderThanDays: number; dryRun?: boolean; tenantId?: string; handledOnly?: boolean; now?: Date }): Promise<EnquiryRetentionResult> {
@@ -18,7 +18,8 @@ export async function runEnquiryRetention(opts: { olderThanDays: number; dryRun?
   let count = 0;
   for (const t of tenants) {
     const snap = await db.collection(`tenants/${t}/enquiries`).where("createdAt", "<", cutoff).get();
-    const due = snap.docs.filter(d => !handledOnly || d.data().status === "handled");
+    // age counts from the last handling activity when there is one (handledAt), otherwise from creation
+    const due = snap.docs.filter(d => (!handledOnly || d.data().status === "handled") && (typeof d.data().handledAt !== "string" || d.data().handledAt < cutoff));
     if (!due.length) continue;
     if (!dryRun) for (const d of due) await d.ref.delete();
     perTenant.push({ tenantId: t, count: due.length }); count += due.length;

@@ -41,6 +41,32 @@ Only the master app (B1) has active workflows (daily backup and freshness check)
 5. B8 (copy): confirm it is still needed.
 6. Independent freshness alert (dead-man's switch) once more than one app is scheduled.
 
+## Application classification (2026-12-14; roles from the register, confirm in the private inventory)
+
+| Label | Status | Essential | Backup state | Next step |
+|---|---|---|---|---|
+| B1 master app | Active | Yes (business site and lead forms) | Daily, verified | none |
+| B2 discovery app | Active, holds client records | Yes | Source snapshot only | Entity export + schedule (queue 11) |
+| B3 onboarding app | Active, holds client records | Yes | Source snapshot only | Entity export + schedule (queue 11) |
+| B4 live pilot site | Active, first client | Yes, first priority | Snapshot; workflow present but disabled | Token + enable before any change (queue 7) |
+| B5 pilot client panel | Active | Yes for the pilot | Source snapshot only | Schedule (queue 11) |
+| B6, B7 client sites | Active, low change rate | Yes (client work), source-only value | Source snapshot only | Schedule later |
+| B8 copy | Awaiting owner decision | Unknown, probably redundant | Snapshot, never scheduled | Owner decision D8; do nothing meanwhile |
+
+## Exact activation commands (owner runs; nothing here was run)
+Per app `<slug>` with its 24-character app id, from the repo root (the private repo `base44-<slug>` already exists; the first command only refreshes the kit in it):
+```
+bash scripts/backup-onboard/onboard.sh <slug> <app-id> <site-origin-or-empty>
+gh secret set BASE44_READONLY_TOKEN --repo PageLoom-studio/base44-<slug>
+bash scripts/backup-onboard/verify.sh <slug>
+gh workflow enable "Daily Base44 source backup" --repo PageLoom-studio/base44-<slug>
+gh workflow enable "Backup freshness check" --repo PageLoom-studio/base44-<slug>
+```
+The second command prompts for the token (a read-only, one-app token created by the owner in the platform; never an owner or admin token). Run each only after the matching `APPROVE BACKUP: ...` phrase. For B2 and B3 also follow `scripts/entity-export/README.md`.
+
+## Credentials, permissions and costs (consolidated)
+One read-only Base44 token per app (owner-created), stored only as a repository secret by name; one passphrase per entity-export set in the owner's password manager; GitHub admin on the organization (already the owner's); private storage for entity archives. Cost: none beyond the GitHub Free allowance (about 800 runner-minutes a month for eight apps against 2,000 published); no cloud resource is needed.
+
 ## Entity-data export tooling (built 2026-12-14, dummy-data tests only)
 
 `scripts/entity-export/` packs entity records into an encrypted archive with a manifest of counts and hashes, verifies it, and restores it to plain JSON; see its README for the exact owner activation steps. It closes the **tooling** gap for B2, B3 and B5; the **coverage** gap stays open until the owner supplies the records and a private location and runs the first export.
