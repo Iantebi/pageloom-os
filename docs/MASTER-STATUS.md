@@ -86,7 +86,7 @@ Status values: BLOCKED (waiting on a dependency), READY (needs only its approval
 | R9 | First-client tenant, invitation, round 1, publish | 1 | BLOCKED | R5 optional, R6, R8, privacy notice identity details | Per `OWNER-QUEUE.md` order |
 | R10 | Real-phone and screen-reader tests | 2 | BLOCKED (skipped test) | A person with devices; none exists in this environment | Run section 10 checklist before the first client |
 | R11 | Privacy notice final text, D1, D2, D4 | 2 | BLOCKED | Owner decisions and legal identity details | Fill placeholders, owner approves |
-| R12 | Enquiry handled/delete buttons click-test in a browser | 3 | READY (skipped test) | Needs the harness or the dry run | Include in R6 |
-| R13 | Unread official sources (Amendment 13 PDF, registration answers, accessibility statement rules, e-signature law) | 3 | DEFERRED (owner deferred external legal review) | none | Document only; never claim legal clearance |
+| R12 | Enquiry handled/delete buttons click-test in a browser | 3 | REPORTED covered by the production dry run (E6); not independently re-run | Verify in the other session's record | Close after verification |
+| R13 | Unread official sources | 3 | PARTLY DONE 2026-12-15: electronic-signature law and accessibility standard checked through secondary sources (see `ISRAEL-COMPLIANCE-REVIEW.md`, no legal clearance); Amendment 13 PDF and registration answers still unread | Owner deferred external legal review | Read the official Hebrew texts when the owner asks |
 | R14 | Retention run scheduling | 4 | DEFERRED | Not requested; manual, owner-run | none |
 | R15 | Vault, lien, history-rewrite items | 4 | DEFERRED | Not launch blockers | none |
