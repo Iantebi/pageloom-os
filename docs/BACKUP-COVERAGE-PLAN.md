@@ -36,3 +36,15 @@ Per app, about 10 minutes: `scripts/backup-onboard/onboard.sh` (repo exists alre
 3. Six repos have no workflow at all; one is disabled by hand. Enabling any schedule needs approval (CLAUDE.md approval gate).
 4. Runner-minute use for eight daily jobs is an estimate (about 1,000 minutes a month) and should fit a free private-repo allowance; not verified against the account's plan.
 5. A restore of one backup into a clean folder was rehearsed for the earlier snapshots; each newly enabled app needs its own `verify.sh` run.
+
+## Recovery capabilities (verified evidence versus limits, 2026-12-14)
+
+| Capability | Status | Evidence |
+|---|---|---|
+| Rebuild a Base44 app from its backup repo (copy, install, build) | Verified for the rehearsed snapshots | Kit `verify.sh`; runbook 2026-12-10 |
+| Master app backup stays fresh without help | Verified: scheduled runs and freshness checks succeeded 2026-12-13 and 2026-12-14 | Workflow runs |
+| Restore Firestore from a daily export into a clean database | Verified (real drill, old drill database deleted) | Runbook 2026-12-10; not repeated |
+| Restore one Portal tenant from a tenant backup (live, dummy data) | Verified | Cloud plan section 21 (E4 9/9) |
+| Recover entity records of Base44 apps | **Not available** (no export in place) | Gap above |
+| Recover secrets, connector tokens, user passwords, built-in file URLs | **Not possible** from a backup; re-create or re-authorize | Register in PLATFORM-INDEPENDENCE.md |
+| Recover media that is not publicly referenced | **Not covered** by the source backup | BACKUP-OPERATIONS.md |

@@ -52,7 +52,7 @@ describe("form.js payload rules (same as the original page, plus an explicit con
     // @ts-expect-error plain browser module (no types); its top level only wires a form when a document exists
     const { buildPayload } = (await import("../templates/dear-ra-mona/form.js")) as { buildPayload: (v: Record<string, unknown>) => { payload?: Record<string, unknown>; error?: string } };
     const ok = { name: " דנה ", phone: "050-1234567", email: "", message: "שלום וברכה", consent: true };
-    expect(buildPayload(ok).payload).toEqual({ name: "דנה", phone: "050-1234567", message: "שלום וברכה", consent: true, website: "" });
+    expect(buildPayload(ok).payload).toEqual({ name: "דנה", phone: "050-1234567", message: "שלום וברכה", consent: true, consentVersion: "dear-form-1", website: "" });
     expect(buildPayload({ ...ok, email: "a@b.co" }).payload).toMatchObject({ email: "a@b.co" });
     for (const bad of [{ name: "א" }, { phone: "abc" }, { email: "x" }, { message: "קצר" }, { consent: false }, { consent: undefined }, { consent: "true" }]) expect(buildPayload({ ...ok, ...bad }).error).toBeTruthy();
   });
