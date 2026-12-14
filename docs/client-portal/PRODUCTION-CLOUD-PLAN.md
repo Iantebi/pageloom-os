@@ -310,3 +310,9 @@
 - Not re-run on the new domain: owner login + TOTP (needs the owner), invite / password-reset with a real inbox, edit/upload/publish (covered by E5 on `web.app`; bucket CORS already includes the new origin).
 - 2026-12-13: password-reset live test skipped by the owner's decision (no test mailbox). Invite/claim end-to-end on prod not run live (only claim rate-limiting in E3); covered by the local emulator suite (309 tests). The domain change does not touch that code. Run it at the first approved onboarding.
 - No temporary IAM or dummy data were created in this step; nothing to clean up.
+
+## 26. Owner login failure on the new domain (2026-12-14, read-only checks)
+
+- Owner Auth user exists, enabled, email verified; `members/{uid}` role owner. Authorized domains include `portal.pageloom.co.il`; MFA feature enabled project-wide; no auth errors in portal-api logs (only scanner 404 noise).
+- Cause: the account has NO password provider, never logged in, and NO enrolled second factor. The earlier "owner set password and enrolled TOTP (mfa=1)" statement was wrong: it came from a count over an empty list. The first one-time link was never completed (it expired).
+- Action: a new one-time password-reset link was generated (not emailed, kept in a local file outside the repo). No account, role or security setting was changed.
