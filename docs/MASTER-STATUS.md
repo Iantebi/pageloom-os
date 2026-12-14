@@ -60,3 +60,25 @@ Emulator tests need Java 21 or newer. The default `JAVA_HOME` on the dev machine
 - 2026-12-14 (late): pre-flight found that production already serves newer Portal code (revision 00003) and the portal custom domain; recorded in OWNER-QUEUE A1. No production change was made by the pre-flight.
 - 2026-12-14 (late): D0 confirmed by the owner: the 2026-12-14 production deployment was authorized in another Claude Code session (Feedback and revision-round system). No repo branch from that session exists; reconciliation relies on audit evidence (OWNER-QUEUE A1). Next: B4 backup approval.
 - 2026-12-14 (late): reconciled with evidence: production = revision 00003 (approval v2, publish step), five older alerts only (no Feedback alerts), no other-session branches in the repo; B4 token scope is an owner dependency.
+
+## Deferred and blocked task registry (2026-12-15; permanent rule in root CLAUDE.md)
+
+Status values: BLOCKED (waiting on a dependency), READY (needs only its approval), DEFERRED (owner chose later). Nothing here is cancelled.
+
+| ID | Task | Priority | Status | Blocker / dependency | Next action |
+|---|---|---|---|---|---|
+| R1 | B4 backup schedule | 1 | BLOCKED | Owner confirms token scope (read-only, one app) | Then `APPROVE BACKUP: ENABLE DAILY SCHEDULE (app=B4)` |
+| R2 | B2, B3, B5, B6, B7 backup schedules (kits tested with dummy data; repos have no workflows or tokens) | 2 | BLOCKED | One owner-created read-only token each; B2/B3 also passphrase and private store | Kit refresh via `onboard.sh`, then each schedule phrase |
+| R3 | B8 | 5 | DEFERRED | Owner decision D8 | none (untouched) |
+| R4 | Feedback alerts | 2 | READY | Fresh `APPROVE PRODUCTION MONITORING: FEEDBACK ALERTS` | Dry run, then execute |
+| R5 | Hebrew email templates | 3 | BLOCKED | Google blocks template edits for the project; Firebase Support request drafted by the client-panel session | Owner files the request, then `APPROVE PORTAL PROD: EMAIL TEMPLATES` |
+| R6 | Production dummy-client dry run | 1 | BLOCKED | Dummy sign-in method decision (client-panel session notes) | Owner decision, then `APPROVE PORTAL PROD: FEEDBACK DRY RUN` |
+| R7 | **Deployed source not on main**: revision 00004 was built from the local branch `feat/client-panel-20261203` (no remote) | 1 | BLOCKED | The client-panel session must push and PR it (message sent 2026-12-15) | Merge to main; until then never deploy from main alone |
+| R8 | Client review environment for the pilot | 1 | BLOCKED | Owner choice of the staging-copy option (see OWNER-QUEUE G) | Staging copy approval, then loader tag in the copy |
+| R9 | First-client tenant, invitation, round 1, publish | 1 | BLOCKED | R5 optional, R6, R8, privacy notice identity details | Per `OWNER-QUEUE.md` order |
+| R10 | Real-phone and screen-reader tests | 2 | BLOCKED (skipped test) | A person with devices; none exists in this environment | Run section 10 checklist before the first client |
+| R11 | Privacy notice final text, D1, D2, D4 | 2 | BLOCKED | Owner decisions and legal identity details | Fill placeholders, owner approves |
+| R12 | Enquiry handled/delete buttons click-test in a browser | 3 | READY (skipped test) | Needs the harness or the dry run | Include in R6 |
+| R13 | Unread official sources (Amendment 13 PDF, registration answers, accessibility statement rules, e-signature law) | 3 | DEFERRED (owner deferred external legal review) | none | Document only; never claim legal clearance |
+| R14 | Retention run scheduling | 4 | DEFERRED | Not requested; manual, owner-run | none |
+| R15 | Vault, lien, history-rewrite items | 4 | DEFERRED | Not launch blockers | none |
