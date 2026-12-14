@@ -92,7 +92,7 @@ anything that is proprietary and new. Keep this document and the root `CLAUDE.md
 | One app has a working daily backup with a green freshness check | **Verified** | Run and freshness check succeeded 2026-12-13 |
 | The other seven apps are backed up daily | **Not true**: one-time snapshots only | BACKUP-COVERAGE-PLAN |
 | Entity data (records) is exported on a schedule | **Not verified / not in place** for the apps holding client records | BACKUP-COVERAGE-PLAN |
-| Feedback and the Portal run without Base44 | **Verified** locally on emulators and live with dummy data in the production Portal project (older build) | Tests; INDEPENDENCE-PROOF.md; PRODUCTION-CLOUD-PLAN section 21 |
+| Feedback and the Portal run without Base44 | **Verified** locally on emulators and live with dummy data in the production Portal project (the build before 2026-12-14; revision 00003 now serves newer code) | Tests; INDEPENDENCE-PROOF.md; PRODUCTION-CLOUD-PLAN section 21 |
 | The Feedback module works on a real Base44 page with its real security settings | **Assumed**: only a dummy page was checked | Integration standard, limits |
 | Firestore data can be restored | **Verified** (drill 2026-12-10, plus tenant backup/restore live E4 9/9) | Runbook; PRODUCTION-CLOUD-PLAN |
 | Users, passwords and connector tokens move with an exported app | **No**: not exportable | Register (section 3) |

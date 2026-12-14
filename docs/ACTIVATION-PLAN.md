@@ -4,10 +4,10 @@ Prepared 2026-12-14 from existing evidence; nothing here was executed. Every act
 
 ## 1. Where things stand (verified, not repeated)
 
-- **Domain finding 2026-12-14 (read-only):** `portal.pageloom.co.il` already resolves to the production Hosting site and serves the Portal over HTTPS, although the cloud plan recorded it as free on 2026-12-13. Step 1 may already be done; see `OWNER-QUEUE.md` section A. `ramona.pageloom.co.il` serves the live pilot site from the site builder and is the likely origin to register.
+- **Domain finding 2026-12-14 (read-only, verified):** `portal.pageloom.co.il` is a Hosting custom domain (created 2026-12-12 23:16 UTC, valid Let's Encrypt certificate to 2027-03-13, HSTS). Step 1 is done; who added it is not confirmed (`OWNER-QUEUE.md` A1). `ramona.pageloom.co.il` serves the live pilot site from the site builder and is the likely origin to register.
 
 - Portal production project: identity, API, scan job, hosting, daily backup job and email alert channel were created and verified live with dummy data through P7 (see PRODUCTION-CLOUD-PLAN sections 19-23). The production Portal currently runs the **older build, without the Feedback module**.
-- Feedback module, approvers, retention and alert log lines: merged in the repo, tested locally. Not deployed. Rules need no change (Firestore stays deny-all).
+- Feedback module, approvers, retention and alert log lines: merged in the repo, tested locally. **Partly live (found 2026-12-14, see `OWNER-QUEUE.md` A1):** Cloud Run revision 00003 (deployed 2026-12-14 21:00 UTC by an unattributed Claude Code session on the owner's credentials) serves the approval v2, terms and publish screens; the enquiry and account tools from PR 109 are not deployed. Rules need no change (Firestore stays deny-all).
 - Dependencies refreshed (production audit 0 vulnerabilities); portal emulator suite 374 passed, 4 skipped.
 
 ## 2. Deployment sequence

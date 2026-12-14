@@ -2,16 +2,36 @@
 
 Everything the owner must decide or approve is here and nowhere else; other documents point to this file. Each approval below still needs its own fresh message containing the exact phrase (root `CLAUDE.md`). Phrases are final (confirmed 2026-12-14). Costs are estimates from `PRODUCTION-COST-ESTIMATE.md` (approved ceiling 35 NIS per month; VAT 18 percent on top where it applies). Nothing here has been executed.
 
-## A. Finding to confirm first (read-only check, 2026-12-14)
+## A. Pre-flight findings (read-only, 2026-12-14; please read before approving anything)
 
-`portal.pageloom.co.il` now resolves (CNAME to `pageloom-portal-prod.web.app`) and serves the Portal sign-in page over valid HTTPS. On 2026-12-13 the cloud plan recorded the name as free, so someone connected it since. Please confirm that this was you. If yes, the portal part of P8 is already done and approval 1 below shrinks to confirming nothing else is needed (no phrase required for work already done). If not, tell me and I will treat it as a security question before anything else.
+**A1. The Portal domain and the Feedback code are already live in production, and I cannot attribute either to an authorization I know of.**
 
-`ramona.pageloom.co.il` is a CNAME to the Base44 host and serves the live DEAR RA·MONA site. It is the right **site origin to register for the live site** (exact, HTTPS, no path). Open question for you (decision D6): whether reviews run on the live address or on a separate staging copy, because the loader tag will only work on an origin that is registered. Register only the origin(s) where review will happen.
+| Evidence (read-only) | Result |
+|---|---|
+| Hosting custom domain `portal.pageloom.co.il` | Created 2026-12-12 23:16 UTC; host and ownership active; certificate from Let's Encrypt, valid to 2027-03-13; HSTS on; http redirects to https |
+| DNS | CNAME to the production Hosting site (a record that did not exist when the cloud plan checked on 2026-12-13); DNS is at the registrar's DNS service, outside any log I can read |
+| Hosting releases | One release only (2026-12-12 20:07 UTC, by the owner account) |
+| Cloud Run `portal-api` | Revision 00003 created **2026-12-14 21:00 UTC** (builds at 20:55 and 20:56 UTC), serving 100 percent of traffic. The audit log shows the owner account's gcloud credentials with a user agent that identifies a Claude Code session |
+| What the live Portal serves | The approval statement version 2, the terms card and the separate publish step (the code merged in PR 107), the review loader; **not** the enquiry delete screen or account tools (PR 109) |
+| Who holds the project | Only the owner account is a human owner; no other human principal exists on the project |
+
+What this does and does not prove: a Claude Code session on your machine, using your signed-in Google account, built and deployed revision 00003. It was not this session. The Hosting domain creation is not in the audit log, so who added it is **not confirmed**; the only possible actors are you, or a session using your credentials. I changed nothing and did not roll back (no clients or real data exist in the project, and the change is additive). **Decision D0 for you:** did you authorize that deployment (in which session)? If yes, I will record it and treat queue items 1 and 3 as largely done. If no, tell me and I will propose containment steps for approval.
+
+**A2. HTTPS and origins.** The portal origin is `https://portal.pageloom.co.il` (valid). `ramona.pageloom.co.il` points to the site builder's host and serves the live DEAR RA·MONA site, so it is the exact **live** origin. Origins are registered exactly (HTTPS, no path, no wildcard), one per environment.
+
+**A3. Recommended staging-first review configuration (single recommendation).** Run the first client review on a **draft preview of the site, not on the live address**:
+1. Add the loader tag only in a Base44 draft checkpoint that is never published until you authorize it (queue item 8).
+2. Register as the tenant's allowed origin the draft preview origin that the site builder gives for that checkpoint (you read it from the editor; I will not guess it). Rounds, approval and the publish authorization all work from that origin.
+3. Register `https://ramona.pageloom.co.il` as an **additional** origin only when you authorize the live publish (item 9). Staging verification proves the flow; live-origin registration is a separate, later, small tenant update.
+This keeps the live site untouched until the publish authorization. Open question for you: whether a separate staging copy of the site exists or the editor's draft preview is enough (D6).
+
+**A4. B4 backup readiness.** The live pilot site's private repo exists with a 2026-12-10 snapshot (150 files, restore instructions included); both workflows are present but manually disabled; the secret `BASE44_READONLY_TOKEN` already exists by name, but its scope (read-only, one app) cannot be verified without using it and the last successful run is four days old. Missing: your confirmation that the token is read-only and one-app, and the approval to enable (item 7). No new credential or private-storage step is needed for this app because it is a site, not a record store.
 
 ## B. Decisions (only the owner can make these; none needs a phrase)
 
 | # | Decision | My recommendation | Needed before launch |
 |---|---|---|---|
+| D0 | Did you authorize the 2026-12-14 21:00 UTC production deployment, and in which session? | Answer first; it decides whether item 3 is mostly done | Yes |
 | D1 | Enquiry retention | 12 months after the last handling activity (proposed default; deletion is owner-run, dry run first) | Before the first real enquiry is stored; the period goes in the privacy notice |
 | D2 | Approval evidence retention | 7 years, subject to applicable legal requirements and documented business necessity (proposed) | Before first approval |
 | D3 | Keep the form's consent tick | Keep it (unchanged until you approve something else) | No |
@@ -25,9 +45,9 @@ Everything the owner must decide or approve is here and nowhere else; other docu
 
 | # | Exact phrase | What happens | Why | Cost | Risk and rollback | Mandatory before launch |
 |---|---|---|---|---|---|---|
-| 1 | `APPROVE PORTAL PROD: P8 DOMAINS (portal=portal.pageloom.co.il, site=ramona.pageloom.co.il)` | Only if section A shows work is still missing: connect the portal address to Hosting and add the site origin to the first tenant's allowed list later | The sign-in address clients will use | 0 (domain and SSL free) | Remove the added DNS records; default address keeps working | Yes (possibly already done) |
+| 1 | *(no phrase needed if A1 is confirmed)* P8 is already in place; the site origin is registered later in item 6 | Nothing further for the portal address | Already live | 0 | Remove the DNS record and the Hosting domain | Done pending D0 |
 | 2 | `APPROVE PORTAL PROD: EMAIL TEMPLATES` | Hebrew invitation, reset, verification and second-factor emails; one live reset-email check to the owner | Default templates are English | 0 | Restore default templates | Yes (client-facing) |
-| 3 | `APPROVE PORTAL PROD DEPLOY: FEEDBACK RELEASE (BUILD + API + HOSTING)` | Builds and deploys the API and Hosting together: Feedback module, approval and separate publish authorization, enquiry handled flag and staff delete, subject export, owner-run retention, client account disable and erase | Production still runs the older build | About 2 to 3 NIS per month total for the Portal (up to about 7 in a busy month) | Traffic back to the previous Cloud Run revision and previous Hosting release; records are additive | Yes |
+| 3 | `APPROVE PORTAL PROD DEPLOY: FEEDBACK RELEASE (BUILD + API + HOSTING)` (the part already live is described in A1; this phrase is still required for the remaining delta, the enquiry and account tools from PR 109, which is optional for the first review round) | Builds and deploys the API and Hosting together: Feedback module, approval and separate publish authorization, enquiry handled flag and staff delete, subject export, owner-run retention, client account disable and erase | Production still runs the older build | About 2 to 3 NIS per month total for the Portal (up to about 7 in a busy month) | Traffic back to the previous Cloud Run revision and previous Hosting release; records are additive | Yes |
 | 4 | `APPROVE PRODUCTION MONITORING: FEEDBACK ALERTS` | Two log-based alert policies to an existing email channel, after a dry run you see | Staff learn at once when a round is submitted or approved | A few cents per month | `feedback-alerts.sh --remove --execute` | Recommended, not mandatory |
 | 5 | `APPROVE PORTAL PROD: FEEDBACK DRY RUN` | Full flow with a dummy client in production, then cleanup verified read-only | Proves the release end to end before a real client | Under 1 NIS, one time | Cleanup verified (zero objects, only owner records left) | Yes |
 | 6 | `APPROVE PORTAL PROD: P9 FIRST CLIENT (name=<client name>)` | Creates the tenant and site, registers the exact origin(s) from D6, invites the client, owner designates the approver | First real client | Under 1 NIS per month | Disable tenant and members; export kept privately | Yes |
@@ -43,4 +63,4 @@ Removed as obsolete or duplicate: the external legal-review item (deferred by th
 About 2 to 3 NIS (Portal, idle) rising to about 3 to 7 NIS with the pilot client; alerts add cents; backups and domain cost nothing on current usage; the old pilot project costs about 1.7 NIS if left running. Ceiling 35 NIS; budget alerts exist. Not measured: confirm against the first invoice.
 
 ## E. Shortest safe path to the first client
-Confirm section A and decide D1, D2, D4 and D6; send approvals 2, 3, 5 (and 4); set up the B4 backup (7); then 6, 8, 9 (only if D6 needs the live address) and 10. Real-device and accessibility checks (`ACTIVATION-PLAN.md` section 10) run during step 5.
+Answer D0, then decide D1, D2, D4 and D6; send approvals 2, 3, 5 (and 4); set up the B4 backup (7); then 6, 8, 9 (only if D6 needs the live address) and 10. Real-device and accessibility checks (`ACTIVATION-PLAN.md` section 10) run during step 5.
