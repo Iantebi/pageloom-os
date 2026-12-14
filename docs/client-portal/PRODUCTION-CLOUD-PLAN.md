@@ -348,3 +348,9 @@
 **Cost:** one Cloud Build run and one image of a few MB (free tiers); expected below 1 NIS; running cost unchanged (about 2 to 3 NIS per month, cap 35).
 
 **Before approving:** the owner enrols a fresh TOTP factor (the factor was removed on 2026-12-14 because the old key appeared in a screenshot); do not photograph or paste the key.
+
+### 28.1 Update 2026-12-14 (single approval, current commit)
+
+- main (4 newer commits: approval v2, compliance docs) was merged into the branch with no conflicts; full suite 47 files / 409 tests, tsc clean, secret scan clean. Dependabot branches touch only package files and are not part of this deploy.
+- One approval covers: build, Cloud Run deploy, the read-only checks, and (only if the checks show the old page still served) ONE Hosting deploy of the existing config (`firebase deploy --only hosting --project pageloom-portal-prod --config firebase.prod.json`), followed by a re-check. A failed check means an immediate rollback to `portal-api-00002-llm` and a report; nothing else is touched.
+- Phrase: `APPROVE PORTAL PROD DEPLOY: OWNER SCREEN (project=pageloom-portal-prod, API image owner-1 from commit 0ad5ed6, plus Hosting only if needed, rollback to portal-api-00002-llm on failure)`
