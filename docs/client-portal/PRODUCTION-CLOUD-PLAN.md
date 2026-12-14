@@ -400,3 +400,12 @@ Approved by the owner in the message containing the phrase for commit 674bc0d (s
 - Nothing was changed in production (verified by reload: sender not provided, English subject). No workaround was attempted: the lock is a platform control, and the locked field was not bypassed.
 - The live reset-email check was therefore not run (nothing to verify). The Hebrew texts stay in `EMAIL-TEMPLATES-HE.md`.
 - Options (owner decision): open a Firebase Support request to unlock templates for this project; or send the invitation and sign-in instructions in Hebrew ourselves (the invitation link is already copied by the owner and sent in Hebrew, see OWNER-GUIDE-HE.md); password-reset and verification mails stay in English until unlocked.
+
+## 33. Deploy: FEEDBACK RELEASE (integrated), 2026-12-14 ~21:45 UTC
+
+Approval phrase: `APPROVE PORTAL PROD DEPLOY: FEEDBACK RELEASE (BUILD + API + HOSTING)` for the integrated branch at commit d9ebb07 (clean `git archive` export; `predeploy-check` OK on the export).
+- Pre-flight (read-only): serving revision portal-api-00003-chq (image owner-1, rollback target); scheduler `portal-backup-daily` enabled, last run 01:00 UTC. One manual backup run (`portal-backup-daily` run, `/api/internal/backup-all` returned 200; no tenants yet, so only the account export exists).
+- Cloud Build `95bf9d1a-c441-4561-86b1-d1575a667d26` SUCCESS, image `portal-api:feedback-1` (digest sha256:81b07853...). Cloud Run: revision `portal-api-00004-smm` serves 100%. Hosting deployed with the existing `firebase.prod.json` (content: 404 page; rewrite to Cloud Run, unpinned).
+- Post-checks (read-only): portal.pageloom.co.il and the web.app address: `/` 200; `app.js` contains owner screen, owner help and feedback section; `owner.js`, `feedback-ui.js` 200; `/api/me`, `/api/owner/clients`, `/api/feedback/overview`, `/api/owner/feedback` unauthenticated 401; no warnings or errors in the new revision's logs except the expected 401s. Not verified: owner sign-in after deploy (the password and code are the owner's; the in-memory session means a fresh sign-in is needed).
+- Rollback if needed: `gcloud run services update-traffic portal-api --to-revisions=portal-api-00003-chq=100 --region europe-west1 --project pageloom-portal-prod` (and a previous Hosting release from the console). No data migration; Feedback records are additive.
+- Not done: dummy rehearsal (approval 5), feedback alerts (approval 4), push/PR, real clients, email templates.
