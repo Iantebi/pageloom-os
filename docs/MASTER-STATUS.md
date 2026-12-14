@@ -45,7 +45,7 @@ Everything unique on them is in the reconciliation PR except `c5024cf` (T15).
 
 ## Local tooling note
 
-Emulator tests need Java 21 or newer. The default `JAVA_HOME` on the dev machine is JDK 17; a JDK 21 is installed next to it. Use a per-process `JAVA_HOME` (and `PATH`) pointing at the 21 install; do not change the system-wide setting. CI already uses Java 21.
+Emulator tests need Java 21 or newer. The default `JAVA_HOME` on the dev machine is JDK 17; a JDK 21 is installed next to it. Use a per-process `JAVA_HOME` (and `PATH`) pointing at the 21 install; do not change the system-wide setting. CI already uses Java 21. firebase-tools 15 prints a warning that version 16 will drop Java below 25: plan a JDK 25 move (portal scripts and CI `setup-java`) before taking firebase-tools 16.
 
 ## Update log
 
