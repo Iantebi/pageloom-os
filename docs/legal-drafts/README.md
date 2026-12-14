@@ -17,3 +17,4 @@ Written in friendly Hebrew for customers, with a one-line English summary on top
 | 7 | [Data processing and retention](07-data-processing-and-retention.md) | DPA, retention |
 
 Not drafted (need counsel first): accessibility statement, incident-notification procedure, sub-processor record.
+- `08-short-privacy-notice-and-form-disclosure.md`: short notice and one-paragraph form disclosure matched to actual product behavior (unpublished).

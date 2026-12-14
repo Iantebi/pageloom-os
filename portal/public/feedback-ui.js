@@ -90,10 +90,10 @@ export function feedbackSection(ctx) {
       body.append(banner("ok", `${T.thanks} ${T.approved} ${fmt(fb.approval.approvedAt, lang)}`));
       if (fb.publishAuthorization) body.append(banner("ok", `${T.pubDone} ${fmt(fb.publishAuthorization.authorizedAt, lang)}`));
       else if (fb.canApprove) {
-        const pc = h("input", { type: "checkbox", id: "fbPubConfirm" }), pb = h("button", { type: "button", disabled: true, class: "fb-go" }, T.pubGo);
+        const pc = h("input", { type: "checkbox", id: "fbPubConfirm", "aria-describedby": "fbPubStmt" }), pb = h("button", { type: "button", disabled: true, class: "fb-go" }, T.pubGo);
         pc.addEventListener("change", () => { pb.disabled = !pc.checked; });
         pb.addEventListener("click", async () => { pb.disabled = true; try { await api("POST", `${base(t, s)}/publish-authorization`, { confirm: true, statementVersion: "1" }); await renderClient(); } catch (e) { pb.disabled = false; fail(e); } });
-        body.append(h("div", { class: "fb-approve" }, h("h3", {}, T.pubH), h("p", { class: "help" }, T.pubLead), h("blockquote", { class: "fb-statement", dir: lang === "he" ? "rtl" : "ltr" }, PUBLISH_STATEMENT[lang]), h("label", { class: "fb-check" }, pc, h("span", {}, T.confirm)), pb));
+        body.append(h("section", { class: "fb-approve", "aria-labelledby": "fbPubH" }, h("h3", { id: "fbPubH" }, T.pubH), h("p", { class: "help" }, T.pubLead), h("blockquote", { class: "fb-statement", id: "fbPubStmt", dir: lang === "he" ? "rtl" : "ltr" }, PUBLISH_STATEMENT[lang]), h("label", { class: "fb-check" }, pc, h("span", {}, T.confirm)), pb));
       } else body.append(h("p", { class: "help" }, T.pubWait));
       body.append(await exportBtn(t, s)); return;
     }
@@ -113,10 +113,10 @@ export function feedbackSection(ctx) {
       body.append(h("p", {}, T.waitNext));
       if (!fb.canApprove) body.append(h("p", { class: "help" }, fb.approversSet ? T.notApprover : T.noApprover));
       else {
-      const chk = h("input", { type: "checkbox", id: "fbConfirm" }), btn = h("button", { type: "button", disabled: true, class: "fb-go" }, T.approve);
+      const chk = h("input", { type: "checkbox", id: "fbConfirm", "aria-describedby": "fbStmt" }), btn = h("button", { type: "button", disabled: true, class: "fb-go" }, T.approve);
       chk.addEventListener("change", () => { btn.disabled = !chk.checked; });
       btn.addEventListener("click", async () => { btn.disabled = true; try { await api("POST", `${base(t, s)}/approval`, { confirm: true, statementVersion: "2" }); await renderClient(); } catch (e) { btn.disabled = false; fail(e); } });
-      body.append(h("div", { class: "fb-approve" }, h("h3", {}, T.approveH), h("p", { class: "help" }, T.approveLead), h("blockquote", { class: "fb-statement", dir: lang === "he" ? "rtl" : "ltr" }, STATEMENT[lang]), h("label", { class: "fb-check" }, chk, h("span", {}, T.confirm)), btn, h("p", { class: "help" }, T.recorded)));
+      body.append(h("section", { class: "fb-approve", "aria-labelledby": "fbApproveH" }, h("h3", { id: "fbApproveH" }, T.approveH), h("p", { class: "help" }, T.approveLead), h("blockquote", { class: "fb-statement", id: "fbStmt", dir: lang === "he" ? "rtl" : "ltr" }, STATEMENT[lang]), h("label", { class: "fb-check" }, chk, h("span", {}, T.confirm)), btn, h("p", { class: "help" }, T.recorded)));
       }
     } else body.append(h("p", { class: "help" }, T.wait));
     if (fb.rounds.some(r => r.status !== "open")) body.append(await exportBtn(t, s));

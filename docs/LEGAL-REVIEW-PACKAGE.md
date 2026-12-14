@@ -1,5 +1,7 @@
 # Legal review package: Feedback approval, agreement, privacy and retention
 
+> **Superseded 2026-12-14:** the owner decided not to pursue external legal review now, and the approval statement is now version 2 with a separate publish authorization (see `docs/ISRAEL-COMPLIANCE-REVIEW.md`). This package describes version 1 and is kept for reference and for any later review.
+
 Prepared 2026-12-14 for the owner and counsel. **This is a fact pack and a list of questions. It is not legal advice, it states no legal conclusion, and nothing in it is legal clearance.** The approved wording in [ACTIVATION-PLAN.md](ACTIVATION-PLAN.md) section 5 is unchanged; proposed changes are in section 6 and are not applied. Facts below were checked in the code and docs on this date.
 
 Labels: **[REQ]** a requirement the repo's own launch documents already set (not a statement of law); **[IMPL]** an implementation choice PageLoom made and may change; **[Q]** a question only professional legal review can answer.

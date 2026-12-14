@@ -29,6 +29,18 @@ Snapshots are one-time (2026-12-10). Only B1 is refreshed daily. Source backups 
 
 Per app, about 10 minutes: `scripts/backup-onboard/onboard.sh` (repo exists already), owner sets `BASE44_READONLY_TOKEN` in their own terminal, then `verify.sh`; then the daily and freshness workflows are enabled. Never reuse an owner or admin token.
 
+## Reconfirmed 2026-12-14 (read-only check of the eight private backup repos)
+
+Only the master app (B1) has active workflows (daily backup and freshness check), last run succeeded on 2026-12-14. The other seven repos have **no active workflow**; one holds an older manual snapshot (last run 2026-12-10) and six have never run. Nothing changed since the plan above.
+
+**Next actions in priority order (all need owner steps; none started):**
+1. B2 and B3 (client records): decide the entity-data export design, then onboard with a read-only token. Highest value, because a source backup does not hold their records.
+2. B4 (live pilot site): onboard before the Feedback loader tag is added, then refresh after each publish.
+3. B5 (pilot client panel): same kit.
+4. B6, B7 (client sites): source-only value.
+5. B8 (copy): confirm it is still needed.
+6. Independent freshness alert (dead-man's switch) once more than one app is scheduled.
+
 ## Gaps (documented, not fixed)
 
 1. Entity data has no uniform scheduled export (B2, B3, B5 first).
