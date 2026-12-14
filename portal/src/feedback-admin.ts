@@ -1,8 +1,7 @@
-import { createHash } from "node:crypto";
 import { authorize } from "./authorize.js";
 import { ContentError } from "./content.js";
 import { db } from "./firebase.js";
-import { APPROVAL_STATEMENT, APPROVAL_STATEMENT_VERSION, FEEDBACK_LIMITS, hashItems } from "./feedback.js";
+import { APPROVAL_STATEMENTS, FEEDBACK_LIMITS, approvalDigest, hashItems } from "./feedback.js";
 import type { Principal } from "./types.js";
 
 const base = (t: string, s: string) => `tenants/${t}/feedback/${s}`;
@@ -38,14 +37,16 @@ export async function exportFeedback(t: string, s: string) {
   let approval = null;
   if (ap) {
     const record = ap.rounds as { number: number; itemsHash: string }[];
-    const digest = createHash("sha256").update(JSON.stringify({ t, s, record, statementVersion: ap.statementVersion })).digest("hex");
+    const digest = approvalDigest(t, s, record, ap.statementVersion);
     approval = {
-      approvedBy: ap.approvedBy, approverName: ap.approverName ?? null, approverEmail: ap.approverEmail ?? null, role: ap.role, approvedAt: ap.approvedAt, statementVersion: ap.statementVersion, statement: ap.statementVersion === APPROVAL_STATEMENT_VERSION ? APPROVAL_STATEMENT : null,
+      approvedBy: ap.approvedBy, approverName: ap.approverName ?? null, approverEmail: ap.approverEmail ?? null, role: ap.role, approvedAt: ap.approvedAt, statementVersion: ap.statementVersion, statement: ap.statementText ?? (APPROVAL_STATEMENTS as Record<string, unknown>)[ap.statementVersion] ?? null, siteVersion: ap.siteVersion ?? null, revisionHistory: ap.revisionHistory ?? null,
       digest: ap.digest, digestValid: digest === ap.digest,
       roundsUnchangedSinceApproval: record.every(x => rounds.find(r => r.number === x.number)?.itemsHash === x.itemsHash && rounds.find(r => r.number === x.number)?.itemsUnchanged === true),
     };
   }
-  return { format: "pageloom-feedback-record/1", exportedAt: new Date().toISOString(), tenantId: t, siteId: s, maxRounds: fb.maxRounds ?? FEEDBACK_LIMITS.maxRounds, rounds, approval };
+  const pa = (await db.doc(`${base(t, s)}/approval/publish`).get()).data();
+  const publishAuthorization = pa ? { authorizedBy: pa.authorizedBy, authorizerName: pa.authorizerName ?? null, authorizerEmail: pa.authorizerEmail ?? null, authorizedAt: pa.authorizedAt, statementVersion: pa.statementVersion, statement: pa.statementText ?? null, siteVersion: pa.siteVersion ?? null, approvalDigest: pa.approvalDigest, matchesApproval: !!ap && pa.approvalDigest === ap.digest } : null;
+  return { format: "pageloom-feedback-record/1", exportedAt: new Date().toISOString(), tenantId: t, siteId: s, maxRounds: fb.maxRounds ?? FEEDBACK_LIMITS.maxRounds, rounds, approval, publishAuthorization };
 }
 
 /** Staff dashboard: every site the caller may administer, with the state of its rounds. Each tenant goes through authorize(); others are simply absent. */

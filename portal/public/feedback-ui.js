@@ -6,7 +6,7 @@ const D = {
     st: { open: "פתוח לכם", submitted: "נשלח לצוות, ממתין לטיפול", in_progress: "בטיפול הצוות", completed: "הושלם" },
     attn: { needs_pageloom: "ממתין לצוות", client_working: "הלקוח עובד על הסבב", awaiting_next_round: "ממתין לפתיחת סבב הבא", awaiting_approval: "ממתין לאישור סופי", approved: "מאושר", none: "—" },
     start: "פתיחת מצב משוב באתר", startHelp: "האתר ייפתח עם כלי המשוב. הקישור תקף שעה אחת ורק מהאתר הרשום.", noOrigin: "כתובת האתר עדיין לא רשומה לבדיקה. פנו ל-PageLoom.",
-    approveH: "מוכנים לאשר?", approveLead: "זה הצעד האחרון. כך נראה הנוסח שתאשרו:", thanks: "תודה! האישור נשמר.", howH: "איך זה עובד", how: "יש לכם עד שני סבבי תיקונים מלאים. בכל סבב מסמנים באתר כל מה שרוצים לשנות, שולחים לצוות, ואנחנו מטפלים בכל הבקשות. הבדיקה לא משנה את האתר עצמו.", reqH: "הבקשות שלכם", rs: { new: "התקבלה", in_progress: "בטיפול", done: "בוצע", out_of_scope: "מחוץ להיקף", needs_clarification: "ממתינה להבהרה" }, ty: { replace: "החלפה", add: "הוספה", remove: "הסרה", correct: "תיקון" }, teamNote: "הערת הצוות:", confirm: "קראתי ואני מאשר/ת", approve: "אישור האתר", approved: "האתר אושר ב", export: "הורדת תיעוד (JSON)", exporting: "מכין…",
+    approveH: "מוכנים לאשר?", approveLead: "זה הצעד האחרון. כך נראה הנוסח שתאשרו:", thanks: "תודה! האישור נשמר.", howH: "איך זה עובד", how: "יש לכם עד שני סבבי תיקונים מלאים. בכל סבב מסמנים באתר כל מה שרוצים לשנות, שולחים לצוות, ואנחנו מטפלים בכל הבקשות. הבדיקה לא משנה את האתר עצמו.", terms: ["בקשה שחורגת ממה שהוסכם תסומן \"מחוץ להיקף\" עם הסבר.", "טעות שלנו (משהו שאינו כמו שהוסכם או שבור) מתוקנת על ידינו ואינה נספרת כסבב.", "אישור האתר ואישור הפרסום הם שני שלבים נפרדים. אנחנו לא מפרסמים לפני שניתנה הרשאה."], recorded: "נשמרים: שם המאשר, כתובת הדוא\"ל, המועד, גרסת האתר וגרסת הנוסח.", pubH: "אישור פרסום", pubLead: "האתר אושר. כדי שנחבר את הדומיין ונפרסם, נדרשת הרשאה נפרדת:", pubGo: "אישור פרסום", pubDone: "הרשאת הפרסום נשמרה ב", pubWait: "ממתינים להרשאת הפרסום מהמאשר.", reqH: "הבקשות שלכם", rs: { new: "התקבלה", in_progress: "בטיפול", done: "בוצע", out_of_scope: "מחוץ להיקף", needs_clarification: "ממתינה להבהרה" }, ty: { replace: "החלפה", add: "הוספה", remove: "הסרה", correct: "תיקון" }, teamNote: "הערת הצוות:", confirm: "קראתי ואני מאשר/ת", approve: "אישור האתר", approved: "האתר אושר ב", export: "הורדת תיעוד (JSON)", exporting: "מכין…",
     waitNext: "הסבב הושלם. ניתן לאשר את האתר, או להמתין לפתיחת סבב נוסף על ידי הצוות.", wait: "הסבב אצל הצוות. תקבלו עדכון כשהושלם.",
     noData: "אין אתרים עם סבב משוב כרגע.", site: "אתר", status: "סטטוס", progress: "טופלו", open: "פתיחת סבב", version: "גרסת האתר (למשל מזהה פרסום)", complete: "סגירת הסבב",
     location: "מיקום", comment: "הערה", repl: "טקסט חדש", att: "תמונות", type: { replace: "החלפה", add: "הוספה", remove: "הסרה", correct: "תיקון" },
@@ -20,7 +20,7 @@ const D = {
     st: { open: "Open for you", submitted: "Sent to the team, waiting", in_progress: "Being handled by the team", completed: "Completed" },
     attn: { needs_pageloom: "Waiting for the team", client_working: "Client is working on the round", awaiting_next_round: "Waiting for the next round to open", awaiting_approval: "Waiting for final approval", approved: "Approved", none: "—" },
     start: "Open feedback mode on the site", startHelp: "The site opens with the review tools. The link is valid for one hour and only from the registered site.", noOrigin: "The site address is not registered for review yet. Contact PageLoom.",
-    approveH: "Ready to approve?", approveLead: "This is the final step. Here is the exact wording you are approving:", thanks: "Thank you! Your approval was saved.", howH: "How it works", how: "You have up to two full revision rounds. In each round you mark on the site everything you want changed, send it to the team, and we handle every request. Reviewing never changes the site itself.", reqH: "Your requests", rs: { new: "Received", in_progress: "Being handled", done: "Done", out_of_scope: "Out of scope", needs_clarification: "Waiting for clarification" }, ty: { replace: "Replace", add: "Add", remove: "Remove", correct: "Correct" }, teamNote: "Team note:", confirm: "I have read this and confirm", approve: "Approve the website", approved: "The website was approved on", export: "Download the record (JSON)", exporting: "Preparing…",
+    approveH: "Ready to approve?", approveLead: "This is the final step. Here is the exact wording you are approving:", thanks: "Thank you! Your approval was saved.", howH: "How it works", how: "You have up to two full revision rounds. In each round you mark on the site everything you want changed, send it to the team, and we handle every request. Reviewing never changes the site itself.", terms: ["A request beyond what was agreed is marked \"out of scope\" with an explanation.", "A mistake of ours (something not as agreed, or broken) is fixed by us and does not count as a round.", "Approving the website and authorizing publication are two separate steps. We do not publish before it is given."], recorded: "Recorded: the approver's name, email address, the time, the website version and the wording version.", pubH: "Authorize publishing", pubLead: "The website is approved. For us to connect the domain and publish, a separate authorization is needed:", pubGo: "Authorize publishing", pubDone: "Publishing was authorized on", pubWait: "Waiting for the approver to authorize publishing.", reqH: "Your requests", rs: { new: "Received", in_progress: "Being handled", done: "Done", out_of_scope: "Out of scope", needs_clarification: "Waiting for clarification" }, ty: { replace: "Replace", add: "Add", remove: "Remove", correct: "Correct" }, teamNote: "Team note:", confirm: "I have read this and confirm", approve: "Approve the website", approved: "The website was approved on", export: "Download the record (JSON)", exporting: "Preparing…",
     waitNext: "The round is completed. You can approve the website, or wait for the team to open another round.", wait: "The round is with the team. You will be told when it is completed.",
     noData: "No sites have a feedback round right now.", site: "Site", status: "Status", progress: "Handled", open: "Open round", version: "Site version (e.g. publish id)", complete: "Complete round",
     location: "Location", comment: "Comment", repl: "New text", att: "Images", type: { replace: "Replace", add: "Add", remove: "Remove", correct: "Correct" },
@@ -30,9 +30,14 @@ const D = {
     err: "The action failed", unresolved: "Some requests are unresolved. Mark them done or out of scope.", needNote: "An out-of-scope request needs a team note explaining why.", page: "Page", items: "requests"
   }
 };
+// Must match APPROVAL_STATEMENTS["2"] and PUBLISH_STATEMENT in src/feedback.ts (the server records the exact text itself).
 const STATEMENT = {
-  he: "אני מאשר/ת שעברתי על האתר, שכל הבקשות שלי בסבבי התיקונים שנפתחו טופלו או הוכרעו, ושהאתר מאושר בגרסתו הנוכחית. לאחר האישור לא ייפתחו סבבי תיקונים נוספים במסגרת ההסכם.",
-  en: "I confirm that I have reviewed the website, that my requests in the revision rounds that were opened were handled or settled, and that the website is approved in its current version. No further revision rounds will be opened under the agreement after approval."
+  he: "אני מאשר/ת שעברתי על האתר ושהוא מאושר בגרסתו הנוכחית, ושהבקשות שלי בסבבי התיקונים טופלו או הוכרעו. לאחר האישור לא ייפתחו סבבי תיקונים נוספים. אישור זה אינו מאשר פרסום; ההרשאה לפרסם ניתנת בנפרד. PageLoom ממשיכה לתקן טעויות שלה.",
+  en: "I confirm that I have reviewed the website and approve it in its current version, and that my requests in the revision rounds were handled or settled. No further revision rounds will be opened after approval. This approval does not authorize publishing; that is given separately. PageLoom remains responsible for fixing its own mistakes."
+};
+const PUBLISH_STATEMENT = {
+  he: "אני מאשר/ת ל-PageLoom לחבר את הדומיין ולפרסם את האתר בגרסה שאושרה.",
+  en: "I authorize PageLoom to connect the domain and publish the website in the version that was approved."
 };
 
 function download(name, text) {
@@ -77,11 +82,21 @@ export function feedbackSection(ctx) {
     const t = ctx.tenantId, s = ctx.siteId, fb = await api("GET", base(t, s));
     if (!fb.rounds.length) return body.append(h("p", {}, T.none));
     const last = fb.rounds[fb.rounds.length - 1];
-    if (!fb.approval) body.append(h("div", { class: "fb-how" }, h("strong", {}, T.howH), h("p", { class: "help" }, T.how)));
+    if (!fb.approval) body.append(h("div", { class: "fb-how" }, h("strong", {}, T.howH), h("p", { class: "help" }, T.how), h("ul", { class: "help fb-terms" }, T.terms.map(x => h("li", {}, x)))));
     body.append(h("p", {}, h("strong", {}, `${T.round} ${last.number} ${T.of} ${fb.maxRounds}: `), T.st[last.status] || last.status),
       h("div", { class: "fb-steps", "aria-hidden": "true" }, Array.from({ length: fb.maxRounds }, (_, i) => h("span", { class: "fb-dot" + (i + 1 <= last.number ? " on" : "") }))));
     await requestLists(t, s, fb);
-    if (fb.approval) { body.append(banner("ok", `${T.thanks} ${T.approved} ${fmt(fb.approval.approvedAt, lang)}`), await exportBtn(t, s)); return; }
+    if (fb.approval) {
+      body.append(banner("ok", `${T.thanks} ${T.approved} ${fmt(fb.approval.approvedAt, lang)}`));
+      if (fb.publishAuthorization) body.append(banner("ok", `${T.pubDone} ${fmt(fb.publishAuthorization.authorizedAt, lang)}`));
+      else if (fb.canApprove) {
+        const pc = h("input", { type: "checkbox", id: "fbPubConfirm" }), pb = h("button", { type: "button", disabled: true, class: "fb-go" }, T.pubGo);
+        pc.addEventListener("change", () => { pb.disabled = !pc.checked; });
+        pb.addEventListener("click", async () => { pb.disabled = true; try { await api("POST", `${base(t, s)}/publish-authorization`, { confirm: true, statementVersion: "1" }); await renderClient(); } catch (e) { pb.disabled = false; fail(e); } });
+        body.append(h("div", { class: "fb-approve" }, h("h3", {}, T.pubH), h("p", { class: "help" }, T.pubLead), h("blockquote", { class: "fb-statement", dir: lang === "he" ? "rtl" : "ltr" }, PUBLISH_STATEMENT[lang]), h("label", { class: "fb-check" }, pc, h("span", {}, T.confirm)), pb));
+      } else body.append(h("p", { class: "help" }, T.pubWait));
+      body.append(await exportBtn(t, s)); return;
+    }
     if (last.status === "open") {
       const origin = fb.reviewOrigins[0];
       if (!origin) body.append(banner("error", T.noOrigin));
@@ -100,8 +115,8 @@ export function feedbackSection(ctx) {
       else {
       const chk = h("input", { type: "checkbox", id: "fbConfirm" }), btn = h("button", { type: "button", disabled: true, class: "fb-go" }, T.approve);
       chk.addEventListener("change", () => { btn.disabled = !chk.checked; });
-      btn.addEventListener("click", async () => { btn.disabled = true; try { await api("POST", `${base(t, s)}/approval`, { confirm: true, statementVersion: "1" }); await renderClient(); } catch (e) { btn.disabled = false; fail(e); } });
-      body.append(h("div", { class: "fb-approve" }, h("h3", {}, T.approveH), h("p", { class: "help" }, T.approveLead), h("blockquote", { class: "fb-statement", dir: lang === "he" ? "rtl" : "ltr" }, STATEMENT[lang]), h("label", { class: "fb-check" }, chk, h("span", {}, T.confirm)), btn));
+      btn.addEventListener("click", async () => { btn.disabled = true; try { await api("POST", `${base(t, s)}/approval`, { confirm: true, statementVersion: "2" }); await renderClient(); } catch (e) { btn.disabled = false; fail(e); } });
+      body.append(h("div", { class: "fb-approve" }, h("h3", {}, T.approveH), h("p", { class: "help" }, T.approveLead), h("blockquote", { class: "fb-statement", dir: lang === "he" ? "rtl" : "ltr" }, STATEMENT[lang]), h("label", { class: "fb-check" }, chk, h("span", {}, T.confirm)), btn, h("p", { class: "help" }, T.recorded)));
       }
     } else body.append(h("p", { class: "help" }, T.wait));
     if (fb.rounds.some(r => r.status !== "open")) body.append(await exportBtn(t, s));

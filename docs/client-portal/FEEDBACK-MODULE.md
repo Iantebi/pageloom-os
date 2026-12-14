@@ -24,7 +24,7 @@
 2. Every item write re-reads the round and refuses with `ROUND_LOCKED` unless it is `open` (tested with a submit racing 12 concurrent writes).
 3. Round n+1 opens only after round n is `completed`, never beyond `maxRounds` (2), never after approval.
 4. A round completes only when every item is `done` or `out_of_scope` (out-of-scope needs a written reason).
-5. Final approval needs the latest round completed, the exact statement version, and can be created once.
+5. Final approval needs the latest round completed, the exact statement version (currently 2), and can be created once. It records the exact statement text, the approved site version and the round history. It does **not** authorize publishing: that is a separate, later, create-only record (`POST .../feedback/publish-authorization`, designated approver only, only after approval, tied to the approval digest); both appear in the export.
 6. Autosave is revision-checked (`REVISION_CONFLICT` on a stale save). Item numbers are per round, sequential and never reused.
 7. Caps: 500 items per round, 5 attachments per item. Request bodies are strict (a client cannot set status, number, owner, round or tenant).
 8. Free text is plain text. Every UI that shows it must use `textContent`.

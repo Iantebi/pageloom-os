@@ -46,7 +46,7 @@ beforeAll(async () => {
   const items = (await api.call(admin.token, "GET", `${FB("tA")}/rounds/1/items`)).body.data.items;
   for (const it of items) expect((await api.call(admin.token, "PUT", `${FB("tA")}/rounds/1/items/${it.id}/status`, { status: "done", note: "ok" })).status).toBeLessThan(300);
   expect((await api.call(admin.token, "POST", `${FB("tA")}/rounds/1/complete`)).status).toBe(201);
-  expect((await api.call(cA.token, "POST", `${FB("tA")}/approval`, { confirm: true, statementVersion: "1" })).status).toBe(201);
+  expect((await api.call(cA.token, "POST", `${FB("tA")}/approval`, { confirm: true, statementVersion: "2" })).status).toBe(201);
 });
 afterAll(async () => { await api.close(); });
 
