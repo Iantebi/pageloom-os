@@ -78,7 +78,7 @@ Status values: BLOCKED (waiting on a dependency), READY (needs only its approval
 | R1 | B4 backup schedule | 1 | BLOCKED | Owner confirms token scope (read-only, one app) | Then `APPROVE BACKUP: ENABLE DAILY SCHEDULE (app=B4)` |
 | R2 | B2, B3, B5, B6, B7 backup schedules (kits tested with dummy data; repos have no workflows or tokens) | 2 | BLOCKED | One owner-created read-only token each; B2/B3 also passphrase and private store | Kit refresh via `onboard.sh`, then each schedule phrase |
 | R3 | B8 | 5 | DEFERRED | Owner decision D8 | none (untouched) |
-| R4 | Feedback alerts | 2 | READY | Fresh `APPROVE PRODUCTION MONITORING: FEEDBACK ALERTS` | Dry run, then execute |
+| R4 | Feedback alerts | 2 | DONE 2026-12-15 | Fresh `APPROVE PRODUCTION MONITORING: FEEDBACK ALERTS` | Dry run, then execute |
 | R5 | Hebrew email templates | 3 | BLOCKED | Google blocks template edits for the project; request drafted (`FIREBASE-SUPPORT-REQUEST-TEMPLATES.md` on the client-panel branch); project facts re-verified 2026-12-15 (billing enabled, project number matches) | Owner files the request, then `APPROVE PORTAL PROD: EMAIL TEMPLATES` |
 | R6 | Production dummy-client dry run | 1 | DONE 2026-12-15 (see update log; E5 13/13, E4 9/9, E6 9/9, cleaned) | none | Done: temporary access removed and verified |
 | R7 | Deployed source not on main | 1 | RESOLVED 2026-12-15 | none | Integration PR 117 merged: main now contains the deployed commit `d9ebb07` and the later work. Production code under portal/src, portal/public and portal/deploy differs from `d9ebb07` only by the changes listed in that PR (verified by diff). Releases may be built from main again; still run `node portal/scripts/predeploy-check.mjs` first. Release branches `release/portal-api-00004-smm` and `release/client-panel-head-20261215` stay as immutable references |
@@ -90,3 +90,5 @@ Status values: BLOCKED (waiting on a dependency), READY (needs only its approval
 | R13 | Unread official sources | 3 | PARTLY DONE 2026-12-15: electronic-signature law and accessibility standard checked through secondary sources (see `ISRAEL-COMPLIANCE-REVIEW.md`, no legal clearance); Amendment 13 PDF and registration answers still unread | Owner deferred external legal review | Read the official Hebrew texts when the owner asks |
 | R14 | Retention run scheduling | 4 | DEFERRED | Not requested; manual, owner-run | none |
 | R15 | Vault, lien, history-rewrite items | 4 | DEFERRED | Not launch blockers | none |
+- 2026-12-15 (later): PR 117 merged (client-panel source and owner screen are now on main, R7 resolved). Feedback alerts dry run done and the channel verified (OWNER-QUEUE section I); waiting only for the approval phrase.
+- 2026-12-15 (later): Feedback alerts activated in pageloom-portal-prod (2 log-based policies on the existing email channel; 7 policies total, verified, no duplicates). R4 done.
