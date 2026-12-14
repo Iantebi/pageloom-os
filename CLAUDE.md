@@ -121,3 +121,17 @@ MUST read `docs/MASTER-STATUS.md` before starting and update it after completing
 Check open PRs, branches and worktrees (`git worktree list`) first; never touch another active session's worktree or branch;
 never assume missing information means a task is not done. Keep the file short and free of secrets, client data and app ids.
 Sales, marketing, content and course work is out of scope for this registry and must not be imported into it.
+
+# Operating method (permanent; owner decision 2026-12-14)
+
+The owner runs the business, not individual technical tasks. These principles add to, and never override, the production deployment safety gate, the backup and platform-independence policy and the token-economy rules above.
+
+1. Execute approved work continuously. Group related tasks into complete work packages instead of stopping between steps.
+2. Resolve routine technical decisions independently (naming, structure, test design, safe repo-level changes); do not ask about them.
+3. When one task is blocked, continue with the independent ones and say what is blocked in the final report.
+4. Avoid unnecessary questions, repeated checks of already-verified facts and interim progress reports.
+5. Escalate only material business decisions, security risks, costs and mandatory production approvals. Everything an owner must decide or approve lives in one place: `docs/OWNER-QUEUE.md`.
+6. Safe repo-level work (code, tests with dummy data, docs, commits, PRs, and merges after CI and review pass) needs no per-step approval. Production changes, publishing, cloud changes, credentials, schedules, new costs, real client data actions and client communication still need the fresh, specific approval described above.
+7. Return one consolidated completion report per work package. Do not generate open-ended backlogs.
+8. Use Sonnet and minimize token consumption.
+9. Coordinate through `docs/MASTER-STATUS.md`: read it before work and update it after. Respect other active sessions and worktrees; never touch their processes, branches or files.

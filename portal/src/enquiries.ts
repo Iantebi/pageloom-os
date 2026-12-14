@@ -99,7 +99,7 @@ const statusInput = z.object({ status: z.enum(["new", "handled"]) }).strict();
 export async function setEnquiryStatus(t: string, id: string, body: unknown) {
   const { status } = statusInput.parse(body);
   const ref = await enquiryRef(t, id);
-  await ref.update({ status });
+  await ref.update({ status, handledAt: status === "handled" ? new Date().toISOString() : null }); // last handling activity, used by the retention tool
   return { id, status };
 }
 const deleteInput = z.object({ confirm: z.literal(true) }).strict();
