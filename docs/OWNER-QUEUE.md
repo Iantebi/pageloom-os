@@ -75,3 +75,9 @@ Answer D0, then decide D1, D2, D4 and D6; send approvals 2, 3, 5 (and 4); set up
 5. **Decisions:** D1, D2 (proposed defaults, not statutory), D4, D6.
 6. **Real-device test:** a person with an iPhone, an Android phone and a screen reader runs the section 10 checklist once, before the first client.
 7. **Email sender name and reply-to** for the Hebrew templates.
+
+## G. Update 2026-12-15 (supersedes earlier lines where they differ)
+- **Production is now revision `portal-api-00004-smm`** (the other session's Feedback release from its integrated branch; see its plan section 33). Item 3 is done. Its source exists only on a local branch (MASTER-STATUS R7); I messaged that session. **Do not deploy from main alone until that branch is merged.**
+- **Item 2 (email templates):** Google blocks template edits for this project; a Firebase Support request is needed first. **Item 5 (dry run):** blocked on how a dummy client signs in.
+- **D6 answered by evidence:** the editor preview is not usable by an outside client. Recommended: a staging copy of the pilot site (`ONBOARDING-CHECKLIST.md` C). New approval, needed before the loader tag: `APPROVE BASE44 STAGING COPY: CREATE AND PUBLISH (site=ramona)` creates a separate copy app in the workspace and publishes it at its own address; the live site and the live app are not changed; rollback is deleting the copy; cost: unknown, depends on the workspace plan (check the plan's app allowance first). Then register that copy's exact origin in approval 6.
+- **Backup kits:** `scripts/backup-onboard/onboard.sh` now has a DRY_RUN mode and a CI self-test with dummy ids (`onboard.test.mjs`, wired into `test:backup-tooling`).

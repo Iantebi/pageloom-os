@@ -135,3 +135,13 @@ The owner runs the business, not individual technical tasks. These principles ad
 7. Return one consolidated completion report per work package. Do not generate open-ended backlogs.
 8. Use Sonnet and minimize token consumption.
 9. Coordinate through `docs/MASTER-STATUS.md`: read it before work and update it after. Respect other active sessions and worktrees; never touch their processes, branches or files.
+
+# Task tracking rule (permanent; owner decision 2026-12-15)
+
+Adds to, never overrides, the deployment gate and the rules above. Skipping, postponing or blocking a task does not cancel it.
+
+1. Every unfinished, skipped or deferred task is tracked in `docs/MASTER-STATUS.md` (section "Deferred and blocked task registry") with status, priority, blocker, dependencies and next action.
+2. Continue independent tasks without waiting; resume a deferred task when its dependency is resolved and any required approval exists.
+3. Skipped or unrun tests are tracked separately in the same registry and completed when their prerequisites exist.
+4. Never silently remove an unfinished task, and never mark unverified work as completed. Only the owner can cancel a task.
+5. Prioritization changes execution order, not project scope.

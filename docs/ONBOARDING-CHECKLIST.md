@@ -22,8 +22,10 @@ Do not redeploy anything else. Authentication and second-factor settings stay as
 7. **Delivery and handover:** backup refreshed after publish, support route given, attachment retention explained.
 8. **Maintenance:** freshness green, domain and certificate valid, retention run by hand when the owner decides.
 
-## C. First client: remaining dependency (do not assume the editor preview works for her)
-The builder's editor preview normally needs the owner's sign-in; it may not open for an outside client. Before inviting her, the owner must open the draft preview address in a private window while signed out. If it does not load, use one of: (a) a separate staging copy of the site, (b) review on the live address with the loader tag published first (needs the publish approval and a fresh backup). Register only the origin that passed the signed-out test. Until this is answered, round 1 cannot open (queue D6).
+## C. First client: review environment (investigated 2026-12-15, Base44 API reference)
+- The editor preview address is served by a sandbox and, per the platform reference, opens only with a **single-use sign-in token valid 5 minutes, tied to one browser**. It is not a public link and not a stable origin for a client. **Not usable for an outside client** (proven from the reference; I did not mint a token because it is a credential).
+- The remaining options: (a) **staging copy** of the pilot app (the platform's remix copies the app into the owner's workspace) published at its own address, then register that exact origin; the live site is never touched. Needs the owner's approval to create and publish the copy (possible plan or cost effect unknown); (b) put the loader tag on the live app and publish (touches the live site; needs the publish approval and a fresh backup).
+- Recommendation: (a). Exact-origin enforcement is already tested (`review-session.test.ts`: another origin or no origin is refused). Only the owner's approval for (a) is unavoidable.
 
 ## D. Existing test evidence (not repeated; real-device status stated)
 | Area | Evidence |
