@@ -91,6 +91,25 @@ Before any release: take a Portal backup (the daily job plus a manual run) and k
 9. Daily backup schedule for the site (and, separately, for each other app, see BACKUP-COVERAGE-PLAN).
 10. Anything not listed: stop and ask.
 
-## 8. Items outside this plan that remain open
+## 8. Portal readiness review (repo evidence, 2026-12-14)
+
+| Area | State | Gap or decision |
+|---|---|---|
+| Client authentication | Email and password; password policy 12+ enforced; email-existence hiding on; invite flow tested locally | Real invite and verification email not tested live; Hebrew email templates pending (step 2) |
+| Owner and staff permissions | One authorization point with owner, admin and client roles; tests cover every route | none known |
+| MFA | Required for owner and staff (TOTP, owner enrolled and verified); clients sign in without a second factor | Decision: whether approvers should also need a second factor |
+| Client isolation | 404 for foreign tenants; verified locally and live with dummy data (13/13, 17/17) | Re-run in the production dry run (step 5) |
+| Session behavior | Sign-in token is kept in memory only by design; a page refresh signs the user out | Owner decision: keep (safer on shared computers) or allow tab-session persistence |
+| Notifications | Staff log lines for round submitted and approved; client email not built; new-enquiry email not built | Alerts need approval (step 4); client email is deferred by decision |
+| Error handling | Friendly error banners; transaction conflicts retried; unresolved items explained | none known |
+| Mobile and RTL/LTR | Client section, overlay and approval card checked on dummy data (Hebrew mobile, English desktop in this program; earlier browser passes for the overlay) | Real phone, Safari and Firefox not checked |
+| Consent evidence | Public form now stores the consent wording version label with each enquiry | Wording itself unchanged; privacy-notice link on forms needs an approved notice |
+| Client visibility of requests | The client section now lists each request with its status and any team note | none |
+
+## 9. Final approval queue (collected; each item still needs its own fresh approval message)
+
+Order of use: legal review outcome; then steps 1 to 10 of section 2 with the phrases fixed in PR 104. Added by this program, no new production approvals: the improved approval screen, the request list and the consent-version label ship inside step 3 (the Feedback release) and are covered by its approval.
+
+## 10. Items outside this plan that remain open
 
 Portal terms and privacy text; session not persisting on refresh (decision); new-enquiry notification and spam protection for the public form; retention-run scheduling; CI template copy to `.github/workflows` (manual); `firebase-tools` 16 needs Java 25 (planning note in MASTER-STATUS).

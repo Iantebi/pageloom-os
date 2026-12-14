@@ -50,6 +50,13 @@ describe("storing an enquiry", () => {
     for (const [b, code] of bad) { const r = await post(pA, b); expect([r.status, (await r.json()).error.code], JSON.stringify(b).slice(0, 60)).toEqual([400, code]); }
     expect((await stored("tA")).length).toBe(before);
   });
+  it("stores the consent wording version as evidence (null when absent) and refuses a malformed label", async () => {
+    expect((await post(pA, { ...good, consentVersion: "form-7" })).status).toBe(201);
+    expect((await post(pA, { ...good, consentVersion: "<script>" })).status).toBe(400);
+    const docs = await stored("tA");
+    expect(docs.some(d => d.consentVersion === "form-7")).toBe(true);
+    expect(docs.some(d => d.consentVersion === null)).toBe(true);
+  });
   it("email alone or phone alone is enough", async () => {
     expect((await post(pA, { name: "א", email: "a@example.test", consent: true })).status).toBe(201);
     expect((await post(pA, { name: "ב", phone: "0501234567", consent: true })).status).toBe(201);
