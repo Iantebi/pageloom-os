@@ -96,3 +96,7 @@ Answer D0, then decide D1, D2, D4 and D6; send approvals 2, 3, 5 (and 4); set up
 - **To execute:** the owner writes `APPROVE PRODUCTION MONITORING: FEEDBACK ALERTS` in a message; then the same command with `--execute`, then a read-only post-check that both policies exist and are enabled. Undo: `--remove --execute`. Cost: a few cents per month.
 - **Windows note:** run the script in Git Bash with `CLOUDSDK_PYTHON` set to gcloud's bundled Python (`google-cloud-sdk/platform/bundledpython/python.exe`) and the SDK `bin` folder on PATH; the system has no other Python.
 - **Executed 2026-12-15** under `APPROVE PRODUCTION MONITORING: FEEDBACK ALERTS`: created "PageLoom Feedback - round submitted" (alertPolicies/16370631906745578081) and "PageLoom Feedback - final approval" (alertPolicies/3062446099376568227). Read-only post-check: both enabled, both on the single existing channel `PageLoom portal alerts`; 7 policies in total (5 older + 2 new), no duplicates, still exactly one notification channel. No deploy. Undo: `--remove --execute`. Not yet observed: a real email from these policies (the first real client round will show it).
+
+## J. Final readiness (2026-12-15)
+
+E3 is done (17/17, cleaned). The consolidated decision table D1-D8 with recommendations, the device-test list and the first-client checklist are in `docs/client-portal/FINAL-READINESS-HE.md`. Nothing new needs approval from this round.
