@@ -7,6 +7,8 @@ engine) was **retired on 2026-11-19**. Everything from §1 onwards describes tha
 and is kept as history only. Since the 2026-11-19 pivot, **Base44 builds and runs the apps;
 Firebase / Google Cloud provides only backups and the remaining storage**.
 
+**Standalone Client Portal (2026-12-15).** Separate from the retired OS: `portal/` (Express API + scan service on Cloud Run, Hosting, Firestore/Storage via Admin SDK only, Identity Platform with TOTP for staff) in its own Firebase project `pageloom-portal-prod` (`portal.pageloom.co.il`); owner screen, per-client editing, publish/restore, Feedback rounds with approval, enquiries, daily backup and alerts. It does not use `pageloom-os-production`. Systems map, costs, maintenance, rollback and limits: [`docs/client-portal/OPERATIONS-RUNBOOK.md`](./client-portal/OPERATIONS-RUNBOOK.md); open items: [`docs/MASTER-STATUS.md`](./MASTER-STATUS.md) (R1-R15).
+
 ```mermaid
 flowchart LR
   subgraph Base44["Base44 (apps + their own data)"]

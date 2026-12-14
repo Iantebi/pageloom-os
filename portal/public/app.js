@@ -187,13 +187,13 @@ const enquiryItem = q => h("li", { class: "enq" },
   h("p", { class: "enq-msg" }, q.message),
   enquiryActions(q));
 async function enqAct(fn, okText) {
-  try { await fn(); await loadEnquiries(); $("enq")?.replaceChildren(enquiriesCard()); say(okText); }
+  try { await fn(); await loadEnquiries(); $("enq")?.replaceWith(enquiriesCard()); say(okText); }
   catch (e) { if (e.message !== "UNAUTH") say(errText(e.code)); }
 }
 const enquiryActions = q => {
   const base = `/api/tenants/${encodeURIComponent(current.tenantId)}/enquiries/${encodeURIComponent(q.id)}`, handled = q.status === "handled", box = h("div", { class: "enq-actions" });
   const toggle = h("button", { type: "button", class: "ghost", onclick: () => enqAct(() => api("PUT", `${base}/status`, { status: handled ? "new" : "handled" }), handled ? t("enqMarkNew") : t("enqHandled")) }, handled ? t("enqMarkNew") : t("enqMarkHandled"));
-  box.append(handled ? h("span", { class: "help" }, t("enqHandled")) : null, toggle);
+  box.append(...(handled ? [h("span", { class: "help" }, t("enqHandled"))] : []), toggle); // never append(null): it would print the text "null"
   if (me.role !== "client") {
     const del = h("button", { type: "button", class: "ghost", onclick: () => {
       const bar = h("div", { class: "msg info", role: "alertdialog", "aria-label": t("enqDeleteConfirm") }, t("enqDeleteConfirm"), " ",
