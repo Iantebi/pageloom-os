@@ -75,7 +75,7 @@ Status values: BLOCKED (waiting on a dependency), READY (needs only its approval
 
 | ID | Task | Priority | Status | Blocker / dependency | Next action |
 |---|---|---|---|---|---|
-| R1 | B4 backup schedule | 1 | READY (needs only its approval) | **Token scope fixed 2026-12-15 at the owner's instruction, in the Base44 UI:** the pilot backup token (read-only) is now scoped to the live published pilot app only (re-opened and confirmed after saving; token value never shown, no new credential created, secret unchanged). Effective permission is proven only by the first run, which the enabling approval triggers | none | `APPROVE BACKUP: ENABLE DAILY SCHEDULE (app=B4)`; then verify the run and its manifest |
+| R1 | B4 backup schedule | 1 | DONE 2026-12-15 (approved: `APPROVE BACKUP: ENABLE DAILY SCHEDULE (app=B4)`) | none | Daily and freshness workflows enabled; manual run succeeded and `verify.sh` passed: 150 files, 0 hash mismatches, 0 secret flags, restore check run. Token scope proven by the successful read. Rollback: disable the two workflows. Monitor freshness; take a refreshed backup before any site change |
 | R2 | B2, B3, B5, B6, B7 backup schedules (kits tested with dummy data; repos have no workflows or tokens) | 2 | BLOCKED | One owner-created read-only token each; B2/B3 also passphrase and private store | Kit refresh via `onboard.sh`, then each schedule phrase |
 | R3 | B8 | 5 | DEFERRED | Owner decision D8 | none (untouched) |
 | R4 | Feedback alerts | 2 | DONE 2026-12-15 | Fresh `APPROVE PRODUCTION MONITORING: FEEDBACK ALERTS` | Dry run, then execute |
@@ -95,3 +95,4 @@ Status values: BLOCKED (waiting on a dependency), READY (needs only its approval
 - 2026-12-15: Base44 UI checks (read-only, values hidden): plan and token scopes recorded in R1 and R8. Security notes for the owner: the Base44 account has no two-factor authentication enabled (Profile page); the master backup token is all-apps read-only (acceptable for one-app-per-token policy only if narrowed later).
 - 2026-12-15: security check (read-only): the production Portal project has no livecheck service account and no temporary custom roles left; IAM is the owner plus the Portal's own service accounts.
 - 2026-12-15 (final readiness): E3 live check 17/17 in production with dummy data, cleaned; temporary access removed and verified, no residue; UI checked at 375/768/1280 in Hebrew and English. New `docs/client-portal/FINAL-READINESS-HE.md` (device tests, D1-D8 with recommendations, first-client checklist). R1-R15 all still listed. No deploy, no contact with the client.
+- 2026-12-15: B4 daily and freshness workflows enabled with the owner's fresh approval; first runs succeeded and verify.sh passed (150 files, 0 mismatches, 0 secret flags).
