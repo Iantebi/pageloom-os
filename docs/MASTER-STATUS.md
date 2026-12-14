@@ -26,7 +26,7 @@ a human), OPEN (not started), PARKED.
 | T17 | Legal review package (approval wording, agreement gaps, privacy, retention, public forms) | DONE (prepared, awaiting counsel) | docs PR | Facts checked in code and docs; no agreement or privacy text exists in the repo; one wording mismatch found (publish authorization); drafts for counsel are NOT adopted | Counsel and owner decisions (`docs/LEGAL-REVIEW-PACKAGE.md`); not legal clearance | owner sends the package to counsel |
 | T18 | Final readiness program (approval screen, request visibility, consent version label, legal drafts, SOP stage 8, recovery table, portal readiness review) | DONE (repo level) | readiness PR | Approval card and request list checked on dummy data: Hebrew mobile and English desktop, text-only rendering, no horizontal overflow, button enables only after the tick; tests: enquiries, dear-template, feedback, independence, scan-secrets 55 passed, 4 skipped; tsc clean | Ships with the Feedback release (needs its approval); legal drafts need counsel; session persistence and approver second factor are owner decisions | `docs/ACTIVATION-PLAN.md` sections 8-9 | owner reviews and decides |
 | T12 | Public repo hygiene | OPEN | none | GCP project numbers remain in `portal/live/target.ts`, a test file and git history | Rewriting history needs approval | decide |
-| T13 | Client panel | ACTIVE (other session) | `feat/client-panel-20261203`, own worktree | not checked here | owned by another session | do not touch |
+| T13 | Client panel: pilot and production cloud (P7 owner and dry run, P8 domain `portal.pageloom.co.il`), owner/admin client list and new-client screen | ACTIVE, local commits only (not pushed) | `feat/client-panel-20261203`, own worktree; main merged in 2026-12-14 | Full portal suite 405/405 and tsc clean on the merged tree; live checks E3/E4/E5 passed on prod 2026-12-13 | Push/PR, deploy of the owner screen to prod and real clients need approval | one consolidated deploy approval (see docs/client-portal/PRODUCTION-CLOUD-PLAN.md section 28) |
 | T14 | Security hardening | ACTIVE (other session) | own worktree | not checked here | owned by another session | do not touch |
 | T15 | Old security-audit branch (dependency hardening, 2026-11-06) | PARKED | `codex/security-audit-remediation-main-20261106`, commit `c5024cf` | Predates 150 main commits | Superseded by dependabot and later fixes; do not merge as is | decide whether to close |
 
@@ -45,6 +45,7 @@ Everything unique on them is in the reconciliation PR except `c5024cf` (T15).
 3. T5: which other apps get a scheduled daily backup, plus one read-only token each.
 4. T7: vault and lien setup, watchdog parameter.
 5. T12: history rewrite for project numbers.
+6. T13: push/PR of `feat/client-panel-20261203`, then deploy of the owner screen to `pageloom-portal-prod` (Cloud Run + Hosting), owner 2FA re-enrolment by the owner, first real client (Rimona) only after her final approval.
 
 ## Local tooling note
 
@@ -54,3 +55,4 @@ Emulator tests need Java 21 or newer. The default `JAVA_HOME` on the dev machine
 
 - 2026-12-13: Registry created. Backup repo for the master app repaired (config file was missing since the 2026-12-10 repair
   commit; daily runs failed 2026-12-11 to 2026-12-13). PR 95 merged. Two local backup branches reconciled.
+- 2026-12-14: T13 updated from the client-panel session: custom domain `portal.pageloom.co.il` active with a Let's Encrypt certificate; owner screen (client list, new client, empty state, admin scope) built locally; owner 2FA factor removed in prod so it can be enrolled again (old key was exposed in a screenshot); main merged into the branch with no remaining conflicts.

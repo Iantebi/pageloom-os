@@ -324,3 +324,27 @@
 - Fixes found by the new tests: a `javascript:` site address was accepted by the onboarding input (now http/https only, CLI included); the one-time invitation link is cleared on sign-out/sign-in.
 - Tests: `test/owner-panel.test.ts` (15). Full suite 39 files / 326 tests; `tsc` clean. Browser check on the local demo (dummy data): list, create, link shown once, empty state, mobile 375 px.
 - Not done / needs approval: deploy (Hosting + Functions equivalent for Cloud Run) of this change to prod; real clients; QR code for the 2FA enrolment (only a text key and otpauth URI today); Hebrew email templates; re-enrolling the owner's 2FA (the key shown in a screenshot on 2026-12-14 cannot be proven unused from the server side).
+
+## 28. Consolidated approval request: deploy the owner screen to production (prepared 2026-12-14, NOT executed)
+
+**Approval phrase (the user writes it in the message that approves):**
+`APPROVE PORTAL PROD DEPLOY: OWNER SCREEN (project=pageloom-portal-prod, service=portal-api, image tag owner-1, from the local commit named in the reply)`
+
+**Scope (nothing else):**
+1. Cloud Build of ONE image `europe-west1-docker.pkg.dev/pageloom-portal-prod/portal/portal-api:owner-1` with `deploy/cloudbuild-api.yaml` (same method as P5; `--substitutions _TAG=owner-1,_BUILD_BUCKET=pageloom-portal-prod-build`, build service account `portal-build`). The build proves the dependencies load and the SPA files are in the image.
+2. `gcloud run deploy portal-api --image ...:owner-1 --region europe-west1 --project pageloom-portal-prod` (image only; service account, environment, scaling and the private scan service stay as they are). The new revision takes traffic only after it is ready.
+3. The Hosting rewrite in `firebase.prod.json` has no `pinTag`, so it follows the service's traffic and NO Hosting deploy is needed. If the post-checks show the old page, stop and ask (a Hosting deploy would be a separate approval).
+
+**Not included:** push/PR, Firestore or Storage rules, IAM or service-account changes, DNS, Identity Platform settings, `pageloom-os-production`, real clients, any data write.
+
+**Rollback:** `gcloud run services update-traffic portal-api --to-revisions=portal-api-00002-llm=100 --region europe-west1 --project pageloom-portal-prod` (current serving revision, image `p5-2`, recorded 2026-12-14). Nothing in this change migrates data; `/api/me` only gains read-only fields.
+
+**Checks after the deploy (read-only, no real data):**
+- the new revision is ready and serves 100%; `/healthz` 200; `https://portal.pageloom.co.il/` 200 and its `app.js` imports `/owner.js`; `/api/me` without sign-in 401; `/api/owner/clients` without sign-in 401;
+- the owner (the user, typing the password and TOTP code) signs in and sees "Client management" with the empty state and the new-client form, and no console errors;
+- Cloud Run and Cloud Build logs: no errors after the deploy; audit log: no unexpected entries.
+- Not included in these checks (separate approval, needs a temporary service account): a live E3/E5 isolation re-run.
+
+**Cost:** one Cloud Build run and one image of a few MB (free tiers); expected below 1 NIS; running cost unchanged (about 2 to 3 NIS per month, cap 35).
+
+**Before approving:** the owner enrols a fresh TOTP factor (the factor was removed on 2026-12-14 because the old key appeared in a screenshot); do not photograph or paste the key.
