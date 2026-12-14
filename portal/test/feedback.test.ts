@@ -42,7 +42,7 @@ describe("authorization matrix", () => {
     for (const who of [admin, owner]) {
       expect(code(await add(who.token, "tA", 1))).toBe("FORBIDDEN");
       expect(code(await api.call(who.token, "POST", `${FB("tA")}/rounds/1/submit`))).toBe("FORBIDDEN");
-      expect(code(await api.call(who.token, "POST", `${FB("tA")}/approval`, { confirm: true, statementVersion: "1" }))).toBe("FORBIDDEN");
+      expect(code(await api.call(who.token, "POST", `${FB("tA")}/approval`, { confirm: true, statementVersion: "2" }))).toBe("FORBIDDEN");
     }
   });
   it("the client cannot change statuses or complete a round", async () => {
@@ -68,7 +68,7 @@ describe("tenant isolation", () => {
         api.call(o.token, "POST", `${FB("tA")}/rounds/1/submit`),
         api.call(o.token, "PUT", `${FB("tA")}/rounds/1/items/${id}/status`, { status: "done" }),
         api.call(o.token, "POST", `${FB("tA")}/rounds/1/complete`),
-        api.call(o.token, "POST", `${FB("tA")}/approval`, { confirm: true, statementVersion: "1" }),
+        api.call(o.token, "POST", `${FB("tA")}/approval`, { confirm: true, statementVersion: "2" }),
       ];
       for (const r of await Promise.all(calls)) expect([403, 404]).toContain(r.status);
       // the outsiders' own role rules still decide first: a refusal never reveals whether tA has a round
@@ -172,7 +172,7 @@ describe("rounds, completion and approval", () => {
     expect((await api.call(admin.token, "PUT", `${FB("tA")}/rounds/1/items/${ids[1]}/status`, { status: "out_of_scope", note: "New page, outside the agreed scope" })).status).toBe(200);
   });
   it("approval is refused while a round is not completed", async () => {
-    expect(code(await api.call(cA.token, "POST", `${FB("tA")}/approval`, { confirm: true, statementVersion: "1" }))).toBe("ROUNDS_NOT_COMPLETED");
+    expect(code(await api.call(cA.token, "POST", `${FB("tA")}/approval`, { confirm: true, statementVersion: "2" }))).toBe("ROUNDS_NOT_COMPLETED");
   });
   it("round 1 completes, round 2 opens, and a third round is never allowed", async () => {
     for (const id of ids.slice(2)) expect((await api.call(admin.token, "PUT", `${FB("tA")}/rounds/1/items/${id}/status`, { status: "done" })).status).toBe(200);
@@ -188,10 +188,10 @@ describe("rounds, completion and approval", () => {
   });
   it("final approval needs the exact statement, is create-only and closes the site to new rounds", async () => {
     expect((await api.call(cA.token, "POST", `${FB("tA")}/approval`, { confirm: true })).status).toBe(400);
-    expect((await api.call(cA.token, "POST", `${FB("tA")}/approval`, { confirm: false, statementVersion: "1" })).status).toBe(400);
-    const ok = await api.call(cA.token, "POST", `${FB("tA")}/approval`, { confirm: true, statementVersion: "1" });
+    expect((await api.call(cA.token, "POST", `${FB("tA")}/approval`, { confirm: false, statementVersion: "2" })).status).toBe(400);
+    const ok = await api.call(cA.token, "POST", `${FB("tA")}/approval`, { confirm: true, statementVersion: "2" });
     expect(ok.status).toBe(201); expect(ok.body.data.digest).toMatch(/^[0-9a-f]{64}$/); expect(ok.body.data.rounds).toBe(2);
-    expect(code(await api.call(cA.token, "POST", `${FB("tA")}/approval`, { confirm: true, statementVersion: "1" }))).toBe("ALREADY_APPROVED");
+    expect(code(await api.call(cA.token, "POST", `${FB("tA")}/approval`, { confirm: true, statementVersion: "2" }))).toBe("ALREADY_APPROVED");
     const rec = (await db.doc("tenants/tA/feedback/main/approval/final").get()).data()!;
     expect(rec.approvedBy).toBe(cA.uid); expect(rec.role).toBe("client"); expect(rec.rounds).toHaveLength(2);
     const view = await api.call(cA.token, "GET", FB("tA"));

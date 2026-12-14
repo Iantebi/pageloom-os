@@ -54,7 +54,7 @@ Sources: `PILOT-COST-ESTIMATE.md`, `PRODUCTION-COST-ESTIMATE.md`. Confirm agains
 
 ## 5. Legal approval wording, for human (legal) review
 
-This is documented consent, not a qualified electronic signature. Statement version 1 is shown in the Portal and written into the exported record, so any change creates version 2 and old records keep the wording they were approved under.
+This is documented consent, not a qualified electronic signature. Statement version 2 (short; separates website approval from publishing; states PageLoom's responsibility for its own mistakes; owner decision 2026-12-14, no external legal review) is shown in the Portal. Version 1 records still verify. Publishing is a second, later, create-only authorization (statement version 1 of the publish text). Statement version 2 is shown in the Portal and written into the exported record, so any change creates version 2 and old records keep the wording they were approved under.
 
 Hebrew (as in the product):
 > אני מאשר/ת שעברתי על האתר, שכל הבקשות שלי בסבבי התיקונים שנפתחו טופלו או הוכרעו, ושהאתר מאושר בגרסתו הנוכחית. לאחר האישור לא ייפתחו סבבי תיקונים נוספים במסגרת ההסכם.

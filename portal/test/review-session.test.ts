@@ -62,7 +62,7 @@ describe("what a review token can do", () => {
     expect((await as(FB("tA"), "GET", undefined, null)).status).toBe(401);
   });
   it("cannot reach approval, minting, other tenants, content, enquiries or the account route", async () => {
-    expect((await as(`${FB("tA")}/approval`, "POST", { confirm: true, statementVersion: "1" })).status).toBe(401);
+    expect((await as(`${FB("tA")}/approval`, "POST", { confirm: true, statementVersion: "2" })).status).toBe(401);
     expect((await as(`${FB("tA")}/review-session`, "POST", O)).status).toBe(401);
     for (const p of [FB("tB"), "/api/tenants/tA/sites/main/content", "/api/tenants/tA/sites/main/enquiries", "/api/tenants/tA/audit", "/api/me", "/api/tenants/tA/sites/other/feedback", `/api/tenants/tA/sites/main/feedbackx`]) {
       expect((await as(p)).status).toBe(401);

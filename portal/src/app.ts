@@ -18,7 +18,7 @@ import { exportFeedback, feedbackOverview } from "./feedback-admin.js";
 import { purgeSiteAttachments, runRetention } from "./feedback-retention.js";
 import { listApprovers, setApprovers } from "./feedback-approvers.js";
 import { mintReviewSession, registerFeedbackCors } from "./review-session.js";
-import { approve, completeRound, createItem, deleteItem, getFeedback, listItems, openRound, parseRound, setItemStatus, submitRound, updateItem } from "./feedback.js";
+import { approve, authorizePublish, completeRound, createItem, deleteItem, getFeedback, listItems, openRound, parseRound, setItemStatus, submitRound, updateItem } from "./feedback.js";
 import { registerScheduledBackup } from "./scheduled-backup.js";
 import { registerPublicRoutes } from "./public-site.js";
 import { assertWebAuth, meHandler, registerConfig, registerDevLogin, registerStatic, uiCsp, uiHeaders, type WebAuth } from "./ui.js";
@@ -133,6 +133,7 @@ export function createApp(deps: Partial<Deps> = {}) {
   }));
   app.post(`${fb}/review-session`, guarded("feedback.write", (r, p, t, s) => mintReviewSession(t, s, p, r.body), 201));
   app.post(`${fb}/approval`, guarded("feedback.approve", (r, p, t, s) => approve(t, s, p, r.body), 201));
+  app.post(`${fb}/publish-authorization`, guarded("feedback.approve", (r, p, t, s) => authorizePublish(t, s, p, r.body), 201));
   const processor: Processor = deps.processor ?? (a => processQuarantined(store, scanner, a));
   registerAssetRoutes(app, store, scanner, rateLimit("upload", lim("upload"), byUid), deps.uploads, deps.processor);
 
