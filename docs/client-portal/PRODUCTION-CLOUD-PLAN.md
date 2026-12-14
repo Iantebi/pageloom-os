@@ -377,3 +377,12 @@ Approved by the owner in the message containing the phrase for commit 674bc0d (s
 - Identity Platform password hash signing key: a tool output printed it once in the working session transcript on the owner's machine (not stored in any file, repository, log or message to an outside service). It is only useful together with the password hashes, which only project administrators can read, and the project has a single account. Assessment: low risk, no rotation needed now. Rule kept: configuration with a `hashConfig` or `signerKey` field is never printed again (read single fields only).
 - Backups and alerts: Cloud Scheduler `portal-backup-daily` enabled, last run 2026-12-14 01:00 UTC succeeded; 5 alert policies enabled (scheduled backup failed, API 5xx, site unreachable, scheduler job failed, scan service errors). Open: a "backup never ran" alert.
 - Not re-run: live E3/E5 isolation checks (need a temporary service account; separate approval).
+
+## 30. Continuous-execution round (2026-12-14, later)
+
+- main moved again (enquiry management, client account disable/erase, retention, ops readiness): merged locally (commit ed04ee9), conflicts were additive; suite now 50 files / 421 tests, tsc clean, secret scan clean. The deployed revision is still from 674bc0d; the merge, search, notice fix and docs below are NOT deployed.
+- Browser check on the local demo (dummy data): tablet 768 px, Hebrew and English, search (shown from 4 clients; hides items only, no request; "no match" message), open editor and back, create client.
+- Bug found and fixed: the one-time invitation link stayed in Hebrew after switching to English; it is now kept as data and redrawn on every render (regression test added).
+- Local isolation coverage (equivalent to the live E3/E5 checks, without cloud access): \`isolation\`, \`owner-flow\`, \`owner-panel\`, \`e2e-client\`, \`c4\` and \`onboarding-auth\` suites (clients, admins, owner, anonymous; read/edit/publish/restore/enquiries/audit/backup across tenants). The live re-run on the new revision still needs a temporary service account (separate approval).
+- Production screen after sign-in: the owner's browser tab holds a session on the old page (the session lives in memory, so a reload signs out). Checking the new screen in production needs the owner to sign in again (password and code are the owner's).
+- Added \`EMAIL-TEMPLATES-HE.md\` (Hebrew text for Google's two automatic emails; manual console change, needs its own approval).

@@ -111,6 +111,10 @@ describe("panel code", () => {
     expect(owner_js).toMatch(/li\.hidden = !hit/); expect(owner_js).toContain('type: "search"');
     expect(owner_js.slice(owner_js.indexOf("ownSearch\", class"), owner_js.indexOf("const list ="))).not.toMatch(/api\(/);
   });
+  it("the one-time link is kept as data and redrawn on every render, so a language switch translates it", () => {
+    expect(app_js).toContain("notice: ownerNotice"); expect(owner_js).toContain("notice ? [linkBox(notice.token, notice.expiresAt)] : []");
+    expect(app_js).not.toContain("ownerNotice = hold"); // no DOM node is stored, only data
+  });
   it("the owner starts on the client list (also with zero clients) and never links to another app", () => {
     expect(app_js).toMatch(/isStaff\(\) && !current\) \{ renderOwner\(\)/); expect(app_js).toContain("const isStaff = () => me.role === \"owner\" || me.role === \"admin\""); expect(owner_js).toContain("me.role === \"owner\" ? [form] : []");
     expect(owner_js + app_js).not.toMatch(/base44|backend-master|master panel/i);

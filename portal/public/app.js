@@ -136,8 +136,8 @@ async function ownerRefresh(notice) {
   me = await api("GET", "/api/me"); ownerNotice = notice ?? null; renderApp();
 }
 function renderOwner() {
-  const [title, ...rest] = renderOwnerHome({ me, api, h, banner, main, say, onOpen: s => { ownerNotice = null; current = s; renderApp(); }, refresh: ownerRefresh });
-  main.append(title, ...(ownerNotice ? [ownerNotice] : []), ...rest);
+  // ownerNotice is data ({ token, expiresAt }), drawn again on every render so a language switch translates it too
+  main.append(...renderOwnerHome({ me, api, h, banner, main, say, onOpen: s => { ownerNotice = null; current = s; renderApp(); }, refresh: ownerRefresh, notice: ownerNotice }));
 }
 
 function sitesOf(me) { return me.tenants.flatMap(tn => tn.sites.map(s => ({ tenantId: tn.id, tenantName: tn.name, siteId: s }))); }

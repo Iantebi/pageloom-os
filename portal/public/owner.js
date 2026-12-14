@@ -6,7 +6,7 @@ import { clientState, inviteLink } from "/owner-state.js";
  * tenants, decided on the server) and every action is an existing, server-authorized endpoint; nothing here grants anything. All text is set with
  * textContent/properties via `h` (no HTML strings). Invitation links are shown once and never persisted anywhere by the page.
  */
-export function renderOwnerHome({ me, api, h, banner, main, say, onOpen, refresh }) {
+export function renderOwnerHome({ me, api, h, banner, main, say, onOpen, refresh, notice }) {
   const box = (title, ...kids) => h("section", { class: "card" }, h("h2", {}, title), ...kids);
   const chip = (text, kind) => h("span", { class: `chip ${kind}` }, text);
 
@@ -50,8 +50,8 @@ export function renderOwnerHome({ me, api, h, banner, main, say, onOpen, refresh
     try {
       const body = { name: name.value.trim(), email: email.value.trim(), template: tpl.value, ...(siteUrl.value.trim() ? { siteUrl: siteUrl.value.trim() } : {}) };
       const r = await api("POST", "/api/owner/clients", body);
-      const hold = linkBox(r.inviteToken, r.inviteExpiresAt); // keep the one-time link on screen across the list refresh
-      await refresh(hold); say(t("ownCreated"));
+      await refresh({ token: r.inviteToken, expiresAt: r.inviteExpiresAt }); // the one-time link is kept as data and drawn again on every render (so a language switch translates it too)
+       say(t("ownCreated"));
     } catch (ex) { if (ex.message !== "UNAUTH") created.replaceChildren(banner("error", errText(ex.code))); submit.disabled = false; }
   } }, h("h2", { id: "ncH" }, t("ownNewTitle")), created,
     h("div", { class: "field" }, h("label", { for: "ncName" }, t("ownName")), name),
@@ -72,5 +72,5 @@ export function renderOwnerHome({ me, api, h, banner, main, say, onOpen, refresh
     ? h("div", {}, search, h("ul", { class: "clients" }, items), noMatch)
     : h("p", { class: "empty" }, me.role === "owner" ? t("ownEmpty") : t("ownEmptyAdmin"));
   // Creating a client is owner-only on the server (tenant.create); admins just do not get the form.
-  return [h("h1", {}, t("ownTitle")), h("p", { class: "help" }, `${t("ownCount")}: ${me.tenants.length}`), box(t("ownClients"), list), ...(me.role === "owner" ? [form] : [])];
+  return [h("h1", {}, t("ownTitle")), ...(notice ? [linkBox(notice.token, notice.expiresAt)] : []), h("p", { class: "help" }, `${t("ownCount")}: ${me.tenants.length}`), box(t("ownClients"), list), ...(me.role === "owner" ? [form] : [])];
 }
