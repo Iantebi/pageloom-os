@@ -106,3 +106,8 @@ E3 is done (17/17, cleaned). The consolidated decision table D1-D8 with recommen
 1. Push/PR of `fix/enquiries-card-nesting-20261215` (docs, two UI fixes, LF attributes) and merge.
 2. DONE 2026-12-15: UI fixes of PR #125 deployed (API revision portal-api-00005-7d9 plus Hosting; plan section 38).
 3. Unchanged: R1 (token scope), R2 (tokens), R5 (Firebase request), R8 (staging approval phrase), D1, D2, D4, D6, device tests, final client approval.
+
+### K. 2026-12-15 verification email
+- Check spam/All Mail for mail from the project's Firebase sender; or try the second invitation (other mailbox).
+- To get the resend fix live: `APPROVE PRODUCTION DEPLOY: HOSTING` (PR 133 merged first). Then resubmit the sign-up form with the same email and password.
+- Include 'verification email not delivered' in the Firebase Support request (R5).

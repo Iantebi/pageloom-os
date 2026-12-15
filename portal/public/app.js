@@ -98,7 +98,7 @@ function signUpForm() {
   const err = h("div"), email = h("input", { id: "suEmail", type: "email", autocomplete: "email", required: true }), pw = h("input", { id: "suPw", type: "password", autocomplete: "new-password", required: true, minLength: 12 });
   return h("form", { class: "card login", onsubmit: async e => {
     e.preventDefault(); err.replaceChildren();
-    try { await A.signUp(email.value, pw.value); err.replaceChildren(banner("ok", t("verifySent"))); } catch { err.replaceChildren(banner("error", t("signUpFailed"))); }
+    try { await A.signUp(email.value, pw.value); err.replaceChildren(banner("ok", t("verifySent"))); } catch (x) { err.replaceChildren(banner("error", t(x && x.code === "portal/verified" ? "signUpExists" : "signUpFailed"))); }
   } }, h("h2", {}, t("signUpTitle")), err,
     h("div", { class: "field" }, h("label", { for: "suEmail" }, t("email")), email), h("div", { class: "field" }, h("label", { for: "suPw" }, t("newPassword")), pw, h("div", { class: "hint" }, t("passwordHint"))), h("button", { type: "submit" }, t("createAccount")));
 }
