@@ -46,6 +46,13 @@ export async function finishTotpEnrollment(secret, code) {
 }
 export async function resetPassword(email) { await fb.sendPasswordResetEmail(auth, email); }
 export async function signUp(email, password) {
-  const cred = await fb.createUserWithEmailAndPassword(auth, email, password);
+  let cred;
+  try { cred = await fb.createUserWithEmailAndPassword(auth, email, password); }
+  catch (e) {
+    // The account already exists (for example the first verification email never arrived): prove ownership with the password, then resend. Never bypasses verification.
+    if (!e || e.code !== "auth/email-already-in-use") throw e;
+    cred = await fb.signInWithEmailAndPassword(auth, email, password);
+    if (cred.user.emailVerified) { await fb.signOut(auth); const x = new Error("exists"); x.code = "portal/verified"; throw x; }
+  }
   await fb.sendEmailVerification(cred.user); await fb.signOut(auth);
 }
