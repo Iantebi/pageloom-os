@@ -446,3 +446,12 @@ Approval (owner, current turn): E3 in production with dummy data and the minimal
 - **Windows test environment bug, fixed:** with `core.autocrlf=true` the `.mjs` scripts had CRLF and a shebang, so three suites failed to load ("Invalid or unexpected token") on Windows only. `.gitattributes` now forces LF for `*.mjs` and `*.cjs`. Full suite after the fix: 50 files, 424 tests pass; tsc clean; secret scan clean.
 - **Docs added:** `OPERATIONS-RUNBOOK.md` (systems, costs, maintenance cadence, rollback, incidents, limits), ARCHITECTURE section 0 pointer, `FINAL-READINESS-HE.md` section D (Rimona staging prepared, not created).
 - **These two UI fixes are local only.** They reach production only with a Hosting deploy (needs `APPROVE PRODUCTION DEPLOY: HOSTING` or a combined release approval).
+
+## 38. Deploy: UI FIXES (API + HOSTING), 2026-12-15 ~16:05 UTC
+
+Approval (owner, current turn): `APPROVE PRODUCTION DEPLOY: API + HOSTING (project=pageloom-portal-prod)` for the two UI fixes of PR #125. A Hosting-only deploy would not have shipped them (`app.js` is baked into the `portal-api` image).
+- Pre-flight (read only): serving `portal-api-00004-smm` (image feedback-1), rollback target; clean `git archive` export of main at 780dd92, `predeploy-check` OK.
+- Build: Cloud Build `dd95eb05-c6e6-4bc9-ab43-3936af65bc75` SUCCESS with service account `portal-build` and the build bucket (the default Compute account cannot read the staging bucket; always pass `--service-account portal-build` and `--gcs-source-staging-dir gs://pageloom-portal-prod-build/source`). Image `portal-api:uifix-1`, digest sha256:a3365597...
+- Cloud Run: `gcloud run services update portal-api --image ...:uifix-1` (configuration unchanged) created `portal-api-00005-7d9`, 100% traffic. Hosting deployed with `firebase.prod.json` (re-pins the `/api/**` rewrite).
+- Post-checks (read only), portal.pageloom.co.il and pageloom-portal-prod.web.app: `/`, `app.js`, `owner.js`, `feedback-ui.js` 200; served `app.js` contains the fixes (`replaceWith(enquiriesCard`, no `append(null)`); `/api/me`, `/api/owner/clients`, `/api/feedback/overview` unauthenticated 401. New revision logs: only expected 401 warnings, no errors. Not verified: owner sign-in (the password and code are the owner's).
+- Rollback if needed: `gcloud run services update-traffic portal-api --to-revisions=portal-api-00004-smm=100 --region europe-west1 --project pageloom-portal-prod`, then redeploy Hosting (`firebase hosting:rollback`). No data migration.

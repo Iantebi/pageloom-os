@@ -104,5 +104,5 @@ E3 is done (17/17, cleaned). The consolidated decision table D1-D8 with recommen
 ## K. Next owner actions after the final completion round (2026-12-15)
 
 1. Push/PR of `fix/enquiries-card-nesting-20261215` (docs, two UI fixes, LF attributes) and merge.
-2. Deploy of the two UI fixes (merged in PR #125) is DEFERRED by the owner (2026-12-15). A Hosting-only deploy would NOT ship them: `public/app.js` is baked into the `portal-api` image, so it needs Cloud Build + Cloud Run + Hosting (`APPROVE PRODUCTION DEPLOY: API + HOSTING (project=pageloom-portal-prod)`). Bundle with the next API change; optional until the first client uses enquiries.
+2. DONE 2026-12-15: UI fixes of PR #125 deployed (API revision portal-api-00005-7d9 plus Hosting; plan section 38).
 3. Unchanged: R1 (token scope), R2 (tokens), R5 (Firebase request), R8 (staging approval phrase), D1, D2, D4, D6, device tests, final client approval.
