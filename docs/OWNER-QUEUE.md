@@ -109,7 +109,7 @@ E3 is done (17/17, cleaned). The consolidated decision table D1-D8 with recommen
 
 ### K. 2026-12-15 verification email
 - Check spam/All Mail for mail from the project's Firebase sender; or try the second invitation (other mailbox).
-- To get the resend fix live: `APPROVE PRODUCTION DEPLOY: HOSTING` (PR 133 merged first). Then resubmit the sign-up form with the same email and password.
+- To get the resend fix live: a new portal-api (Cloud Run) revision is needed, not Hosting (the pages are inside the image). Approval: `APPROVE PRODUCTION DEPLOY: PORTAL API`. Then resubmit the sign-up form with the same email and password.
 - Include 'verification email not delivered' in the Firebase Support request (R5).
 
 ### L. Backups round, 2026-12-15
