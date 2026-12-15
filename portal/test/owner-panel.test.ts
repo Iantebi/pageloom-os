@@ -123,4 +123,11 @@ describe("panel code", () => {
     expect(app_js).toMatch(/isStaff\(\) && !current\) \{ renderOwner\(\)/); expect(app_js).toContain("const isStaff = () => me.role === \"owner\" || me.role === \"admin\""); expect(owner_js).toContain("me.role === \"owner\" ? [form] : []");
     expect(owner_js + app_js).not.toMatch(/base44|backend-master|master panel/i);
   });
+  it("re-rendering the enquiries card replaces it (no nested card, no duplicate id enq)", () => {
+    expect(app_js).toContain('$("enq")?.replaceWith(enquiriesCard())'); expect(app_js).not.toContain('$("enq")?.replaceChildren(');
+  });
+  it("an unhandled enquiry does not print the text \"null\" (no append of null)", () => {
+    expect(app_js).not.toContain("handled ? h(\"span\", { class: \"help\" }, t(\"enqHandled\")) : null, toggle");
+    expect(app_js).toContain("box.append(...(handled ? [");
+  });
 });

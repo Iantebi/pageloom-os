@@ -2,3 +2,7 @@
 # default) a checkout would otherwise give them CRLF, and bash on Linux/CI then reads
 # `set -euo pipefail` with a trailing carriage return and fails.
 *.sh text eol=lf
+
+# Node scripts with a shebang line must stay LF: with CRLF (Windows autocrlf) node/vitest fail with "SyntaxError: Invalid or unexpected token".
+*.mjs text eol=lf
+*.cjs text eol=lf

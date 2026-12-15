@@ -100,3 +100,9 @@ Answer D0, then decide D1, D2, D4 and D6; send approvals 2, 3, 5 (and 4); set up
 ## J. Final readiness (2026-12-15)
 
 E3 is done (17/17, cleaned). The consolidated decision table D1-D8 with recommendations, the device-test list and the first-client checklist are in `docs/client-portal/FINAL-READINESS-HE.md`. Nothing new needs approval from this round.
+
+## K. Next owner actions after the final completion round (2026-12-15)
+
+1. Push/PR of `fix/enquiries-card-nesting-20261215` (docs, two UI fixes, LF attributes) and merge.
+2. Hosting deploy of the two UI fixes (`APPROVE PRODUCTION DEPLOY: HOSTING`), optional until the first client uses enquiries.
+3. Unchanged: R1 (token scope), R2 (tokens), R5 (Firebase request), R8 (staging approval phrase), D1, D2, D4, D6, device tests, final client approval.
