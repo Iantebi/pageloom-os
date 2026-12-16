@@ -111,3 +111,7 @@ E3 is done (17/17, cleaned). The consolidated decision table D1-D8 with recommen
 - Check spam/All Mail for mail from the project's Firebase sender; or try the second invitation (other mailbox).
 - To get the resend fix live: a new portal-api (Cloud Run) revision is needed, not Hosting (the pages are inside the image). DONE 2026-12-15 (revision 00006). Now: open the sign-up link again, resubmit the form with the same email and password to receive a new verification email. Then resubmit the sign-up form with the same email and password.
 - Include 'verification email not delivered' in the Firebase Support request (R5).
+
+### L. Backups round, 2026-12-15
+- Done: B2, B3, B5 schedules active and verified (see MASTER-STATUS R2). Not scheduled by owner decision: B6, B7, B8.
+- Open for the owner: passphrase and private store for the encrypted record export of B2 and B3 (D7); Base44 two-factor authentication (setup screen opened, the code entry is the owner's step); optional site origin for B2 so public images are included (9 public images skipped: no-site-origin-configured).
