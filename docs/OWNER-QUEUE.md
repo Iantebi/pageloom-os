@@ -115,3 +115,8 @@ E3 is done (17/17, cleaned). The consolidated decision table D1-D8 with recommen
 ### L. Backups round, 2026-12-15
 - Done: B2, B3, B5 schedules active and verified (see MASTER-STATUS R2). Not scheduled by owner decision: B6, B7, B8.
 - Open for the owner: passphrase and private store for the encrypted record export of B2 and B3 (D7); Base44 two-factor authentication (setup screen opened, the code entry is the owner's step); optional site origin for B2 so public images are included (9 public images skipped: no-site-origin-configured).
+
+### M. Owner actions after the 2026-12-16 readiness round
+1. Approve `APPROVE PRODUCTION DEPLOY: PORTAL API` to ship the Feedback selection fix (draft PR; merge first). Then retry on the staging copy: sign in to the staging copy, then press "open feedback mode" in the Portal.
+2. D7: choose the passphrase (password manager) and a private store; then the B2/B3 encrypted export can be run per `scripts/entity-export/README.md` (rehearsed on dummy data).
+3. Still yours, unchanged: R5 Firebase request (Hebrew emails, verification mail), Base44 two-factor code, D1, D2, D4, D6, real-device and screen-reader tests, invitation to the client, final client approval.
