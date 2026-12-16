@@ -12,6 +12,8 @@ beforeAll(async () => {
   for (const k of ["a", "b"]) {
     const r = await api.call(owner.token, "POST", "/api/owner/clients", { name: `לקוח ${k}`, email: `${k}@example.test`, template: "landing-basic" });
     expect(r.status).toBe(201); tid[k] = r.body.data.tenantId; invite[k] = r.body.data.inviteToken;
+    expect((await db.doc(`tenants/${tid[k]}`).get()).data()?.phase).toBe("prelaunch"); // a new client starts review-only
+    expect((await api.call(owner.token, "POST", `/api/tenants/${tid[k]}/phase`, { phase: "live" })).status).toBe(200); // the owner's explicit switch; this suite is about the live Client Portal
   }
   admin = await makeUser("adm", { role: "admin", tenantIds: [tid.a!] });
 });

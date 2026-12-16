@@ -141,7 +141,7 @@ function renderOwner() {
   main.append(...renderOwnerHome({ me, api, h, banner, main, say, onOpen: s => { ownerNotice = null; current = s; renderApp(); }, refresh: ownerRefresh, notice: ownerNotice, help: ownerHelp, closeHelp: () => { ownerHelp = false; renderApp(); } }));
 }
 
-function sitesOf(me) { return me.tenants.flatMap(tn => tn.sites.map(s => ({ tenantId: tn.id, tenantName: tn.name, siteId: s }))); }
+function sitesOf(me) { return me.tenants.flatMap(tn => tn.sites.map(s => ({ tenantId: tn.id, tenantName: tn.name, siteId: s, phase: tn.phase }))); }
 
 function renderApp() {
   applyLang(); chrome(); main.replaceChildren();
@@ -165,6 +165,7 @@ async function loadSite() {
   const root = $("site"); root.replaceChildren(h("p", {}, t("loading")));
   clearTimeout(saveTimer); dirtyIds = new Set();
   $("fb").replaceChildren(feedbackSection({ h, api, banner, say, lang, role: me.role, tenantId: current.tenantId, siteId: current.siteId }));
+  if (me.role === "client" && current.phase === "prelaunch") { root.replaceChildren(h("section", { class: "card" }, h("h2", {}, t("reviewOnlyTitle")), h("p", {}, t("reviewOnlyBody")))); return; } // pre-launch: website review only, no editor, no publishing (also refused server-side)
   try {
     const c = await api("GET", `${siteBase()}/content`);
     schema = c.schema; values = { ...c.draft.values }; draftVersion = c.draft.version; published = c.published;
