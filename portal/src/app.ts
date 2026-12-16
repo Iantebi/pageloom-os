@@ -168,6 +168,8 @@ export function createApp(deps: Partial<Deps> = {}) {
   }, 201));
   app.post("/api/tenants/:tenantId/invitations", rateLimit("inviteCreate", lim("inviteCreate"), byUid), guarded("invite.create", (r, p, t) => createInvitation(t, p.uid, r.body), 201));
   app.post("/api/tenants/:tenantId/freeze", guarded("tenant.freeze", async (r, _p, t) => { await db.doc(`tenants/${t}`).update({ editingDisabled: r.body?.disabled === true }); return { tenantId: t, editingDisabled: r.body?.disabled === true }; }));
+  // Owner only: "prelaunch" = the client can only review the website (Feedback); "live" = Client Portal content management is available.
+  app.post("/api/tenants/:tenantId/phase", guarded("tenant.phase", async (r, p, tn) => { const phase = r.body?.phase; if (phase !== "prelaunch" && phase !== "live") throw new ContentError(400, "BAD_PHASE", "phase must be prelaunch or live"); await db.doc(`tenants/${tn}`).update({ phase }); await audit({ actorUid: p.uid, tenantId: tn, action: "tenant.phase", outcome: "allowed", detail: { phase } }); return { tenantId: tn, phase }; }));
   app.get("/api/tenants/:tenantId/audit", guarded("audit.read", async (_r, _p, t) => (await db.collection("auditLog").where("tenantId", "==", t).orderBy("at", "desc").limit(100).get()).docs.map(d => d.data())));
 
   // Owner-only. Restore is destructive for that ONE tenant, so it needs the exact confirmation phrase,

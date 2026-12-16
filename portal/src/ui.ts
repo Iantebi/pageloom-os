@@ -67,7 +67,7 @@ export async function meHandler(req: Req, res: Response) {
     // status of each site (never content): has anything been published yet? Used by the owner's client list.
     const publishedSites: string[] = [];
     for (const s of sites) if ((await db.doc(`tenants/${id}/sites/${s}/content/current`).get()).exists) publishedSites.push(s);
-    tenants.push({ id, name: String(t.data()!.name ?? id), sites, publishedSites, status: String(t.data()!.status ?? "active"), editingDisabled: t.data()!.editingDisabled === true });
+    tenants.push({ id, name: String(t.data()!.name ?? id), sites, publishedSites, status: String(t.data()!.status ?? "active"), editingDisabled: t.data()!.editingDisabled === true, phase: t.data()!.phase === "prelaunch" ? "prelaunch" : "live" });
   }
   res.json({ data: { uid: p.uid, role: p.role, mfaRequired: !p.mfaOk, tenants } });
 }

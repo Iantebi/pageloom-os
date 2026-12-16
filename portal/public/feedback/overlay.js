@@ -271,5 +271,6 @@
   }
 
   document.body.appendChild(host);
-  reload().then(render).catch(function () { render(); });
+  // Starting a review from the Portal means: select now. Feedback mode opens by itself when a round is open (the button stays as the way to leave it).
+  reload().then(function () { if (open()) on = true; render(); }).catch(function () { render(); });
 })();

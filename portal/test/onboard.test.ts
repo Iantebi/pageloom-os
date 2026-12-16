@@ -49,6 +49,10 @@ describe("onboardClient", () => {
     const u = await makeUser("invitee", null); // verified account for invitee@example.test, no membership yet
     const claim = await api.call(u.token, "POST", "/api/invitations/claim", { token });
     expect(claim.status).toBe(200); expect(claim.body.data.tenantId).toBe(first.tenantId);
+    // A new client starts in review-only mode: content management is refused until the owner switches the tenant to live.
+    expect((await db.doc(`tenants/${first.tenantId}`).get()).data()?.phase).toBe("prelaunch");
+    expect((await api.call(u.token, "GET", `/api/tenants/${first.tenantId}/sites/main/content`)).body.error.code).toBe("PRELAUNCH_REVIEW_ONLY");
+    await db.doc(`tenants/${first.tenantId}`).update({ phase: "live" });
     expect((await api.call(u.token, "GET", `/api/tenants/${first.tenantId}/sites/main/content`)).body.data.published).toBeNull();
     expect((await api.call(u.token, "GET", "/api/tenants/existing/sites/main/content")).status).toBe(404);
     const pub = await fetch(`${api.base}/public/${first.publicId}/latest.json`); expect(pub.status).toBe(404); // nothing published yet
