@@ -115,3 +115,7 @@ E3 is done (17/17, cleaned). The consolidated decision table D1-D8 with recommen
 ### L. Backups round, 2026-12-15
 - Done: B2, B3, B5 schedules active and verified (see MASTER-STATUS R2). Not scheduled by owner decision: B6, B7, B8.
 - Open for the owner: passphrase and private store for the encrypted record export of B2 and B3 (D7); Base44 two-factor authentication (setup screen opened, the code entry is the owner's step); optional site origin for B2 so public images are included (9 public images skipped: no-site-origin-configured).
+
+### L. 2026-12-16 Feedback fix and pre-launch separation
+- Merged, not deployed. One approval needed: `APPROVE PRODUCTION DEPLOY: PORTAL API` (new revision; rollback to portal-api-00006-2gr). After it I set the demo tenant to prelaunch (one dummy-tenant data write) and retest.
+- Then the client signs in, presses Start review (feedback mode now opens by itself) and the walkthrough can be run.
