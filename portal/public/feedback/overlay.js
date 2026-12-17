@@ -18,14 +18,16 @@
     comment: "מה צריך לשנות?", repl: "הטקסט החדש", images: "תמונות מצורפות", addImg: "הוספת תמונה", save: "נשמר", saving: "שומר…", del: "מחיקה", close: "סגירה",
     submit: "שליחת הסבב לצוות", confirm: "לאחר השליחה לא ניתן לערוך את הסבב. לשלוח?", sent: "הסבב נשלח. אין אפשרות לערוך אותו יותר.", locked: "הסבב ננעל",
     waiting: "ממתין לפתיחת הסבב הבא", noRound: "אין כרגע סבב פתוח", err: "משהו השתנה, נסו שוב", conflict: "ההערה עודכנה במקום אחר. נטענה הגרסה העדכנית.",
-    session: "פג תוקף הקישור. חזרו אל הפורטל ופתחו אותו מחדש.", notfound: "לא נמצא בעמוד זה", page: "עמוד", uploading: "מעלה…", badImg: "התמונה לא התקבלה", empty: "אי אפשר לשלוח סבב ריק", ok: "בוצע", pickNone: "לא נמצא רכיב לבחירה כאן. לחצו על טקסט, תמונה או כפתור."
+    session: "פג תוקף הקישור. חזרו אל הפורטל ופתחו אותו מחדש.", notfound: "לא נמצא בעמוד זה", page: "עמוד", uploading: "מעלה…", badImg: "התמונה לא התקבלה", empty: "אי אפשר לשלוח סבב ריק", ok: "בוצע", pickNone: "לא נמצא רכיב לבחירה כאן. לחצו על טקסט, תמונה או כפתור.",
+    collapse: "קיפול", expand: "הרחבה", image: "תמונה", imgType: "אפשר להעלות רק תמונה (JPG, PNG או WebP).", imgBig: "התמונה גדולה מדי (עד 5MB).", imgQuota: "הגעתם למכסת התמונות. מחקו תמונה ונסו שוב.", imgNet: "ההעלאה נחסמה או נכשלה. בדקו את החיבור ונסו שוב; אם זה חוזר, פנו לצוות."
   }, LE = {
     review: "Feedback mode", exit: "Leave feedback mode", round: "Round", of: "of", items: "Notes", none: "No notes yet. Click a heading, text, image or button on the site.",
     pick: "Click an element on the site to add a note", type: "Request type", replace: "Replace", add: "Add", remove: "Remove", correct: "Correct",
     comment: "What should change?", repl: "New text", images: "Attached images", addImg: "Add image", save: "Saved", saving: "Saving…", del: "Delete", close: "Close",
     submit: "Send this round to the team", confirm: "After sending, this round can no longer be edited. Send it?", sent: "Round sent. It can no longer be edited.", locked: "Round locked",
     waiting: "Waiting for the next round to open", noRound: "No round is open right now", err: "Something changed, please try again", conflict: "This note was changed elsewhere. The latest version was loaded.",
-    session: "This link has expired. Go back to the portal and open it again.", notfound: "Not found on this page", page: "Page", uploading: "Uploading…", badImg: "The image was not accepted", empty: "A round cannot be empty", ok: "Done", pickNone: "Nothing selectable here. Click text, an image or a button."
+    session: "This link has expired. Go back to the portal and open it again.", notfound: "Not found on this page", page: "Page", uploading: "Uploading…", badImg: "The image was not accepted", empty: "A round cannot be empty", ok: "Done", pickNone: "Nothing selectable here. Click text, an image or a button.",
+    collapse: "Collapse", expand: "Expand", image: "Image", imgType: "Only images can be uploaded (JPG, PNG or WebP).", imgBig: "The image is too large (up to 5MB).", imgQuota: "Image quota reached. Delete an image and try again.", imgNet: "The upload was blocked or failed. Check your connection and try again; if it repeats, contact the team."
   };
   /* Language follows the page and can change while the overlay is open (language switch on the site). */
   var he = false, L = LE;
@@ -56,11 +58,13 @@
   /* ---------- element identity (stable across reloads, survives most edits) ---------- */
   var PICK = "h1,h2,h3,h4,h5,h6,p,img,picture,a,button,li,blockquote,figure,section,header,footer,nav,label,td,th,[data-pl-id]";
   function hash(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+  function bgOf(c) { try { var b = getComputedStyle(c).backgroundImage; return b && b !== "none" && /url\(/.test(b) ? b : ""; } catch (x) { return ""; } }
+  function lbl(l) { return l.textSnapshot || (l.imageSrc ? L.image + " " + l.imageSrc.split("/").pop().slice(0, 40) : l.tag); }
   function txt(el) { return (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim(); }
   function anchor(el) { for (var a = el.parentElement; a; a = a.parentElement) if (a.id && /^[A-Za-z][\w:.-]{0,60}$/.test(a.id)) return a; return document.body; }
   function fingerprint(el) {
     var a = anchor(el), tag = el.tagName.toLowerCase(), same = a.querySelectorAll(tag), ord = Array.prototype.indexOf.call(same, el);
-    var src = tag === "img" ? (el.getAttribute("src") || "") : txt(el).slice(0, 120);
+    var src = tag === "img" ? (el.getAttribute("src") || "") : txt(el).slice(0, 120) || bgOf(el);
     return ((a.id || "body") + "|" + tag + "|" + ord + "|" + hash(src)).slice(0, 200);
   }
   function locate(loc) {
@@ -75,6 +79,7 @@
     var tag = el.tagName.toLowerCase(), id = el.closest("[data-pl-id]"), l = { page: location.pathname, tag: tag, fingerprint: fingerprint(el) };
     if (id && /^[A-Za-z0-9_.:-]{1,120}$/.test(id.getAttribute("data-pl-id"))) l.elementId = id.getAttribute("data-pl-id");
     var t = txt(el); if (t) l.textSnapshot = t.slice(0, 300);
+    if (tag !== "img") { var bm = /url\(["']?([^"')]+)["']?\)/.exec(bgOf(el)); if (bm && bm[1].length <= 500 && !/^data:/.test(bm[1])) l.imageSrc = bm[1]; }
     if (tag === "img") { var s = el.currentSrc || el.getAttribute("src") || ""; if (s && s.length <= 500 && !/^data:/.test(s)) l.imageSrc = s; }
     return l;
   }
@@ -90,6 +95,7 @@
     ".fab{position:fixed;inset-block-end:16px;inset-inline-end:16px;display:flex;gap:8px;align-items:center;background:#1d2433;color:#fff;border:0;border-radius:999px;padding:12px 18px;font-size:15px;cursor:pointer;box-shadow:0 4px 16px #0005;min-height:44px}" +
     ".fab[aria-pressed=true]{background:#c8553d}" +
     ".panel{position:fixed;top:0;bottom:0;width:min(380px,100vw);background:#fff;color:#1d2433;box-shadow:-4px 0 20px #0004;display:flex;flex-direction:column;font-size:15px}" +
+    ".panel.c .bd,.panel.c .ft{display:none}" +
     ".panel.l{left:0;right:auto;box-shadow:4px 0 20px #0004}.panel.r{right:0;left:auto}" +
     "@media(max-width:600px){.panel{top:auto;left:0;right:0;max-height:68vh;width:100vw;border-radius:14px 14px 0 0}}" +
     ".hd{padding:12px 14px;background:#f3efe9;display:flex;justify-content:space-between;align-items:center;gap:8px}.hd b{font-size:15px}" +
@@ -114,7 +120,17 @@
     return e;
   }
 
-  var hadSel = false, shownSel = null;
+  var hadSel = false, shownSel = null, collapsed = false, roomed = "", origMargin = null, ROOM = 380;
+  /* Desktop: the site is narrowed (margin on <html>) so the panel sits BESIDE it and every element stays reachable. Undone on leave/close/mobile. */
+  function makeRoom(side) {
+    var de = document.documentElement, want = on && window.innerWidth > 600 ? side : "";
+    if (want === roomed) return;
+    if (roomed && origMargin) { de.style.removeProperty("margin-left"); de.style.removeProperty("margin-right"); if (origMargin.l) de.style.marginLeft = origMargin.l; if (origMargin.r) de.style.marginRight = origMargin.r; }
+    roomed = want;
+    if (!want) return;
+    origMargin = { l: de.style.marginLeft, r: de.style.marginRight };
+    de.style.setProperty(want === "l" ? "margin-left" : "margin-right", ROOM + "px", "important");
+  }
   /* Hebrew: panel on the left; English: on the right. Flips only if the chosen element would be hidden behind it. Mobile: bottom sheet, element scrolled into the top part. */
   function placeFor(t) {
     var side = he ? "l" : "r", mobile = window.innerWidth <= 600;
@@ -126,14 +142,11 @@
       else if (r.top < 0 || r.bottom > window.innerHeight) t.scrollIntoView({ block: "center" });
       r = t.getBoundingClientRect();
     }
-    if (mobile) return side;
-    var pw = Math.min(380, window.innerWidth), W = window.innerWidth;
-    var hidden = function (sd) { return sd === "l" ? r.left < pw : r.right > W - pw; };
-    if (hidden(side) && !hidden(side === "l" ? "r" : "l")) side = side === "l" ? "r" : "l";
     return side;
   }
   function render() {
-    syncLang();
+    syncLang(); makeRoom(he ? "l" : "r");
+    if (window.innerWidth > 600 || sel) collapsed = false;
     if (sel) { var cur = locate(sel.locator); if (cur) hover = cur; } else if (hadSel) { hover = null; shownSel = null; }
     hadSel = !!sel;
     ui.replaceChildren();
@@ -141,8 +154,8 @@
       [el("span", { text: on ? L.exit : L.review }), items.length ? el("span", { class: "n", text: String(items.length) }) : null]);
     ui.appendChild(fab);
     if (!on) { layer.replaceChildren(); return; }
-    var p = el("div", { class: "panel " + placeFor(sel ? locate(sel.locator) : null), role: "dialog", "aria-label": L.review });
-    var hd = el("div", { class: "hd" }, [el("b", { text: round ? L.round + " " + round.number + " " + L.of + " " + maxRounds : L.noRound }), el("button", { class: "b", type: "button", text: L.close, onclick: function () { on = false; sel = null; render(); } })]);
+    var p = el("div", { class: "panel " + placeFor(sel ? locate(sel.locator) : null) + (collapsed ? " c" : ""), role: "dialog", "aria-label": L.review });
+    var hd = el("div", { class: "hd" }, [el("b", { text: round ? L.round + " " + round.number + " " + L.of + " " + maxRounds : L.noRound }), window.innerWidth <= 600 && !sel ? el("button", { class: "b", type: "button", text: collapsed ? L.expand : L.collapse, onclick: function () { collapsed = !collapsed; render(); } }) : null, el("button", { class: "b", type: "button", text: L.close, onclick: function () { on = false; sel = null; render(); } })]);
     var bd = el("div", { class: "bd" });
     if (dead) bd.appendChild(el("div", { class: "msg err", text: L.session }));
     else if (!round) bd.appendChild(el("div", { class: "msg", text: L.noRound }));
@@ -155,7 +168,7 @@
       items.forEach(function (it) {
         var found = locate(it.locator);
         bd.appendChild(el("button", { class: "it", type: "button", onclick: function () { sel = it; if (found) found.scrollIntoView({ block: "center", behavior: "smooth" }); render(); } },
-          [el("span", { class: "n", text: String(it.number) }), el("span", {}, [el("span", { text: L[it.type] + (it.comment ? ": " + it.comment.slice(0, 80) : "") }), el("small", { text: found ? (it.locator.textSnapshot || it.locator.tag).slice(0, 60) : L.notfound + " (" + L.page + " " + it.locator.page + ")" })])]));
+          [el("span", { class: "n", text: String(it.number) }), el("span", {}, [el("span", { text: L[it.type] + (it.comment ? ": " + it.comment.slice(0, 80) : "") }), el("small", { text: found ? lbl(it.locator).slice(0, 60) : L.notfound + " (" + L.page + " " + it.locator.page + ")" })])]));
       });
     }
     p.appendChild(hd); p.appendChild(bd);
@@ -188,8 +201,11 @@
     drawThumbs();
     var file = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", style: "display:none" });
     file.addEventListener("change", function () {
-      var f = file.files[0]; if (!f) return; st.textContent = L.uploading;
-      upload(f).then(function (id) { it.attachments = (it.attachments || []).concat(id); drawThumbs(); schedule(it, st, true); }).catch(function () { st.textContent = L.badImg; }).then(function () { file.value = ""; });
+      var f = file.files[0]; if (!f) return;
+      if (!/^image\//.test(f.type)) { st.textContent = L.imgType; file.value = ""; return; }
+      if (f.size > 5 * 1024 * 1024) { st.textContent = L.imgBig; file.value = ""; return; }
+      st.textContent = L.uploading;
+      upload(f).then(function (id) { it.attachments = (it.attachments || []).concat(id); drawThumbs(); schedule(it, st, true); }).catch(function (e) { var c = e && e.code; st.textContent = c === "TOO_LARGE" ? L.imgBig : c === "QUOTA_EXCEEDED" || c === "TOO_MANY_OPEN_UPLOADS" ? L.imgQuota : c === "NETWORK" || c === "UPLOAD" ? L.imgNet : L.badImg; }).then(function () { file.value = ""; });
     });
     var add = el("button", { class: "b", type: "button", text: L.addImg, onclick: function () { file.click(); } }); add.disabled = ro || (it.attachments || []).length >= 5;
     var del = el("button", { class: "b d", type: "button", text: L.del, onclick: function () {
@@ -197,7 +213,7 @@
       call("DELETE", BASE + "/rounds/" + roundNo + "/items/" + it.id).then(function () { items = items.filter(function (x) { return x.id !== it.id; }); sel = null; render(); }).catch(function () { flash = L.err; render(); });
     } }); del.disabled = ro;
     var back = el("button", { class: "b", type: "button", text: L.close, onclick: function () { flushNow(it).then(function () { sel = null; render(); }); } });
-    wrap.appendChild(el("div", { class: "row" }, [el("span", { class: "n", text: String(it.number) }), el("small", { text: (it.locator.textSnapshot || it.locator.tag).slice(0, 80) })]));
+    wrap.appendChild(el("div", { class: "row" }, [el("span", { class: "n", text: String(it.number) }), el("small", { text: lbl(it.locator).slice(0, 80) })]));
     [el("label", {}, [L.type, type]), el("label", {}, [L.comment, comment]), replLabel, el("div", {}, [el("b", { text: L.images }), thumbs, add, file]), st, el("div", { class: "row" }, [back, del])].forEach(function (c) { wrap.appendChild(c); });
     return wrap;
   }
@@ -227,9 +243,9 @@
   }
   function upload(f) {
     return call("POST", BASE + "/attachments", { size: f.size }).then(function (init) {
-      var put = init.upload ? fetch(init.upload.url, { method: init.upload.method || "PUT", headers: init.upload.headers, body: f, cache: "no-store", credentials: "omit" }).then(function (r) { if (!r.ok) throw new Error("UPLOAD"); })
+      var put = init.upload ? fetch(init.upload.url, { method: init.upload.method || "PUT", headers: init.upload.headers, body: f, cache: "no-store", credentials: "omit" }).then(function (r) { if (!r.ok) { var u = new Error("UPLOAD"); u.code = "UPLOAD"; throw u; } }, function () { var n = new Error("NETWORK"); n.code = "NETWORK"; throw n; })
         : call("PUT", BASE + "/attachments/" + init.assetId + "/blob", null, f);
-      return put.then(function () { return call("POST", BASE + "/attachments/" + init.assetId + "/finalize"); }).then(function (fin) { if (fin.status !== "clean") throw new Error("REJECTED"); return init.assetId; });
+      return put.then(function () { return call("POST", BASE + "/attachments/" + init.assetId + "/finalize"); }).then(function (fin) { if (fin.status !== "clean") { var rj = new Error("REJECTED"); rj.code = "REJECTED"; throw rj; } return init.assetId; });
     });
   }
 
@@ -247,8 +263,20 @@
     });
     if (hover) { var q = hover.getBoundingClientRect(), b = el("div", { class: "box" }); b.style.cssText = "top:" + (q.top + sy) + "px;left:" + (q.left + sx) + "px;width:" + q.width + "px;height:" + q.height + "px"; layer.appendChild(b); }
   }
+  /* Pictures: <img>, or an element whose look is a CSS background image (hero sections), even when an empty overlay div sits on top. Text above wins. */
+  function pickMedia(e, n) {
+    var st = typeof e.clientX === "number" && document.elementsFromPoint ? document.elementsFromPoint(e.clientX, e.clientY) : [n];
+    for (var i = 0; i < st.length; i++) {
+      var c = st[i]; if (c === host || host.contains(c)) continue;
+      if (c === document.documentElement || c === document.body) break;
+      if (ownText(c)) return null;
+      if (/^(img|picture|video|canvas)$/i.test(c.tagName) || bgOf(c)) return c;
+    }
+    return null;
+  }
   function target(e) {
     var n = e.target; if (!(n instanceof Element) || host.contains(n) || n === host) return null;
+    var media = pickMedia(e, n); if (media) return media;
     var t = n.closest(PICK);
     // Sites built from generic <div>/<span> (most app builders): a coarse container must not swallow a clearly clicked leaf.
     if (!t || (CONTAINER.test(t.tagName) && t !== n)) {
@@ -260,6 +288,7 @@
     }
     return t;
   }
+  function startPick(t) { sel = { id: null, number: "•", type: "replace", locator: locatorOf(t), comment: "", replacementText: "", attachments: [], revision: 0 }; saveState = ""; render(); }
   var CONTAINER = /^(section|header|footer|nav|li|figure|blockquote|td|th)$/i;
   function ownText(c) { for (var k = c.firstChild; k; k = k.nextSibling) if (k.nodeType === 3 && k.nodeValue.trim()) return true; return false; }
   document.addEventListener("mouseover", function (e) { if (!on || sel || !open()) return; var t = target(e); if (t !== hover) { hover = t; drawPins(); } }, true);
@@ -267,16 +296,18 @@
     if (!on) return;
     var n = e.target; if (n === host || (n instanceof Element && host.contains(n))) return;
     e.preventDefault(); e.stopPropagation(); // review mode: the site's own links and buttons must not fire
-    if (sel) return;
+    if (sel) { // another element clicked while a note is open: save/close that note and open the new one
+      var t2 = open() ? target(e) : null; if (!t2 || locate(sel.locator) === t2) return;
+      return void flushNow(sel).then(function () { flash = ""; startPick(t2); });
+    }
     if (!open()) { flash = L.locked; return render(); }
     var t = target(e); if (!t) { flash = L.pickNone; return render(); }
-    flash = "";
-    var loc = locatorOf(t), type = t.tagName.toLowerCase() === "img" ? "replace" : "replace";
-    sel = { id: null, number: "•", type: type, locator: loc, comment: "", replacementText: "", attachments: [], revision: 0 }; saveState = ""; render();
+    flash = ""; startPick(t);
   }, true);
   ["submit", "auxclick", "dblclick"].forEach(function (n) { document.addEventListener(n, function (e) { if (on && !host.contains(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true); });
   var raf = 0; function soon() { if (!raf) raf = requestAnimationFrame(function () { raf = 0; if (on) drawPins(); }); }
-  window.addEventListener("scroll", soon, { passive: true }); window.addEventListener("resize", soon);
+  window.addEventListener("scroll", soon, { passive: true }); var wasMobile = window.innerWidth <= 600; // re-render only when crossing the phone breakpoint (the on-screen keyboard also fires resize and must not rebuild the editor)
+  window.addEventListener("resize", function () { var m = window.innerWidth <= 600; if (m !== wasMobile) { wasMobile = m; render(); } else soon(); });
   setInterval(function () { if (on) drawPins(); }, 1500); // layout can change without a scroll or resize (images, fonts, menus)
 
   /* ---------- rounds ---------- */
