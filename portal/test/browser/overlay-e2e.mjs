@@ -42,6 +42,11 @@ try {
   ok(r.j.data.items.some(i => i.comment === "hero picture note" && /hero-bg\.svg$/.test(i.locator.imageSrc || "")), "bg hero: the CSS background picture became a saved note with its image reference");
   ok(await bg.p.evaluate(() => document.documentElement.style.marginLeft === "380px"), "desktop: the site is narrowed to leave room for the panel (Hebrew: left)");
   await bg.ctx.close();
+  // a picture with pointer-events:none under an empty decorative layer is still selectable, as the <img> itself
+  const hand = await round("covered img", "/review-bg/", "#hand", "hand picture note");
+  r = await call(client, "GET", `${FB}/rounds/1/items`);
+  ok(r.j.data.items.some(i => i.comment === "hand picture note" && i.locator.tag === "img" && /hero-bg\.svg$/.test(i.locator.imageSrc || "")), "covered img: the picture itself (not the frame/heading) carries the note");
+  await hand.ctx.close();
   // round 1 on the demo page: pick, write, submit
   const a = await round("round 1", "/review/", '[data-pl-id="hero-title"]', "round one note");
   r = await call(client, "GET", `${FB}/rounds/1/items`);
