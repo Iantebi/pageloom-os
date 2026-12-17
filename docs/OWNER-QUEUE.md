@@ -124,3 +124,6 @@ E3 is done (17/17, cleaned). The consolidated decision table D1-D8 with recommen
 2. D7: choose the passphrase (password manager) and a private store; then the B2/B3 encrypted export can be run per `scripts/entity-export/README.md` (rehearsed on dummy data).
 3. Still yours, unchanged: R5 Firebase request (Hebrew emails, verification mail), Base44 two-factor code, D1, D2, D4, D6, real-device and screen-reader tests, invitation to the client, final client approval.
 - Then the client signs in, presses Start review (feedback mode now opens by itself) and the walkthrough can be run.
+
+### N. 2026-12-17 live walkthrough
+- To finish the live demo without me needing a client login: reconnect Claude in Chrome (extension signed in to the same account as Claude Desktop) with the browser profile where the demo client is signed in; or run the walkthrough once yourself (Start review now opens with selection already on).
