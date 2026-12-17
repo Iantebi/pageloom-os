@@ -20,23 +20,32 @@ async function round(tag, path, selector, note) {
   // test-only: the overlay's shadow root is closed on purpose; open it here so the test can type into the editor
   await ctx.addInitScript(() => { const a = Element.prototype.attachShadow; Element.prototype.attachShadow = function (i) { return a.call(this, { ...i, mode: "open" }); }; });
   await p.goto(`${SITE}${path}#pl-review=${await mint()}`); await p.waitForTimeout(1200);
-  await p.click(selector); await p.waitForTimeout(300);
+  await p.click(selector); await p.waitForTimeout(500);
+  const lay = () => p.evaluate(sel => { const pn = document.querySelector("[data-pl-overlay]").shadowRoot.querySelector(".panel").getBoundingClientRect(), t = document.querySelector(sel).getBoundingClientRect(), W = innerWidth; return { pl: pn.left, pr: pn.right, tl: t.left, tr: t.right, tt: t.top, tb: t.bottom, W, H: innerHeight, lang: document.documentElement.lang }; }, selector);
+  const L0 = await lay();
   await p.locator("[data-pl-overlay] textarea").first().fill(note); await p.waitForTimeout(1300);
   ok(errs.length === 0, `${tag}: no page errors ${errs.join(";")}`);
-  return { ctx, p };
+  return { ctx, p, L0, lay };
 }
+const visible = l => l.tb > 0 && l.tt < l.H && (l.tr <= l.pl || l.tl >= l.pr); // element in view and not under the panel
 try {
   const staff = await signIn("admin@example.test"), client = await signIn("clienta@example.test");
   // generic-div page: selection works with no toggle press
   const g = await round("divs page", "/review-divs/", ".t", "generic note"); 
   let r = await call(client, "GET", `${FB}/rounds/1/items`);
   ok(r.s === 200 && r.j.data.items.some(i => i.locator.tag === "div" && i.comment === "generic note"), "divs page: a clicked <div> headline became a saved note (armed on arrival, leaf selectable)");
+  ok(g.L0.lang !== "he" && g.L0.pr >= g.L0.W - 1 && visible(g.L0), `divs page (lang=${g.L0.lang}): panel on the right, selected element visible`);
   await g.ctx.close();
   // round 1 on the demo page: pick, write, submit
   const a = await round("round 1", "/review/", '[data-pl-id="hero-title"]', "round one note");
   r = await call(client, "GET", `${FB}/rounds/1/items`);
   ok(r.j.data.items.some(i => i.comment === "round one note"), "round 1: note saved on the server");
   r = await call(client, "POST", `${FB}/rounds/1/submit`); ok(r.s === 201 || r.s === 200, `round 1: client submits (${r.s})`);
+  ok(a.L0.lang === "he" && a.L0.pl <= 1 && visible(a.L0), "Hebrew page: panel on the LEFT, selected element visible and not covered");
+  await a.p.evaluate(() => { document.documentElement.lang = "en"; }); await a.p.waitForTimeout(400);
+  const en = await a.lay(); ok(en.pr >= en.W - 1, "switching the page to English moves the panel to the right");
+  await a.p.evaluate(() => { document.documentElement.lang = "he"; }); await a.p.waitForTimeout(400);
+  const he2 = await a.lay(); ok(he2.pl <= 1 && visible(he2), "switching back to Hebrew moves the panel to the left; element still visible");
   await a.ctx.close();
   r = await call(client, "POST", `${FB}/rounds`, { siteVersion: "v2" }); ok(r.s === 403, "client cannot open a round (owner opens every round)");
   await resolveAll(staff, 1); r = await call(staff, "POST", `${FB}/rounds/1/complete`); ok(r.s === 201 || r.s === 200, `round 1: staff completes (${r.s})`);
