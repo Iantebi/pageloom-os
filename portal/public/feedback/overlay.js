@@ -272,7 +272,16 @@
       if (ownText(c)) return null;
       if (/^(img|picture|video|canvas)$/i.test(c.tagName) || bgOf(c)) return c;
     }
-    return null;
+    /* Pictures the browser does not hit-test (pointer-events:none, or covered by decorative layers/pseudo-elements): pick the smallest visible picture under the pointer. */
+    var best = null, ba = 1e12, imgs = document.querySelectorAll("img,picture,video,canvas");
+    for (var j = 0; j < imgs.length; j++) {
+      var im = imgs[j]; if (host.contains(im)) continue;
+      var q = im.getBoundingClientRect(), a = q.width * q.height;
+      if (a < 1600 || e.clientX < q.left || e.clientX > q.right || e.clientY < q.top || e.clientY > q.bottom) continue;
+      var cs = getComputedStyle(im); if (cs.visibility === "hidden" || cs.display === "none") continue;
+      if (a < ba) { best = im; ba = a; }
+    }
+    return best;
   }
   function target(e) {
     var n = e.target; if (!(n instanceof Element) || host.contains(n) || n === host) return null;
