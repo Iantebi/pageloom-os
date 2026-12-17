@@ -36,6 +36,12 @@ try {
   ok(r.s === 200 && r.j.data.items.some(i => i.locator.tag === "div" && i.comment === "generic note"), "divs page: a clicked <div> headline became a saved note (armed on arrival, leaf selectable)");
   ok(g.L0.lang !== "he" && g.L0.pr >= g.L0.W - 1 && visible(g.L0), `divs page (lang=${g.L0.lang}): panel on the right, selected element visible`);
   await g.ctx.close();
+  // hero with a CSS background image and an empty overlay div on top: the picture itself must be selectable and carry a note
+  const bg = await round("bg hero", "/review-bg/", "#hero", "hero picture note");
+  r = await call(client, "GET", `${FB}/rounds/1/items`);
+  ok(r.j.data.items.some(i => i.comment === "hero picture note" && /hero-bg\.svg$/.test(i.locator.imageSrc || "")), "bg hero: the CSS background picture became a saved note with its image reference");
+  ok(await bg.p.evaluate(() => document.documentElement.style.marginLeft === "380px"), "desktop: the site is narrowed to leave room for the panel (Hebrew: left)");
+  await bg.ctx.close();
   // round 1 on the demo page: pick, write, submit
   const a = await round("round 1", "/review/", '[data-pl-id="hero-title"]', "round one note");
   r = await call(client, "GET", `${FB}/rounds/1/items`);
