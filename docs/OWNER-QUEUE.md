@@ -118,4 +118,11 @@ E3 is done (17/17, cleaned). The consolidated decision table D1-D8 with recommen
 
 ### L. 2026-12-16 Feedback fix and pre-launch separation
 - DONE 2026-12-16: deployed (revision 00007) and the demo tenant set to prelaunch.
+### M. Owner actions after the 2026-12-16 readiness round
+1. PR 137 (armed on open) is merged; PR 138 adds the div/span leaf pick, a visible message instead of silent clicks and the browser regression check. Both ship with one `APPROVE PRODUCTION DEPLOY: PORTAL API` (section N) after PR 138 is merged. Then retry on the staging copy: sign in to the staging copy, then press "open feedback mode" in the Portal.
+2. D7: choose the passphrase (password manager) and a private store; then the B2/B3 encrypted export can be run per `scripts/entity-export/README.md` (rehearsed on dummy data).
+3. Still yours, unchanged: R5 Firebase request (Hebrew emails, verification mail), Base44 two-factor code, D1, D2, D4, D6, real-device and screen-reader tests, invitation to the client, final client approval.
+
+### N. 2026-12-16 Feedback fix (PR 137) and pre-launch separation
+- Merged, not deployed. One approval needed: `APPROVE PRODUCTION DEPLOY: PORTAL API` (new revision; rollback to portal-api-00006-2gr). After it I set the demo tenant to prelaunch (one dummy-tenant data write) and retest.
 - Then the client signs in, presses Start review (feedback mode now opens by itself) and the walkthrough can be run.

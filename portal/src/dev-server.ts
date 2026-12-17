@@ -59,8 +59,8 @@ createServer(async (req, res) => {
     return;
   }
   // Dummy page for the visual-review overlay: a different origin from the portal, like a real client domain.
-  if (u.pathname === "/review/" || u.pathname === "/review-en/") {
-    const html = (await readFile(new URL(u.pathname === "/review/" ? "../demo-site/review.html" : "../demo-site/review-en.html", import.meta.url), "utf8")).replace(/__API_ORIGIN__/g, apiOrigin);
+  if (u.pathname === "/review/" || u.pathname === "/review-en/" || u.pathname === "/review-divs/") {
+    const html = (await readFile(new URL(u.pathname === "/review/" ? "../demo-site/review.html" : u.pathname === "/review-divs/" ? "../demo-site/review-divs.html" : "../demo-site/review-en.html", import.meta.url), "utf8")).replace(/__API_ORIGIN__/g, apiOrigin);
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }).end(html); return;
   }
   if (u.pathname !== "/" && u.pathname !== "/index.html") { res.writeHead(404).end(); return; }

@@ -19,14 +19,14 @@
     comment: "מה צריך לשנות?", repl: "הטקסט החדש", images: "תמונות מצורפות", addImg: "הוספת תמונה", save: "נשמר", saving: "שומר…", del: "מחיקה", close: "סגירה",
     submit: "שליחת הסבב לצוות", confirm: "לאחר השליחה לא ניתן לערוך את הסבב. לשלוח?", sent: "הסבב נשלח. אין אפשרות לערוך אותו יותר.", locked: "הסבב ננעל",
     waiting: "ממתין לפתיחת הסבב הבא", noRound: "אין כרגע סבב פתוח", err: "משהו השתנה, נסו שוב", conflict: "ההערה עודכנה במקום אחר. נטענה הגרסה העדכנית.",
-    session: "פג תוקף הקישור. חזרו אל הפורטל ופתחו אותו מחדש.", notfound: "לא נמצא בעמוד זה", page: "עמוד", uploading: "מעלה…", badImg: "התמונה לא התקבלה", empty: "אי אפשר לשלוח סבב ריק", ok: "בוצע"
+    session: "פג תוקף הקישור. חזרו אל הפורטל ופתחו אותו מחדש.", notfound: "לא נמצא בעמוד זה", page: "עמוד", uploading: "מעלה…", badImg: "התמונה לא התקבלה", empty: "אי אפשר לשלוח סבב ריק", ok: "בוצע", pickNone: "לא נמצא רכיב לבחירה כאן. לחצו על טקסט, תמונה או כפתור."
   } : {
     review: "Feedback mode", exit: "Leave feedback mode", round: "Round", of: "of", items: "Notes", none: "No notes yet. Click a heading, text, image or button on the site.",
     pick: "Click an element on the site to add a note", type: "Request type", replace: "Replace", add: "Add", remove: "Remove", correct: "Correct",
     comment: "What should change?", repl: "New text", images: "Attached images", addImg: "Add image", save: "Saved", saving: "Saving…", del: "Delete", close: "Close",
     submit: "Send this round to the team", confirm: "After sending, this round can no longer be edited. Send it?", sent: "Round sent. It can no longer be edited.", locked: "Round locked",
     waiting: "Waiting for the next round to open", noRound: "No round is open right now", err: "Something changed, please try again", conflict: "This note was changed elsewhere. The latest version was loaded.",
-    session: "This link has expired. Go back to the portal and open it again.", notfound: "Not found on this page", page: "Page", uploading: "Uploading…", badImg: "The image was not accepted", empty: "A round cannot be empty", ok: "Done"
+    session: "This link has expired. Go back to the portal and open it again.", notfound: "Not found on this page", page: "Page", uploading: "Uploading…", badImg: "The image was not accepted", empty: "A round cannot be empty", ok: "Done", pickNone: "Nothing selectable here. Click text, an image or a button."
   };
 
   /* ---------- API ---------- */
@@ -47,7 +47,7 @@
   }
 
   /* ---------- state ---------- */
-  var dead = false, on = false, roundNo = 0, round = null, maxRounds = 2, items = [], sel = null, hover = null, timers = {}, saveState = "", flash = "";
+  var dead = false, on = true, /* opened from the Portal link: selection is armed at once */ roundNo = 0, round = null, maxRounds = 2, items = [], sel = null, hover = null, timers = {}, saveState = "", flash = "";
   function open() { return round && round.status === "open"; }
 
   /* ---------- element identity (stable across reloads, survives most edits) ---------- */
@@ -63,7 +63,8 @@
   function locate(loc) {
     if (loc.page !== location.pathname) return null;
     if (loc.elementId) { try { var e = document.querySelector('[data-pl-id="' + loc.elementId.replace(/["\\]/g, "") + '"]'); if (e) return e; } catch (x) { /* fall through */ } }
-    var all = document.querySelectorAll(PICK);
+    var extra = /^[a-z][a-z0-9-]{0,30}$/.test(loc.tag) ? "," + loc.tag : "";
+    var all = document.querySelectorAll(PICK + extra);
     for (var i = 0; i < all.length; i++) if (!host.contains(all[i]) && all[i].tagName.toLowerCase() === loc.tag && fingerprint(all[i]) === loc.fingerprint) return all[i];
     return null;
   }
@@ -223,15 +224,28 @@
   }
   function target(e) {
     var n = e.target; if (!(n instanceof Element) || host.contains(n) || n === host) return null;
-    return n.closest(PICK);
+    var t = n.closest(PICK);
+    // Sites built from generic <div>/<span> (most app builders): a coarse container must not swallow a clearly clicked leaf.
+    if (!t || (CONTAINER.test(t.tagName) && t !== n)) {
+      var leaf = null;
+      for (var c = n; c && c !== t && c !== document.body && c !== document.documentElement; c = c.parentElement) {
+        if (/^(img|picture|svg|video|canvas|input|textarea|select)$/i.test(c.tagName) || ownText(c)) { leaf = c; break; }
+      }
+      if (leaf) return leaf;
+    }
+    return t;
   }
+  var CONTAINER = /^(section|header|footer|nav|li|figure|blockquote|td|th)$/i;
+  function ownText(c) { for (var k = c.firstChild; k; k = k.nextSibling) if (k.nodeType === 3 && k.nodeValue.trim()) return true; return false; }
   document.addEventListener("mouseover", function (e) { if (!on || sel || !open()) return; var t = target(e); if (t !== hover) { hover = t; drawPins(); } }, true);
   document.addEventListener("click", function (e) {
     if (!on) return;
     var n = e.target; if (n === host || (n instanceof Element && host.contains(n))) return;
     e.preventDefault(); e.stopPropagation(); // review mode: the site's own links and buttons must not fire
-    if (!open() || sel) return;
-    var t = target(e); if (!t) return;
+    if (sel) return;
+    if (!open()) { flash = L.locked; return render(); }
+    var t = target(e); if (!t) { flash = L.pickNone; return render(); }
+    flash = "";
     var loc = locatorOf(t), type = t.tagName.toLowerCase() === "img" ? "replace" : "replace";
     sel = { id: null, number: "•", type: type, locator: loc, comment: "", replacementText: "", attachments: [], revision: 0 }; saveState = ""; render();
   }, true);
