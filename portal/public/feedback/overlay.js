@@ -12,15 +12,14 @@
   if (!API || !T || !TOKEN) return;
   var BASE = "/api/tenants/" + encodeURIComponent(T) + "/sites/" + encodeURIComponent(SITE) + "/feedback";
 
-  var he = /^he/i.test(document.documentElement.lang || navigator.language || "");
-  var L = he ? {
+  var LH = {
     review: "מצב משוב", exit: "יציאה ממצב משוב", round: "סבב", of: "מתוך", items: "הערות", none: "עדיין אין הערות. לחצו על כותרת, טקסט, תמונה או כפתור באתר.",
     pick: "לחצו על רכיב באתר כדי להוסיף הערה", type: "סוג הבקשה", replace: "להחליף", add: "להוסיף", remove: "להסיר", correct: "לתקן",
     comment: "מה צריך לשנות?", repl: "הטקסט החדש", images: "תמונות מצורפות", addImg: "הוספת תמונה", save: "נשמר", saving: "שומר…", del: "מחיקה", close: "סגירה",
     submit: "שליחת הסבב לצוות", confirm: "לאחר השליחה לא ניתן לערוך את הסבב. לשלוח?", sent: "הסבב נשלח. אין אפשרות לערוך אותו יותר.", locked: "הסבב ננעל",
     waiting: "ממתין לפתיחת הסבב הבא", noRound: "אין כרגע סבב פתוח", err: "משהו השתנה, נסו שוב", conflict: "ההערה עודכנה במקום אחר. נטענה הגרסה העדכנית.",
     session: "פג תוקף הקישור. חזרו אל הפורטל ופתחו אותו מחדש.", notfound: "לא נמצא בעמוד זה", page: "עמוד", uploading: "מעלה…", badImg: "התמונה לא התקבלה", empty: "אי אפשר לשלוח סבב ריק", ok: "בוצע", pickNone: "לא נמצא רכיב לבחירה כאן. לחצו על טקסט, תמונה או כפתור."
-  } : {
+  }, LE = {
     review: "Feedback mode", exit: "Leave feedback mode", round: "Round", of: "of", items: "Notes", none: "No notes yet. Click a heading, text, image or button on the site.",
     pick: "Click an element on the site to add a note", type: "Request type", replace: "Replace", add: "Add", remove: "Remove", correct: "Correct",
     comment: "What should change?", repl: "New text", images: "Attached images", addImg: "Add image", save: "Saved", saving: "Saving…", del: "Delete", close: "Close",
@@ -28,6 +27,10 @@
     waiting: "Waiting for the next round to open", noRound: "No round is open right now", err: "Something changed, please try again", conflict: "This note was changed elsewhere. The latest version was loaded.",
     session: "This link has expired. Go back to the portal and open it again.", notfound: "Not found on this page", page: "Page", uploading: "Uploading…", badImg: "The image was not accepted", empty: "A round cannot be empty", ok: "Done", pickNone: "Nothing selectable here. Click text, an image or a button."
   };
+  /* Language follows the page and can change while the overlay is open (language switch on the site). */
+  var he = false, L = LE;
+  function syncLang() { he = /^he/i.test(document.documentElement.lang || navigator.language || ""); L = he ? LH : LE; if (typeof host !== "undefined") host.style.direction = he ? "rtl" : "ltr"; }
+  syncLang();
 
   /* ---------- API ---------- */
   function call(method, path, body, raw) {
@@ -86,8 +89,9 @@
     ":host{all:initial}*{box-sizing:border-box;font-family:system-ui,Arial,sans-serif}" +
     ".fab{position:fixed;inset-block-end:16px;inset-inline-end:16px;display:flex;gap:8px;align-items:center;background:#1d2433;color:#fff;border:0;border-radius:999px;padding:12px 18px;font-size:15px;cursor:pointer;box-shadow:0 4px 16px #0005;min-height:44px}" +
     ".fab[aria-pressed=true]{background:#c8553d}" +
-    ".panel{position:fixed;inset-block:0;inset-inline-end:0;width:min(380px,100vw);background:#fff;color:#1d2433;box-shadow:-4px 0 20px #0004;display:flex;flex-direction:column;font-size:15px}" +
-    "@media(max-width:600px){.panel{inset-block-start:auto;max-height:68vh;width:100vw;border-radius:14px 14px 0 0}}" +
+    ".panel{position:fixed;top:0;bottom:0;width:min(380px,100vw);background:#fff;color:#1d2433;box-shadow:-4px 0 20px #0004;display:flex;flex-direction:column;font-size:15px}" +
+    ".panel.l{left:0;right:auto;box-shadow:4px 0 20px #0004}.panel.r{right:0;left:auto}" +
+    "@media(max-width:600px){.panel{top:auto;left:0;right:0;max-height:68vh;width:100vw;border-radius:14px 14px 0 0}}" +
     ".hd{padding:12px 14px;background:#f3efe9;display:flex;justify-content:space-between;align-items:center;gap:8px}.hd b{font-size:15px}" +
     ".bd{padding:12px 14px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:10px}.ft{padding:12px 14px;border-top:1px solid #ddd;display:flex;flex-direction:column;gap:6px}" +
     "button,select,textarea{font-size:15px}button.b{min-height:44px;border-radius:8px;border:1px solid #1d2433;background:#fff;color:#1d2433;padding:6px 12px;cursor:pointer}" +
@@ -110,13 +114,34 @@
     return e;
   }
 
+  var hadSel = false, shownSel = null;
+  /* Hebrew: panel on the left; English: on the right. Flips only if the chosen element would be hidden behind it. Mobile: bottom sheet, element scrolled into the top part. */
+  function placeFor(t) {
+    var side = he ? "l" : "r", mobile = window.innerWidth <= 600;
+    if (!t) return side;
+    var r = t.getBoundingClientRect();
+    if (shownSel !== sel) {
+      shownSel = sel;
+      if (mobile) { if (r.top < 0 || r.bottom > window.innerHeight * 0.3) window.scrollBy(0, r.top - 70); }
+      else if (r.top < 0 || r.bottom > window.innerHeight) t.scrollIntoView({ block: "center" });
+      r = t.getBoundingClientRect();
+    }
+    if (mobile) return side;
+    var pw = Math.min(380, window.innerWidth), W = window.innerWidth;
+    var hidden = function (sd) { return sd === "l" ? r.left < pw : r.right > W - pw; };
+    if (hidden(side) && !hidden(side === "l" ? "r" : "l")) side = side === "l" ? "r" : "l";
+    return side;
+  }
   function render() {
+    syncLang();
+    if (sel) { var cur = locate(sel.locator); if (cur) hover = cur; } else if (hadSel) { hover = null; shownSel = null; }
+    hadSel = !!sel;
     ui.replaceChildren();
     var fab = el("button", { class: "fab", type: "button", "aria-pressed": String(on), onclick: function () { on = !on; if (!on) { sel = null; hover = null; } render(); } },
       [el("span", { text: on ? L.exit : L.review }), items.length ? el("span", { class: "n", text: String(items.length) }) : null]);
     ui.appendChild(fab);
     if (!on) { layer.replaceChildren(); return; }
-    var p = el("div", { class: "panel", role: "dialog", "aria-label": L.review });
+    var p = el("div", { class: "panel " + placeFor(sel ? locate(sel.locator) : null), role: "dialog", "aria-label": L.review });
     var hd = el("div", { class: "hd" }, [el("b", { text: round ? L.round + " " + round.number + " " + L.of + " " + maxRounds : L.noRound }), el("button", { class: "b", type: "button", text: L.close, onclick: function () { on = false; sel = null; render(); } })]);
     var bd = el("div", { class: "bd" });
     if (dead) bd.appendChild(el("div", { class: "msg err", text: L.session }));
@@ -270,6 +295,7 @@
     });
   }
 
+  new MutationObserver(function () { var was = he; syncLang(); if (was !== he) render(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
   document.body.appendChild(host);
   // Starting a review from the Portal means: select now. Feedback mode opens by itself when a round is open (the button stays as the way to leave it).
   reload().then(function () { if (open()) on = true; render(); }).catch(function () { render(); });
