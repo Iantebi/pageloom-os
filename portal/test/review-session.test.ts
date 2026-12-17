@@ -121,6 +121,12 @@ describe("the overlay files", () => {
       expect(r.headers.get("content-type")).toContain("javascript");
     }
   });
+  it("start with element selection armed and never swallow a click silently (regression: nothing happened after opening feedback mode)", async () => {
+    const src = await (await fetch(`${api.base}/feedback/overlay.js`)).text();
+    expect(src).toMatch(/var dead = false, on = true,/); // arrived from the Portal link: the first click on the site must already select
+    expect(src).toMatch(/flash = L\.pickNone/); // a click on something unselectable says so
+    expect(src).toMatch(/CONTAINER\.test\(t\.tagName\)/); // generic div/span sites: the clicked leaf wins over a coarse section
+  });
   it("write server and client text only with textContent (no innerHTML / eval anywhere)", async () => {
     const src = await (await fetch(`${api.base}/feedback/overlay.js`)).text() + await (await fetch(`${api.base}/feedback/loader.js`)).text();
     for (const bad of [/innerHTML/, /outerHTML/, /insertAdjacentHTML/, /document\.write/, /\beval\s*\(/, /new Function/, /localStorage/, /\.cookie/]) expect(src).not.toMatch(bad);
