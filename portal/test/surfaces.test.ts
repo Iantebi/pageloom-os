@@ -21,8 +21,16 @@ describe("the two entrances", () => {
     for (const p of ["/owner", "/owner/", "/client", "/client/", "/", "/?invite=abcdefghijklmnopqrstuvwxyz0123456789"]) {
       const r = await fetch(api.base + p), html = await r.text();
       expect(r.status, p).toBe(200); expect(html, p).toContain('id="brandName"');
+      expect(html, p).toContain('src="/pageloom-mark.png"');
+      expect(html, p).toContain('rel="icon" type="image/png" href="/pageloom-mark.png"');
       expect(r.headers.get("content-security-policy"), p).toContain("script-src 'self'"); expect(r.headers.get("x-frame-options")).toBe("DENY");
     }
+  });
+  it("serves the PageLoom mark as a PNG", async () => {
+    const response = await fetch(api.base + "/pageloom-mark.png");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(Buffer.from(await response.arrayBuffer()).subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
   });
   it("do not open other paths", async () => {
     for (const p of ["/owner/x", "/clientx", "/owners"]) expect((await fetch(api.base + p)).status, p).toBe(404);
