@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import express, { type Express, type Response } from "express";
 import { db } from "./firebase.js";
@@ -48,7 +49,10 @@ export function registerDevLogin(app: Express) {
   });
 }
 
+/** Two entrances into the same page: /owner (owners and staff) and /client (clients). Which screen is drawn is decided in the page; what a signed-in user may do is decided by the server only. */
+export const SURFACE_PATHS = ["/owner", "/owner/", "/client", "/client/"];
 export function registerStatic(app: Express) {
+  app.get(SURFACE_PATHS, (_req, res) => res.sendFile(join(publicDir, "index.html"), { dotfiles: "ignore" }));
   app.use(express.static(publicDir, { index: "index.html", dotfiles: "ignore", fallthrough: true,
     // The review loader/overlay are public, secret-free scripts that client sites load from another origin.
     setHeaders: (res, path) => { if (/[\\/]feedback[\\/][a-z]+\.js$/.test(path)) res.set({ "Cross-Origin-Resource-Policy": "cross-origin", "Cache-Control": "no-cache" }); } }));
