@@ -53,3 +53,17 @@ export const fieldLabel = (id, def) => def?.label?.[lang] ?? DEFAULTS[lang][id]?
 export const fieldHelp = (id, def) => def?.help?.[lang] ?? DEFAULTS[lang][id]?.[1] ?? "";
 /** Name of the page area a field belongs to. */
 export const fieldGroup = def => def?.group?.[lang] ?? t("groupOther");
+
+// Two entrances: clients (/client) and owners/staff (/owner), each with its own title so the person always knows where they are.
+Object.assign(D.he, {
+  brandClient: "PageLoom | סבבי תיקונים", brandOwner: "PageLoom | ניהול (בעלים וצוות)", ownerSignInTitle: "כניסת בעלים וצוות", clientSignInTitle: "כניסת לקוחות לסבבי התיקונים",
+  notStaff: "זו כניסת בעלים וצוות. החשבון הזה אינו חשבון ניהול, ולקוחות נכנסים דרך /client.", useOwnerLogin: "זו כניסת לקוחות. בעלים וצוות נכנסים דרך /owner.",
+  haveAccount: "כבר נרשמתי — כניסה", haveInvite: "יש לי הזמנה — יצירת חשבון", boardTitle: "מצב הלקוחות", boardRound: "סבב", boardNone: "אין עדיין משוב",
+  attn_needs_pageloom: "ממתין לצוות", attn_client_working: "הלקוח עובד על הסבב", attn_awaiting_next_round: "ממתין לפתיחת סבב הבא", attn_awaiting_approval: "ממתין לאישור סופי", attn_approved: "מאושר", attn_none: "אין עדיין משוב",
+});
+Object.assign(D.en, {
+  brandClient: "PageLoom | Review rounds", brandOwner: "PageLoom | Admin (owners and staff)", ownerSignInTitle: "Owner and staff sign-in", clientSignInTitle: "Client sign-in to the review rounds",
+  notStaff: "This is the owner and staff sign-in. This account is not an admin account; clients sign in at /client.", useOwnerLogin: "This is the client sign-in. Owners and staff sign in at /owner.",
+  haveAccount: "I already registered — sign in", haveInvite: "I have an invitation — create account", boardTitle: "Client status", boardRound: "Round", boardNone: "No feedback yet",
+  attn_needs_pageloom: "Waiting for the team", attn_client_working: "Client is working on the round", attn_awaiting_next_round: "Waiting for the next round to open", attn_awaiting_approval: "Waiting for final approval", attn_approved: "Approved", attn_none: "No feedback yet",
+});

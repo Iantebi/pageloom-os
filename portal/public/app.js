@@ -9,6 +9,10 @@ import { feedbackSection } from "/feedback-ui.js";
 // rendered with textContent or property assignment - no HTML-string injection anywhere in this file.
 let me = null, current = null, saveTimer = null, saving = null, dirtyIds = new Set(), draftVersion = 0, values = {}, schema = {}, uploading = 0, published = null;
 const main = document.getElementById("main"), live = document.getElementById("live");
+// Two entrances into this page: /owner (owners and staff) and /client (clients; the old "/" invitation links count as /client). This only chooses which screen is drawn;
+// what a signed-in user may see or do is decided by the server from the membership record, never by this path.
+const surface = location.pathname.replace(/\/+$/, "") === "/owner" ? "owner" : "client";
+document.body.dataset.surface = surface;
 const $ = id => document.getElementById(id);
 
 function h(tag, attrs = {}, ...kids) {
@@ -35,14 +39,16 @@ function chrome() {
   $("lang").textContent = t("lang"); $("skip").textContent = t("skip");
   $("help").textContent = t("help"); $("help").hidden = !me;
   $("logout").textContent = t("logout"); $("logout").hidden = !me;
-  document.title = "PageLoom";
+  const brand = t(surface === "owner" ? "brandOwner" : "brandClient"); $("brandName").textContent = brand; document.title = brand;
 }
 $("lang").addEventListener("click", () => { toggleLang(); me ? renderApp() : renderLogin(); });
 $("logout").addEventListener("click", async () => { await A.logout(); me = null; current = null; ownerNotice = null; renderLogin(); });
 $("help").addEventListener("click", () => { if (isStaff() && !current) { ownerHelp = !ownerHelp; renderApp(); return; } localStorage.removeItem("tourDone"); renderApp(); }); // staff on the client list: show/hide its own help (the site tour only exists inside the editor)
 
-let inviteToken = new URLSearchParams(location.search).get("invite");
-if (inviteToken) history.replaceState(null, "", location.pathname); // keep the invitation token out of history and referrers
+let inviteToken = surface === "client" ? new URLSearchParams(location.search).get("invite") : null; // invitations belong to the client entrance only
+if (surface === "client" && location.pathname === "/") history.replaceState(null, "", "/client"); // an old invitation link (/?invite=...) lands on the client entrance
+else if (inviteToken || location.search) history.replaceState(null, "", location.pathname); // keep the invitation token out of history and referrers
+let authView = inviteToken ? "signup" : "signin"; // one form at a time: an invited person starts on "create account", everyone else on "sign in"
 
 async function enterApp() {
   let claimErr = null; ownerNotice = null; ownerHelp = false; // a one-time invitation link never survives a sign-out/sign-in
@@ -54,6 +60,10 @@ async function enterApp() {
     if (e.status === 403 || e.status === 404) { await A.logout(); me = null; renderLogin(claimErr ? errText(claimErr) : t("noAccess")); return; }
     me = null; renderLoadFailed(); return;
   }
+  // The entrance and the account must match: a client never gets the admin screens, and an owner is pointed to the owner entrance. The server enforces the real limits either way.
+  if (surface === "owner" && !isStaff()) { await A.logout(); me = null; renderLogin(t("notStaff")); return; }
+  if (surface === "client" && isStaff()) { await A.logout(); me = null; renderLogin(t("useOwnerLogin")); return; }
+  if (isStaff()) await loadBoard();
   try { current = null; renderApp(); } catch { me = null; renderLoadFailed(); return; }
   if (claimErr) main.prepend(banner("error", errText(claimErr)));
 }
@@ -77,7 +87,9 @@ function signInErrorKey(e) {
 
 function renderLogin(message) {
   applyLang(); chrome(); main.replaceChildren();
-  const mode = A.getMode(), err = h("div"), email = h("input", { id: "email", type: "email", autocomplete: "username", required: true }), pw = h("input", { id: "pw", type: "password", autocomplete: "current-password", required: true });
+  const mode = A.getMode();
+  if (mode === "firebase" && inviteToken && authView === "signup") { main.append(signUpForm()); return; } // one form at a time
+  const err = h("div"), email = h("input", { id: "email", type: "email", autocomplete: "username", required: true }), pw = h("input", { id: "pw", type: "password", autocomplete: "current-password", required: true });
   const form = h("form", { class: "card login", onsubmit: async e => {
     e.preventDefault(); err.replaceChildren();
     let r;
@@ -85,12 +97,12 @@ function renderLogin(message) {
     catch (ex) { err.replaceChildren(banner("error", t(signInErrorKey(ex)))); return; }
     pw.value = ""; if (r.status === "mfa") return renderMfaCode(r.resolver);
     await enterApp(); // its own failures are reported by enterApp (no access / could not load), never as a wrong password
-  } }, h("h1", {}, t("signInTitle")), message ? banner("info", message) : null, err,
+  } }, h("h1", {}, t(surface === "owner" ? "ownerSignInTitle" : "clientSignInTitle")), message ? banner("info", message) : null, err,
     h("div", { class: "field" }, h("label", { for: "email" }, t("email")), email), h("div", { class: "field" }, h("label", { for: "pw" }, t("password")), pw),
     h("div", { class: "row" }, h("button", { type: "submit" }, t("signIn")),
       mode === "firebase" ? h("button", { type: "button", class: "ghost", onclick: async () => { err.replaceChildren(); if (email.value) { try { await A.resetPassword(email.value); } catch { /* never reveal whether the address exists */ } } err.replaceChildren(banner("info", t("resetSent"))); } }, t("forgot")) : null));
   main.append(form);
-  if (mode === "firebase" && inviteToken) main.append(signUpForm());
+  if (mode === "firebase" && inviteToken) main.append(h("p", {}, h("button", { type: "button", class: "ghost", onclick: () => { authView = "signup"; renderLogin(); } }, t("haveInvite"))));
   email.focus();
 }
 
@@ -100,7 +112,7 @@ function signUpForm() {
     e.preventDefault(); err.replaceChildren();
     try { await A.signUp(email.value, pw.value); err.replaceChildren(banner("ok", t("verifySent"))); } catch (x) { err.replaceChildren(banner("error", t(x && x.code === "portal/verified" ? "signUpExists" : "signUpFailed"))); }
   } }, h("h2", {}, t("signUpTitle")), err,
-    h("div", { class: "field" }, h("label", { for: "suEmail" }, t("email")), email), h("div", { class: "field" }, h("label", { for: "suPw" }, t("newPassword")), pw, h("div", { class: "hint" }, t("passwordHint"))), h("button", { type: "submit" }, t("createAccount")));
+    h("div", { class: "field" }, h("label", { for: "suEmail" }, t("email")), email), h("div", { class: "field" }, h("label", { for: "suPw" }, t("newPassword")), pw, h("div", { class: "hint" }, t("passwordHint"))), h("div", { class: "row" }, h("button", { type: "submit" }, t("createAccount")), h("button", { type: "button", class: "ghost", onclick: () => { authView = "signin"; renderLogin(); } }, t("haveAccount"))));
 }
 
 function renderMfaCode(resolver) {
@@ -133,12 +145,14 @@ function renderMfaEnroll() {
 const isStaff = () => me.role === "owner" || me.role === "admin";
 let ownerHelp = false; // owner/admin help card on the client list
 let ownerNotice = null; // the one-time invitation link of a just-created client; dropped when the owner leaves the list
+let ownerBoard = []; // per-client feedback status for the owner dashboard (staff only; the server decides which clients each person may see)
+async function loadBoard() { try { ownerBoard = await api("GET", "/api/feedback/overview"); } catch (e) { if (e.message === "UNAUTH") throw e; ownerBoard = []; } }
 async function ownerRefresh(notice) {
-  me = await api("GET", "/api/me"); ownerNotice = notice ?? null; renderApp();
+  me = await api("GET", "/api/me"); await loadBoard(); ownerNotice = notice ?? null; renderApp();
 }
 function renderOwner() {
   // ownerNotice is data ({ token, expiresAt }), drawn again on every render so a language switch translates it too
-  main.append(...renderOwnerHome({ me, api, h, banner, main, say, onOpen: s => { ownerNotice = null; current = s; renderApp(); }, refresh: ownerRefresh, notice: ownerNotice, help: ownerHelp, closeHelp: () => { ownerHelp = false; renderApp(); } }));
+  main.append(...renderOwnerHome({ me, api, h, banner, main, say, onOpen: s => { ownerNotice = null; current = s; renderApp(); }, refresh: ownerRefresh, notice: ownerNotice, board: ownerBoard, help: ownerHelp, closeHelp: () => { ownerHelp = false; renderApp(); } }));
 }
 
 function sitesOf(me) { return me.tenants.flatMap(tn => tn.sites.map(s => ({ tenantId: tn.id, tenantName: tn.name, siteId: s, phase: tn.phase }))); }

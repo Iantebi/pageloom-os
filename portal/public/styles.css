@@ -94,3 +94,14 @@ ul.clients { list-style:none; margin:0; padding:0; } li.client { padding:12px 0;
 .search { width:100%; min-height:44px; padding:8px 12px; margin:0 0 8px; font:inherit; border:1px solid #8b93a8; border-radius:8px; }
 li.client[hidden] { display:none; }
 .enq-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; } .enq-actions button { min-height:44px; }
+
+/* Two entrances, two looks. Clients (/client): the PageLoom blue. Owners and staff (/owner): a dark header with a teal accent, so it is obvious which screen this is. */
+.brand { display:inline-flex; align-items:center; gap:10px; } .logo { display:block; border-radius:7px; }
+body[data-surface="client"] .top { border-top:4px solid var(--brand); }
+body[data-surface="owner"] { --brand:#0b6b6b; --bg:#eef3f3; --line:#c5d3d3; }
+body[data-surface="owner"] .top { background:#14213d; border-bottom:0; border-top:4px solid #19b3a6; }
+body[data-surface="owner"] .brand { color:#fff; }
+body[data-surface="owner"] .top .ghost { color:#fff; border-color:#5a6b8f; }
+body[data-surface="owner"] h1 { color:#14213d; }
+.chip.bad { color:var(--bad); border-color:var(--bad); }
+.board { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
