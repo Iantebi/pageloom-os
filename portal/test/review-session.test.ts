@@ -127,6 +127,17 @@ describe("the overlay files", () => {
     expect(src).toMatch(/flash = L\.pickNone/); // a click on something unselectable says so
     expect(src).toMatch(/CONTAINER\.test\(t\.tagName\)/); // generic div/span sites: the clicked leaf wins over a coarse section
   });
+  it("confirm sending inside the page, not with the browser's own dialog (Hebrew and English, keyboard safe)", async () => {
+    const src = await (await fetch(`${api.base}/feedback/overlay.js`)).text();
+    expect(src).not.toMatch(/window\.confirm|\bconfirm\s*\(/); // no native browser dialog anywhere
+    expect(src).toMatch(/role: "alertdialog", "aria-modal": "true"/);
+    expect(src).toMatch(/e\.key === "Escape"/); // Escape cancels
+    expect(src).toMatch(/confirmNoBtn\.focus\(\)/); // the safe choice has focus the moment the box appears
+    for (const k of ["confirmTitle", "confirmYes", "confirmNo"]) expect(src.match(new RegExp(`${k}:`, "g"))?.length, k).toBe(2); // he + en
+    expect(src).toMatch(/function doSubmit\(\)[\s\S]*"\/submit"/); // the round is sent only after the explicit choice
+    expect(src.indexOf("confirming = true; confirmFocus = true; render();")).toBeLessThan(src.indexOf("function doSubmit()"));
+    expect(src).not.toMatch(/base44/i);
+  });
   it("write server and client text only with textContent (no innerHTML / eval anywhere)", async () => {
     const src = await (await fetch(`${api.base}/feedback/overlay.js`)).text() + await (await fetch(`${api.base}/feedback/loader.js`)).text();
     for (const bad of [/innerHTML/, /outerHTML/, /insertAdjacentHTML/, /document\.write/, /\beval\s*\(/, /new Function/, /localStorage/, /\.cookie/]) expect(src).not.toMatch(bad);

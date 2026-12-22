@@ -16,7 +16,7 @@
     review: "מצב משוב", exit: "יציאה ממצב משוב", round: "סבב", of: "מתוך", items: "הערות", none: "עדיין אין הערות. לחצו על כותרת, טקסט, תמונה או כפתור באתר.",
     pick: "לחצו על רכיב באתר כדי להוסיף הערה", type: "סוג הבקשה", replace: "להחליף", add: "להוסיף", remove: "להסיר", correct: "לתקן",
     comment: "מה צריך לשנות?", repl: "הטקסט החדש", images: "תמונות מצורפות", addImg: "הוספת תמונה", save: "נשמר", saving: "שומר…", del: "מחיקה", close: "סגירה",
-    submit: "שליחת הסבב לצוות", confirm: "לאחר השליחה לא ניתן לערוך את הסבב. לשלוח?", sent: "הסבב נשלח. אין אפשרות לערוך אותו יותר.", locked: "הסבב ננעל",
+    submit: "שליחת הסבב לצוות", confirm: "לאחר השליחה לא ניתן לערוך את הסבב. לשלוח?", confirmTitle: "שליחת הסבב לצוות", confirmYes: "שליחה", confirmNo: "חזרה לעריכה", sent: "הסבב נשלח. אין אפשרות לערוך אותו יותר.", locked: "הסבב ננעל",
     waiting: "ממתין לפתיחת הסבב הבא", noRound: "אין כרגע סבב פתוח", err: "משהו השתנה, נסו שוב", conflict: "ההערה עודכנה במקום אחר. נטענה הגרסה העדכנית.",
     session: "פג תוקף הקישור. חזרו אל הפורטל ופתחו אותו מחדש.", notfound: "לא נמצא בעמוד זה", page: "עמוד", uploading: "מעלה…", badImg: "התמונה לא התקבלה", empty: "אי אפשר לשלוח סבב ריק", ok: "בוצע", pickNone: "לא נמצא רכיב לבחירה כאן. לחצו על טקסט, תמונה או כפתור.",
     collapse: "קיפול", expand: "הרחבה", image: "תמונה", imgType: "אפשר להעלות רק תמונה (JPG, PNG או WebP).", imgBig: "התמונה גדולה מדי (עד 5MB).", imgQuota: "הגעתם למכסת התמונות. מחקו תמונה ונסו שוב.", imgNet: "ההעלאה נחסמה או נכשלה. בדקו את החיבור ונסו שוב; אם זה חוזר, פנו לצוות."
@@ -24,7 +24,7 @@
     review: "Feedback mode", exit: "Leave feedback mode", round: "Round", of: "of", items: "Notes", none: "No notes yet. Click a heading, text, image or button on the site.",
     pick: "Click an element on the site to add a note", type: "Request type", replace: "Replace", add: "Add", remove: "Remove", correct: "Correct",
     comment: "What should change?", repl: "New text", images: "Attached images", addImg: "Add image", save: "Saved", saving: "Saving…", del: "Delete", close: "Close",
-    submit: "Send this round to the team", confirm: "After sending, this round can no longer be edited. Send it?", sent: "Round sent. It can no longer be edited.", locked: "Round locked",
+    submit: "Send this round to the team", confirm: "After sending, this round can no longer be edited. Send it?", confirmTitle: "Send this round to the team", confirmYes: "Send", confirmNo: "Back to editing", sent: "Round sent. It can no longer be edited.", locked: "Round locked",
     waiting: "Waiting for the next round to open", noRound: "No round is open right now", err: "Something changed, please try again", conflict: "This note was changed elsewhere. The latest version was loaded.",
     session: "This link has expired. Go back to the portal and open it again.", notfound: "Not found on this page", page: "Page", uploading: "Uploading…", badImg: "The image was not accepted", empty: "A round cannot be empty", ok: "Done", pickNone: "Nothing selectable here. Click text, an image or a button.",
     collapse: "Collapse", expand: "Expand", image: "Image", imgType: "Only images can be uploaded (JPG, PNG or WebP).", imgBig: "The image is too large (up to 5MB).", imgQuota: "Image quota reached. Delete an image and try again.", imgNet: "The upload was blocked or failed. Check your connection and try again; if it repeats, contact the team."
@@ -52,7 +52,7 @@
   }
 
   /* ---------- state ---------- */
-  var dead = false, on = true, /* opened from the Portal link: selection is armed at once */ roundNo = 0, round = null, maxRounds = 2, items = [], sel = null, hover = null, timers = {}, saveState = "", flash = "";
+  var dead = false, on = true, /* opened from the Portal link: selection is armed at once */ roundNo = 0, round = null, maxRounds = 2, items = [], sel = null, hover = null, timers = {}, saveState = "", flash = "", confirming = false, confirmFocus = false, confirmNoBtn = null;
   function open() { return round && round.status === "open"; }
 
   /* ---------- element identity (stable across reloads, survives most edits) ---------- */
@@ -108,6 +108,7 @@
     ".it small{color:#555;display:block}.n{flex:none;min-width:28px;height:28px;border-radius:50%;background:#c8553d;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}" +
     ".pin{position:absolute;min-width:26px;height:26px;border-radius:50%;background:#c8553d;color:#fff;border:2px solid #fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 6px #0006;padding:0}" +
     ".box{position:absolute;pointer-events:none;outline:3px solid #c8553d;background:#c8553d22;border-radius:4px}" +
+    ".dlgbk{position:fixed;inset:0;background:#0007;display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}.dlg{background:#fff;color:#1d2433;border-radius:14px;padding:20px;max-width:360px;width:100%;box-shadow:0 8px 30px #0006;display:flex;flex-direction:column;gap:12px}.dlg h2{margin:0;font-size:17px}.dlg p{margin:0;line-height:1.5}.dlg .row{justify-content:flex-end}" +
     ".msg{padding:8px 10px;border-radius:8px;background:#fff4d6}.err{background:#fde7e5}.st{font-size:13px;color:#555}.th{display:flex;gap:6px;flex-wrap:wrap}.th img{width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid #ccc}";
   root.appendChild(style);
   var layer = el("div", {}), ui = el("div", {});
@@ -176,8 +177,26 @@
       p.appendChild(el("div", { class: "ft" }, [el("button", { class: "b p", type: "button", text: L.submit, onclick: submit })]));
     }
     ui.appendChild(p);
+    if (confirming) { ui.appendChild(confirmDialog()); if (confirmFocus) { confirmFocus = false; confirmNoBtn.focus(); } } // the safe choice has focus the moment the box appears
     drawPins();
   }
+
+  /* In-page confirmation (replaces the browser's own confirm box, so the wording and look stay PageLoom's). Escape and the backdrop cancel; Tab stays inside. */
+  function confirmDialog() {
+    var yes = el("button", { class: "b p", type: "button", text: L.confirmYes, onclick: doSubmit });
+    var no = el("button", { class: "b", type: "button", text: L.confirmNo, onclick: cancelConfirm });
+    var dlg = el("div", { class: "dlg", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "plcT", "aria-describedby": "plcD" },
+      [el("h2", { id: "plcT", text: L.confirmTitle }), el("p", { id: "plcD", text: L.confirm }), el("div", { class: "row" }, [no, yes])]);
+    var bk = el("div", { class: "dlgbk", onclick: function (e) { if (e.target === bk) cancelConfirm(); } }, [dlg]);
+    dlg.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); cancelConfirm(); }
+      else if (e.key === "Tab") { var inRoot = root.activeElement, first = no, last = yes; if (e.shiftKey && inRoot === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && inRoot === last) { e.preventDefault(); first.focus(); } }
+    });
+    confirmNoBtn = no;
+    return bk;
+  }
+  function cancelConfirm() { confirming = false; render(); }
+  document.addEventListener("keydown", function (e) { if (confirming && e.key === "Escape") { e.stopPropagation(); e.preventDefault(); cancelConfirm(); } }, true); // also when focus is outside the box
 
   function editor() {
     var it = sel, wrap = el("div", { style: "display:flex;flex-direction:column;gap:10px" }), ro = !open();
@@ -322,7 +341,11 @@
   /* ---------- rounds ---------- */
   function submit() {
     if (!items.length) { flash = L.empty; return render(); }
-    if (!window.confirm(L.confirm)) return;
+    confirming = true; confirmFocus = true; render();
+  }
+  function doSubmit() {
+    confirming = false; render();
+    if (!items.length) { flash = L.empty; return render(); }
     Promise.all(items.map(function (it) { return flushNow(it); })).then(function () { return call("POST", BASE + "/rounds/" + roundNo + "/submit"); })
       .then(function () { flash = L.sent; sel = null; return reload(); }).then(render).catch(function (e) { flash = e.code === "EMPTY_ROUND" ? L.empty : L.err; render(); });
   }
