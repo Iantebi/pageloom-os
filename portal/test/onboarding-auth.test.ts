@@ -51,7 +51,8 @@ describe("invited client: sign-up, verification, claim, access", () => {
     expect(me.status).toBe(200); expect(me.body.data.tenants.map((t: any) => t.id)).toEqual(["tn"]);
     expect((await api.call(verified, "GET", "/api/tenants/other/sites/main/content")).status).toBe(404); // no view of anyone else's tenant
     expect((await api.call(verified, "GET", "/api/tenants/tn/sites/main/content")).status).toBe(200);
-    expect((await api.call(verified, "POST", "/api/invitations/claim", { token })).status).toBe(400); // single use
+    const replay = await api.call(verified, "POST", "/api/invitations/claim", { token }); // same account repeating a claim whose answer was lost
+    expect(replay.status).toBe(200); expect(replay.body.data.tenantId).toBe("tn");
   });
 });
 
