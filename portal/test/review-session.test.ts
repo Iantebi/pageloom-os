@@ -40,7 +40,7 @@ describe("minting", () => {
     expect((await api.call(cA.token, "POST", `${FB("tA")}/review-session`, { origin: SITE, extra: 1 })).status).toBe(400);
     expect((await api.call(cB.token, "POST", `${FB("tA")}/review-session`, O)).status).toBe(404); // foreign tenant
     const r = await api.call(cA.token, "POST", `${FB("tA")}/review-session`, O);
-    expect(r.status).toBe(201); rt = r.body.data.token; expect(rt).toMatch(/^plr_[A-Za-z0-9_-]{40,}$/);
+    expect(r.status).toBe(201); rt = r.body.data.token; expect(rt).toMatch(/^plr_tA\.main\.[A-Za-z0-9_-]{40,}$/);
   });
   it("the token itself is never stored, only its hash", async () => {
     const docs = (await db.collection("reviewSessions").get()).docs;

@@ -15,6 +15,13 @@ import type { Member, Principal } from "./types.js";
  */
 export const REVIEW_TOKEN_PREFIX = "plr_";
 export const REVIEW_TTL_MS = 60 * 60 * 1000;
+/**
+ * New tokens look like plr_<tenantId>.<siteId>.<secret>. The first two parts are a ROUTING HINT only: they tell the overlay on the client's site which
+ * tenant/site its requests go to, so one site copy can serve several clients. They grant nothing: the server looks the whole token up by its hash and
+ * takes tenant, site, account and origin from the stored session; a hint that disagrees with it is refused. Tokens without a hint (issued earlier) still work.
+ */
+const HINTED = /^plr_([A-Za-z0-9_-]{1,64})\.([A-Za-z0-9_-]{1,40})\.[A-Za-z0-9_-]{20,}$/;
+export const reviewHint = (token: string): { tenantId: string; siteId: string } | null => { const m = HINTED.exec(token); return m ? { tenantId: m[1]!, siteId: m[2]! } : null; };
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 const sessions = () => db.collection("reviewSessions");
 
@@ -24,7 +31,7 @@ export async function mintReviewSession(tenantId: string, siteId: string, p: Pri
   const { origin } = mintInput.parse(body);
   const allowed = (await db.doc(`tenants/${tenantId}/sites/${siteId}`).get()).data()?.allowedOrigins;
   if (!Array.isArray(allowed) || !allowed.includes(origin)) throw new ContentError(400, "ORIGIN_NOT_ALLOWED", "This site address is not registered for review");
-  const token = REVIEW_TOKEN_PREFIX + randomBytes(32).toString("base64url");
+  const token = `${REVIEW_TOKEN_PREFIX}${tenantId}.${siteId}.${randomBytes(32).toString("base64url")}`;
   const expiresAt = new Date(Date.now() + REVIEW_TTL_MS).toISOString();
   await sessions().doc(hash(token)).set({ tenantId, siteId, uid: p.uid, origin, createdAt: new Date().toISOString(), expiresAt });
   return { token, expiresAt };
@@ -44,6 +51,8 @@ export async function resolveReviewSession(token: string, origin: string | undef
   const s = (await sessions().doc(hash(token)).get()).data();
   if (!s || typeof s.expiresAt !== "string" || Date.parse(s.expiresAt) <= Date.now()) return { ok: false };
   if (!origin || origin !== s.origin) return { ok: false };
+  const hint = reviewHint(token);                                                    // routing hint: never trusted, only checked against the stored session
+  if (token.includes(".") && (!hint || hint.tenantId !== s.tenantId || hint.siteId !== s.siteId)) return { ok: false };
   if (!inReviewScope(path, s.tenantId, s.siteId)) return { ok: false };
   const m = (await db.doc(`members/${s.uid}`).get()).data() as Member | undefined;
   if (!m || m.role !== "client" || m.disabled || !m.tenantIds.includes(s.tenantId)) return { ok: false };
