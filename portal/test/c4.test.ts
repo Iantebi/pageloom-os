@@ -147,7 +147,8 @@ describe("invitations", () => {
     expect((await api.call(unverified.token, "POST", "/api/invitations/claim", { token: t })).status).toBe(400);
     const me = await mk("invitee@example.test");
     expect((await api.call(me.token, "POST", "/api/invitations/claim", { token: t })).status).toBe(200);
-    expect((await api.call(me.token, "POST", "/api/invitations/claim", { token: t })).status).toBe(400); // single use
+    const other = await mk("another.person@example.test");
+    expect((await api.call(other.token, "POST", "/api/invitations/claim", { token: t })).status).toBe(400); // single use: nobody else can redeem it
     expect((await db.doc(`members/${me.uid}`).get()).data()).toEqual({ role: "client", tenantIds: ["tB"] });
     const stillA = (await db.collection("members").get()).docs.find(d => d.data().tenantIds?.[0] === "tA" && d.data().role === "client");
     expect(stillA).toBeTruthy(); // tA's client was not moved to tB
@@ -158,6 +159,35 @@ describe("invitations", () => {
     const late = await mk("late@example.test");
     const a = await api.call(late.token, "POST", "/api/invitations/claim", { token: t }), b = await api.call(late.token, "POST", "/api/invitations/claim", { token: "B".repeat(43) });
     expect(a.status).toBe(400); expect(a.body).toEqual(b.body);
+  });
+});
+
+describe("invitation claim replay (answer lost)", () => {
+  let api: Api, owner: { token: string };
+  beforeAll(async () => { await resetAll(); await seedTenant("tA"); await seedTenant("tB"); owner = await makeUser("o", { role: "owner", tenantIds: [] }); api = await startServer(); });
+  afterAll(async () => { await api.close(); });
+  const mk = async (email: string) => { const u = await auth.createUser({ email, password: "Dummy-pass-123!", emailVerified: true }); return { uid: u.uid, token: await signIn(email) }; };
+  it("a claim whose answer was lost can be repeated by the SAME account only, and changes nothing", async () => {
+    const t = (await api.call(owner.token, "POST", `/api/tenants/tB/invitations`, { email: "replay@example.test" })).body.data.token as string;
+    const me = await mk("replay@example.test");
+    expect((await api.call(me.token, "POST", "/api/invitations/claim", { token: t })).status).toBe(200);        // the server took it (the answer is "lost")
+    const inv = async () => (await db.collection("invitations").where("email", "==", "replay@example.test").get()).docs[0]!.data();
+    const before = { inv: await inv(), member: (await db.doc(`members/${me.uid}`).get()).data() };
+    const again = await api.call(me.token, "POST", "/api/invitations/claim", { token: t });
+    expect(again.status).toBe(200); expect(again.body.data).toEqual({ tenantId: "tB" });                          // retry = success
+    expect({ inv: await inv(), member: (await db.doc(`members/${me.uid}`).get()).data() }).toEqual(before);   // nothing written the second time
+    // not the same account, not the same e-mail, not the same membership: still the generic refusal
+    const other = await mk("replay.other@example.test");
+    expect((await api.call(other.token, "POST", "/api/invitations/claim", { token: t })).status).toBe(400);
+    const sameUidNewMail = { ...me };                                                                           // membership moved elsewhere: replay no longer matches
+    await db.doc(`members/${me.uid}`).update({ tenantIds: ["tA"] });
+    expect((await api.call(sameUidNewMail.token, "POST", "/api/invitations/claim", { token: t })).status).toBe(400);
+    await db.doc(`members/${me.uid}`).update({ tenantIds: ["tB"], role: "admin" });
+    expect((await api.call(me.token, "POST", "/api/invitations/claim", { token: t })).status).toBe(400);        // role changed: not the membership this claim created
+    await db.doc(`members/${me.uid}`).update({ tenantIds: ["tB"], role: "client" });
+    // an expired or still-pending invitation of someone else is never "replayed"
+    const t2 = (await api.call(owner.token, "POST", `/api/tenants/tB/invitations`, { email: "replay2@example.test" })).body.data.token as string;
+    expect((await api.call(me.token, "POST", "/api/invitations/claim", { token: t2 })).status).toBe(400);
   });
 });
 

@@ -32,6 +32,10 @@ export async function claimInvitation(identity: { uid: string; email: string; em
   return db.runTransaction(async tx => {
     const [inv, member] = await Promise.all([tx.get(invRef), tx.get(memberRef)]);
     const d = inv.data();
+    // Replay of a claim whose answer was lost: the SAME account (uid + e-mail) redeeming the SAME invitation, with the membership it created still
+    // matching. Nothing is written; anything else (other account, other e-mail, changed membership, expired/unknown/pending-for-someone-else) stays refused.
+    const m = member.data() as { role?: string; tenantIds?: string[] } | undefined;
+    if (d && d.status === "accepted" && d.acceptedBy === identity.uid && d.email === identity.email && m?.role === "client" && m.tenantIds?.length === 1 && m.tenantIds[0] === d.tenantId) return { tenantId: d.tenantId as string };
     if (!d || d.status !== "pending" || Date.parse(d.expiresAt) < Date.now() || d.email !== identity.email || member.exists) throw INVALID();
     tx.update(invRef, { status: "accepted", acceptedBy: identity.uid, acceptedAt: new Date().toISOString() });
     tx.create(memberRef, { role: "client", tenantIds: [d.tenantId] });

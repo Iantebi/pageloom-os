@@ -26,7 +26,8 @@ describe("invitations", () => {
     expect((await api.call(b.token, "POST", "/api/invitations/claim", { token: invite.a })).status).toBe(400); // bound to the invited email
     expect((await api.call(a.token, "POST", "/api/invitations/claim", { token: invite.a })).status).toBe(200);
     expect((await api.call(b.token, "POST", "/api/invitations/claim", { token: invite.b })).status).toBe(200);
-    expect((await api.call(a.token, "POST", "/api/invitations/claim", { token: invite.a })).status).toBe(400); // single use
+    expect((await api.call(intruder.token, "POST", "/api/invitations/claim", { token: invite.a })).status).toBe(400); // single use: nobody else can redeem it afterwards
+    expect((await api.call(a.token, "POST", "/api/invitations/claim", { token: invite.a })).status).toBe(200); // the same account repeating a claim (lost answer) just gets the same result
     tok.a = a.token; tok.b = b.token;
     expect((await db.doc(`members/${intruder.uid}`).get()).exists).toBe(false);
   });
