@@ -9,6 +9,7 @@ const D = {
     approveH: "מוכנים לאשר?", approveLead: "זה הצעד האחרון. כך נראה הנוסח שתאשרו:", thanks: "תודה! האישור נשמר.", howH: "איך זה עובד", how: "יש לכם עד שני סבבי תיקונים מלאים. בכל סבב מסמנים באתר כל מה שרוצים לשנות, שולחים לצוות, ואנחנו מטפלים בכל הבקשות. הבדיקה לא משנה את האתר עצמו.", terms: ["בקשה שחורגת ממה שהוסכם תסומן \"מחוץ להיקף\" עם הסבר.", "טעות שלנו (משהו שאינו כמו שהוסכם או שבור) מתוקנת על ידינו ואינה נספרת כסבב.", "אישור האתר ואישור הפרסום הם שני שלבים נפרדים. אנחנו לא מפרסמים לפני שניתנה הרשאה."], recorded: "נשמרים: שם המאשר, כתובת הדוא\"ל, המועד, גרסת האתר וגרסת הנוסח.", pubH: "אישור פרסום", pubLead: "האתר אושר. כדי שנחבר את הדומיין ונפרסם, נדרשת הרשאה נפרדת:", pubGo: "אישור פרסום", pubDone: "הרשאת הפרסום נשמרה ב", pubWait: "ממתינים להרשאת הפרסום מהמאשר.", reqH: "הבקשות שלכם", rs: { new: "התקבלה", in_progress: "בטיפול", done: "בוצע", out_of_scope: "מחוץ להיקף", needs_clarification: "ממתינה להבהרה" }, ty: { replace: "החלפה", add: "הוספה", remove: "הסרה", correct: "תיקון" }, teamNote: "הערת הצוות:", confirm: "קראתי ואני מאשר/ת", approve: "אישור האתר", approved: "האתר אושר ב", export: "הורדת תיעוד (JSON)", exporting: "מכין…",
     waitNext: "הסבב הושלם. ניתן לאשר את האתר, או להמתין לפתיחת סבב נוסף על ידי הצוות.", wait: "הסבב אצל הצוות. תקבלו עדכון כשהושלם.",
     noData: "אין אתרים עם סבב משוב כרגע.", site: "אתר", status: "סטטוס", progress: "טופלו", open: "פתיחת סבב", version: "גרסת האתר (למשל מזהה פרסום)", complete: "סגירת הסבב",
+    copyFix: "העתק הוראות תיקון", copiedFix: "הוראות התיקון הועתקו", noOpenFix: "אין בקשות פתוחות בסבב הזה", roundPick: "סבב", dlFile: "הורדת קובץ",
     location: "מיקום", comment: "הערה", repl: "טקסט חדש", att: "תמונות", type: { replace: "החלפה", add: "הוספה", remove: "הסרה", correct: "תיקון" },
     istat: { new: "חדש", in_progress: "בטיפול", done: "בוצע", out_of_scope: "מחוץ להיקף" }, note: "הערת צוות", save: "שמירה", saved: "נשמר", back: "חזרה לרשימה", refresh: "רענון",
     noApprover: "עדיין לא הוגדר מאשר לאתר. פנו ל-PageLoom כדי שנגדיר מי מוסמך לאשר אותו.", notApprover: "רק המאשר שהוגדר לאתר יכול לאשר אותו. לפרטים פנו ל-PageLoom.",
@@ -23,6 +24,7 @@ const D = {
     approveH: "Ready to approve?", approveLead: "This is the final step. Here is the exact wording you are approving:", thanks: "Thank you! Your approval was saved.", howH: "How it works", how: "You have up to two full revision rounds. In each round you mark on the site everything you want changed, send it to the team, and we handle every request. Reviewing never changes the site itself.", terms: ["A request beyond what was agreed is marked \"out of scope\" with an explanation.", "A mistake of ours (something not as agreed, or broken) is fixed by us and does not count as a round.", "Approving the website and authorizing publication are two separate steps. We do not publish before it is given."], recorded: "Recorded: the approver's name, email address, the time, the website version and the wording version.", pubH: "Authorize publishing", pubLead: "The website is approved. For us to connect the domain and publish, a separate authorization is needed:", pubGo: "Authorize publishing", pubDone: "Publishing was authorized on", pubWait: "Waiting for the approver to authorize publishing.", reqH: "Your requests", rs: { new: "Received", in_progress: "Being handled", done: "Done", out_of_scope: "Out of scope", needs_clarification: "Waiting for clarification" }, ty: { replace: "Replace", add: "Add", remove: "Remove", correct: "Correct" }, teamNote: "Team note:", confirm: "I have read this and confirm", approve: "Approve the website", approved: "The website was approved on", export: "Download the record (JSON)", exporting: "Preparing…",
     waitNext: "The round is completed. You can approve the website, or wait for the team to open another round.", wait: "The round is with the team. You will be told when it is completed.",
     noData: "No sites have a feedback round right now.", site: "Site", status: "Status", progress: "Handled", open: "Open round", version: "Site version (e.g. publish id)", complete: "Complete round",
+    copyFix: "Copy fix instructions", copiedFix: "Fix instructions copied", noOpenFix: "No open requests in this round", roundPick: "Round", dlFile: "Download file",
     location: "Location", comment: "Comment", repl: "New text", att: "Images", type: { replace: "Replace", add: "Add", remove: "Remove", correct: "Correct" },
     istat: { new: "New", in_progress: "In progress", done: "Done", out_of_scope: "Out of scope" }, note: "Team note", save: "Save", saved: "Saved", back: "Back to list", refresh: "Refresh",
     noApprover: "No approver has been designated for this site yet. Contact PageLoom so we can set who may approve it.", notApprover: "Only the approver designated for this site can approve it. Contact PageLoom for details.",
@@ -44,6 +46,7 @@ function download(name, text) {
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
   const a = document.createElement("a"); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+import { attachmentFileName, buildFixInstructions, isOpenRequest } from "/fix-instructions.js";
 const fmt = (iso, lang) => iso ? new Date(iso).toLocaleString(lang === "he" ? "he-IL" : "en-GB") : "";
 
 /** ctx: { h, api, banner, say, lang, role, tenantId, siteId } -> a <section> that fills itself in. */
@@ -138,11 +141,11 @@ export function feedbackSection(ctx) {
     body.append(ul, refresh);
   }
 
-  async function renderDetail(row) {
+  async function renderDetail(row, pick) {
     body.replaceChildren();
     const r = (await api("GET", "/api/feedback/overview")).find(x => x.tenantId === row.tenantId && x.siteId === row.siteId) || row; // fresh status, not the list's stale one
     const t = r.tenantId, s = r.siteId, back = h("button", { type: "button", class: "ghost" }, T.back); back.addEventListener("click", () => load());
-    const fb = await api("GET", base(t, s)), last = fb.rounds[fb.rounds.length - 1];
+    const fb = await api("GET", base(t, s)), latest = fb.rounds[fb.rounds.length - 1], last = (pick && fb.rounds.find(x => x.number === pick)) || latest;
     body.append(back, h("h3", {}, `${r.tenantName} / ${s}`), h("p", {}, h("strong", {}, T.attn[r.attention] || r.attention), last ? ` · ${T.round} ${last.number}/${fb.maxRounds} · ${T.st[last.status] || last.status}` : ""));
     const msg = h("div", {}); body.append(msg);
     const flash = (k, kind) => { msg.replaceChildren(banner(kind, k)); };
@@ -164,7 +167,7 @@ export function feedbackSection(ctx) {
       body.append(box);
     } catch (e) { /* the list is optional for the rest of the page */ }
     // open the next round
-    const nextAllowed = !fb.approval && fb.roundsOpened < fb.maxRounds && (!last || last.status === "completed");
+    const nextAllowed = !fb.approval && fb.roundsOpened < fb.maxRounds && (!latest || latest.status === "completed");
     if (nextAllowed) {
       const v = h("input", { type: "text", maxlength: "200", "aria-label": T.version, placeholder: T.version }), ob = h("button", { type: "button" }, T.open);
       ob.addEventListener("click", async () => { try { await api("POST", `${base(t, s)}/rounds`, { siteVersion: v.value.trim() }); renderDetail(r); } catch (e) { flash(T.err, "error"); } });
@@ -178,7 +181,8 @@ export function feedbackSection(ctx) {
         const thumbs = h("div", {});
         for (const a of it.attachments || []) {
           const img = h("img", { alt: "", width: "72", height: "72", style: "object-fit:cover;border-radius:6px;margin-inline-end:6px" }); thumbs.append(img);
-          api("GET", `${base(t, s)}/attachments/${a}/file`).then(blob => { img.src = URL.createObjectURL(blob); }).catch(() => {});
+          const dl = h("button", { type: "button", class: "ghost", "aria-label": `${T.dlFile} ${thumbs.querySelectorAll("img").length}` }, `${T.dlFile} ${thumbs.querySelectorAll("img").length}`), idx = thumbs.querySelectorAll("img").length - 1; thumbs.append(dl);
+          api("GET", `${base(t, s)}/attachments/${a}/file`).then(blob => { img.src = URL.createObjectURL(blob); dl.addEventListener("click", () => { const u = URL.createObjectURL(blob), l = document.createElement("a"); l.href = u; l.download = attachmentFileName(it.number, idx, blob.type); l.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); }); }).catch(() => { dl.disabled = true; });
         }
         const sel = h("select", { "aria-label": T.status }, ["new", "in_progress", "done", "out_of_scope"].map(k => h("option", { value: k, selected: it.adminStatus === k }, T.istat[k])));
         const note = h("input", { type: "text", maxlength: "500", "aria-label": T.note, placeholder: T.note, value: it.adminNote || "" });
@@ -194,7 +198,15 @@ export function feedbackSection(ctx) {
           it.comment && h("p", { class: "enq-msg" }, `${T.comment}: ${it.comment}`), it.replacementText && h("p", { class: "enq-msg" }, `${T.repl}: ${it.replacementText}`), thumbs,
           h("div", { class: "field" }, sel, " ", note, " ", sv)));
       }
-      body.append(h("h4", {}, `${data.items.length} ${T.items}`), list);
+      const copy = h("button", { type: "button", class: "ghost" }, T.copyFix);
+      copy.addEventListener("click", async () => {
+        if (!data.items.some(isOpenRequest)) return flash(T.noOpenFix, "info");
+        const text = buildFixInstructions({ tenantName: r.tenantName, siteId: s, round: last, items: data.items, lang });
+        try { await navigator.clipboard.writeText(text); } catch { const ta = h("textarea", { style: "position:fixed;opacity:0" }, text); document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); } // never changes any status
+        flash(T.copiedFix, "ok"); say(T.copiedFix);
+      });
+      const pickRound = fb.rounds.length > 1 ? h("select", { "aria-label": T.roundPick, onchange: e => renderDetail(r, Number(e.target.value)) }, fb.rounds.map(x => h("option", { value: x.number, selected: x.number === last.number }, `${T.roundPick} ${x.number}`))) : null;
+      body.append(h("h4", {}, `${data.items.length} ${T.items}`), h("div", { class: "field" }, pickRound, pickRound ? " " : "", copy), list);
       if (canWork) {
         const cb = h("button", { type: "button" }, T.complete);
         cb.addEventListener("click", async () => { try { await api("POST", `${base(t, s)}/rounds/${last.number}/complete`); renderDetail(r); } catch (e) { flash(e && e.code === "UNRESOLVED_ITEMS" ? T.unresolved : T.err, "error"); } });
