@@ -5,7 +5,7 @@
   "use strict";
   var me = document.currentScript;
   if (!me || !me.src) return;
-  var KEY = "plr", m = /[#&]pl-review=(plr_[A-Za-z0-9_-]{20,80})/.exec(location.hash), token = null;
+  var KEY = "plr", m = /[#&]pl-review=(plr_[A-Za-z0-9_.-]{20,200})/.exec(location.hash), token = null;
   try {
     if (m) {
       token = m[1]; sessionStorage.setItem(KEY, token);
@@ -15,6 +15,9 @@
   if (!token) return;
   var api = new URL(me.src).origin, s = document.createElement("script");
   s.src = api + "/feedback/overlay.js";
-  s.dataset.api = api; s.dataset.tenant = me.dataset.tenant || ""; s.dataset.site = me.dataset.site || "main"; s.dataset.token = token;
+  // The link itself says which client and site it belongs to (routing only; the Portal re-checks it on every request), so one site copy can serve
+  // several clients. Links without it (older ones) use the tenant/site written on this script tag.
+  var hint = /^plr_([A-Za-z0-9_-]{1,64})\.([A-Za-z0-9_-]{1,40})\.[A-Za-z0-9_-]{20,}$/.exec(token);
+  s.dataset.api = api; s.dataset.tenant = (hint && hint[1]) || me.dataset.tenant || ""; s.dataset.site = (hint && hint[2]) || me.dataset.site || "main"; s.dataset.token = token;
   document.head.appendChild(s);
 })();
