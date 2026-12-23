@@ -55,3 +55,10 @@ describe("copy fix instructions: wording", () => {
     expect(buildFixInstructions({ tenantName: "T", siteId: "main", round, items: [items[1]], lang: "he" })).toContain("בקשה: לבצע לפי הטקסט החדש");
   });
 });
+
+describe("copy fix instructions: singular", () => {
+  it("one open request reads naturally in both languages", () => {
+    expect(buildFixInstructions({ tenantName: "T", siteId: "main", round, items: [items[2]], lang: "he" })).toContain("בקשה פתוחה אחת");
+    expect(buildFixInstructions({ tenantName: "T", siteId: "main", round, items: [items[2]], lang: "en" })).toContain("1 open request\n");
+  });
+});

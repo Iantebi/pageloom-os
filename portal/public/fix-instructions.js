@@ -2,7 +2,7 @@
 // Pure text builder (no network, no status change): marking a request "done" stays a manual decision after the change was checked.
 const L = {
   he: {
-    head: (n, ver, count) => `סבב ${n}${ver ? ` · גרסה ${ver}` : ""} · ${count} בקשות פתוחות`,
+    head: (n, ver, count) => `סבב ${n}${ver ? ` · גרסה ${ver}` : ""} · ${count === 1 ? "בקשה פתוחה אחת" : `${count} בקשות פתוחות`}`,
     none: "אין בקשות פתוחות בסבב הזה.",
     types: { replace: "החלפה", add: "הוספה", remove: "הסרה", correct: "תיקון" },
     page: "עמוד", where: "רכיב", request: "בקשה", text: "טקסט חדש", file: "קובץ מצורף", noFile: "אין",
@@ -10,7 +10,7 @@ const L = {
     teamNote: "הערת צוות", status: "סטטוס", inProgress: "בטיפול", isNew: "חדש", unnamed: "(ללא טקסט)", imageEl: "תמונה", textEl: "טקסט",
   },
   en: {
-    head: (n, ver, count) => `Round ${n}${ver ? ` · version ${ver}` : ""} · ${count} open requests`,
+    head: (n, ver, count) => `Round ${n}${ver ? ` · version ${ver}` : ""} · ${count === 1 ? "1 open request" : `${count} open requests`}`,
     none: "No open requests in this round.",
     types: { replace: "Replace", add: "Add", remove: "Remove", correct: "Correct" },
     page: "Page", where: "Element", request: "Request", text: "New text", file: "Attachment", noFile: "none",
