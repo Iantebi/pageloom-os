@@ -34,6 +34,12 @@ export async function getToken() {
   if (mode === "dev") return devToken;
   return auth && auth.currentUser ? auth.currentUser.getIdToken() : null; // the SDK refreshes it when needed
 }
+/** A fresh ID token that reflects the account's current state (e-mail verified since sign-in). Never throws away the session. */
+export async function refreshToken() {
+  if (mode === "dev") return devToken;
+  if (!auth || !auth.currentUser) return null;
+  await auth.currentUser.reload(); return auth.currentUser.getIdToken(true);
+}
 export async function logout() { devToken = null; if (auth) await fb.signOut(auth); }
 
 export async function startTotpEnrollment() {

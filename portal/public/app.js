@@ -4,6 +4,8 @@ import { draftState } from "/status.js";
 import { createPreview } from "/preview.js";
 import { renderOwnerHome } from "/owner.js";
 import { feedbackSection } from "/feedback-ui.js";
+import { redeemInvitation } from "/claim.js";
+import { PASSWORD_RULES, passwordProblems } from "/password-policy.js";
 
 // Security: the ID token lives in memory only (never localStorage), and every user-supplied value is
 // rendered with textContent or property assignment - no HTML-string injection anywhere in this file.
@@ -52,7 +54,13 @@ let authView = inviteToken ? "signup" : "signin"; // one form at a time: an invi
 
 async function enterApp() {
   let claimErr = null; ownerNotice = null; ownerHelp = false; // a one-time invitation link never survives a sign-out/sign-in
-  if (inviteToken) { try { await api("POST", "/api/invitations/claim", { token: inviteToken }); } catch (e) { if (e.message === "UNAUTH") return; claimErr = e.code; } inviteToken = null; }
+  if (inviteToken) {
+    let r; // a temporary failure keeps the invitation (retry); only a final answer from the portal uses it up
+    try { r = await redeemInvitation({ claim: () => api("POST", "/api/invitations/claim", { token: inviteToken }), refresh: () => A.refreshToken() }); } catch (e) { if (e.message === "UNAUTH") return; throw e; }
+    if (r.state === "retry") { renderLoadFailed(); return; }
+    if (r.state === "rejected") claimErr = r.code;
+    inviteToken = null;
+  }
   try { me = await api("GET", "/api/me"); }
   catch (e) {
     if (e.message === "UNAUTH") return;
@@ -107,12 +115,17 @@ function renderLogin(message) {
 }
 
 function signUpForm() {
-  const err = h("div"), email = h("input", { id: "suEmail", type: "email", autocomplete: "email", required: true }), pw = h("input", { id: "suPw", type: "password", autocomplete: "new-password", required: true, minLength: 12 });
+  const err = h("div"), email = h("input", { id: "suEmail", type: "email", autocomplete: "email", required: true }), pw = h("input", { id: "suPw", type: "password", autocomplete: "new-password", required: true, "aria-describedby": "suRules" });
+  // The real rules, listed up front; each one ticks off as the password meets it (state is also in the text, not only the colour).
+  const rules = h("ul", { id: "suRules", class: "pwrules" }, PASSWORD_RULES.map(r => h("li", { "data-rule": r.key }, "")));
+  const paint = (showMissing) => { const bad = passwordProblems(pw.value); rules.querySelectorAll("li").forEach(li => { const ok = !bad.includes(li.dataset.rule); li.className = ok ? "ok" : (showMissing ? "bad" : ""); li.textContent = (ok ? "\u2713 " : "\u2717 ") + t("pwRule_" + li.dataset.rule); }); return bad; };
+  pw.addEventListener("input", () => paint(false)); paint(false);
   return h("form", { class: "card login", onsubmit: async e => {
     e.preventDefault(); err.replaceChildren();
-    try { await A.signUp(email.value, pw.value); err.replaceChildren(banner("ok", t("verifySent"))); } catch (x) { err.replaceChildren(banner("error", t(x && x.code === "portal/verified" ? "signUpExists" : "signUpFailed"))); }
+    if (paint(true).length) { err.replaceChildren(banner("error", t("passwordTooWeak"))); pw.focus(); return; } // clear message next to the field, nothing is sent
+    try { await A.signUp(email.value, pw.value); err.replaceChildren(banner("ok", t("verifySent"))); } catch (x) { err.replaceChildren(banner("error", t(x && x.code === "portal/verified" ? "signUpExists" : (x && x.code === "auth/password-does-not-meet-requirements" ? "passwordTooWeak" : "signUpFailed")))); }
   } }, h("h2", {}, t("signUpTitle")), err,
-    h("div", { class: "field" }, h("label", { for: "suEmail" }, t("email")), email), h("div", { class: "field" }, h("label", { for: "suPw" }, t("newPassword")), pw, h("div", { class: "hint" }, t("passwordHint"))), h("div", { class: "row" }, h("button", { type: "submit" }, t("createAccount")), h("button", { type: "button", class: "ghost", onclick: () => { authView = "signin"; renderLogin(); } }, t("haveAccount"))));
+    h("div", { class: "field" }, h("label", { for: "suEmail" }, t("email")), email), h("div", { class: "field" }, h("label", { for: "suPw" }, t("newPassword")), pw, h("div", { class: "hint" }, t("passwordHint")), rules), h("div", { class: "row" }, h("button", { type: "submit" }, t("createAccount")), h("button", { type: "button", class: "ghost", onclick: () => { authView = "signin"; renderLogin(); } }, t("haveAccount"))));
 }
 
 function renderMfaCode(resolver) {
