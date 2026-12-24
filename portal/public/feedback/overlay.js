@@ -360,6 +360,9 @@
 
   new MutationObserver(function () { var was = he; syncLang(); if (was !== he) render(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
   document.body.appendChild(host);
+  // Single-page sites (React hydration, route changes) can rebuild <body> and drop our host: put it back, so the panel survives the site's own rendering.
+  new MutationObserver(function () { if (!host.isConnected && document.body) document.body.appendChild(host); }).observe(document.documentElement, { childList: true, subtree: false });
+  new MutationObserver(function () { if (!host.isConnected && document.body) document.body.appendChild(host); }).observe(document.body, { childList: true });
   // Starting a review from the Portal means: select now. Feedback mode opens by itself when a round is open (the button stays as the way to leave it).
   reload().then(function () { if (open()) on = true; render(); }).catch(function () { render(); });
 })();
