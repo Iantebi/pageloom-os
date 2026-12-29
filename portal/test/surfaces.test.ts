@@ -38,7 +38,7 @@ describe("the two entrances", () => {
   it("the sign-in page is a client screen by default and an owner screen only on /owner; titles and looks differ and exist in both languages", () => {
     const js = pub("app.js"), css = pub("styles.css"), i18n = pub("i18n.js");
     expect(js).toContain('=== "/owner" ? "owner" : "client"'); expect(js).toContain("document.body.dataset.surface = surface");
-    for (const k of ["brandClient", "brandOwner", "ownerSignInTitle", "clientSignInTitle", "notStaff", "useOwnerLogin", "haveAccount", "haveInvite", "boardTitle", "attn_needs_pageloom", "attn_approved"]) expect(i18n.split(`${k}:`).length - 1, k).toBe(2);
+    for (const k of ["brandClient", "brandOwner", "ownerSignInTitle", "clientSignInTitle", "notStaff", "useOwnerLogin", "haveAccount", "haveInvite", "firstTimeHint", "boardTitle", "attn_needs_pageloom", "attn_approved"]) expect(i18n.split(`${k}:`).length - 1, k).toBe(2);
     expect(i18n).toContain("PageLoom | סבבי תיקונים"); expect(i18n).toContain("PageLoom | ניהול");
     expect(css).toContain('body[data-surface="owner"]'); expect(css).toContain('body[data-surface="client"]');
   });

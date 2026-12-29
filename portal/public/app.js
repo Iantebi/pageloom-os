@@ -110,6 +110,7 @@ function renderLogin(message) {
     h("div", { class: "row" }, h("button", { type: "submit" }, t("signIn")),
       mode === "firebase" ? h("button", { type: "button", class: "ghost", onclick: async () => { err.replaceChildren(); if (email.value) { try { await A.resetPassword(email.value); } catch { /* never reveal whether the address exists */ } } err.replaceChildren(banner("info", t("resetSent"))); } }, t("forgot")) : null));
   main.append(form);
+  if (mode === "firebase" && surface === "client" && !inviteToken) main.append(h("p", { class: "help" }, t("firstTimeHint"))); // an invited person with no account yet cannot sign in or reset a password: point them to the invitation link
   if (mode === "firebase" && inviteToken) main.append(h("p", {}, h("button", { type: "button", class: "ghost", onclick: () => { authView = "signup"; renderLogin(); } }, t("haveInvite"))));
   email.focus();
 }
