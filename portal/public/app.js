@@ -5,6 +5,7 @@ import { createPreview } from "/preview.js";
 import { renderOwnerHome } from "/owner.js";
 import { feedbackSection } from "/feedback-ui.js";
 import { redeemInvitation } from "/claim.js";
+import { loadInvite, clearInvite } from "/invite-store.js";
 import { PASSWORD_RULES, passwordProblems } from "/password-policy.js";
 
 // Security: the ID token lives in memory only (never localStorage), and every user-supplied value is
@@ -47,7 +48,7 @@ $("lang").addEventListener("click", () => { toggleLang(); me ? renderApp() : ren
 $("logout").addEventListener("click", async () => { await A.logout(); me = null; current = null; ownerNotice = null; renderLogin(); });
 $("help").addEventListener("click", () => { if (isStaff() && !current) { ownerHelp = !ownerHelp; renderApp(); return; } localStorage.removeItem("tourDone"); renderApp(); }); // staff on the client list: show/hide its own help (the site tour only exists inside the editor)
 
-let inviteToken = surface === "client" ? new URLSearchParams(location.search).get("invite") : null; // invitations belong to the client entrance only
+let inviteToken = surface === "client" ? loadInvite(location.search, localStorage) : null; // invitations belong to the client entrance only
 if (surface === "client" && location.pathname === "/") history.replaceState(null, "", "/client"); // an old invitation link (/?invite=...) lands on the client entrance
 else if (inviteToken || location.search) history.replaceState(null, "", location.pathname); // keep the invitation token out of history and referrers
 let authView = inviteToken ? "signup" : "signin"; // one form at a time: an invited person starts on "create account", everyone else on "sign in"
@@ -59,7 +60,7 @@ async function enterApp() {
     try { r = await redeemInvitation({ claim: () => api("POST", "/api/invitations/claim", { token: inviteToken }), refresh: () => A.refreshToken() }); } catch (e) { if (e.message === "UNAUTH") return; throw e; }
     if (r.state === "retry") { renderLoadFailed(); return; }
     if (r.state === "rejected") claimErr = r.code;
-    inviteToken = null;
+    inviteToken = null; clearInvite(localStorage); // final answer (claimed or refused) uses the invitation up; a temporary failure returned above and keeps it
   }
   try { me = await api("GET", "/api/me"); }
   catch (e) {

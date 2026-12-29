@@ -45,7 +45,7 @@ describe("the two entrances", () => {
   it("an account that does not match the entrance is signed out before any admin screen is drawn, and invitations are claimed on the client entrance only", () => {
     const js = pub("app.js");
     expect(js).toMatch(/surface === "owner" && !isStaff\(\)\) \{ await A\.logout\(\)/); expect(js).toMatch(/surface === "client" && isStaff\(\)\) \{ await A\.logout\(\)/);
-    expect(js).toContain('surface === "client" ? new URLSearchParams(location.search).get("invite") : null');
+    expect(js).toContain('surface === "client" ? loadInvite(location.search, localStorage) : null'); // client entrance only; the helper reads ?invite= and keeps it across a refresh
     expect(js.indexOf("surface === \"owner\" && !isStaff()")).toBeLessThan(js.indexOf("renderApp(); } catch { me = null; renderLoadFailed()"));
   });
   it("an invited person sees one form at a time, with a switch to the normal sign-in (and back)", () => {

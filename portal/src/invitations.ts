@@ -4,6 +4,7 @@ import { db } from "./firebase.js";
 import { ContentError } from "./content.js";
 
 export const INVITE_TTL_MS = 7 * 24 * 3600 * 1000;
+export const MAX_INVITE_DAYS = 30;
 const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 const emailSchema = z.string().email().max(254).transform(s => s.toLowerCase());
 const INVALID = () => new ContentError(400, "INVALID_INVITATION", "Invitation is not valid"); // one answer for every failure: no oracle
@@ -13,10 +14,10 @@ const INVALID = () => new ContentError(400, "INVALID_INVITATION", "Invitation is
  * in the return value, to be emailed to the invitee. A DB leak therefore does not yield usable invitations.
  */
 export async function createInvitation(tenantId: string, actorUid: string, body: unknown) {
-  const { email } = z.object({ email: emailSchema }).strict().parse(body);
+  const { email, ttlDays } = z.object({ email: emailSchema, ttlDays: z.number().int().min(1).max(MAX_INVITE_DAYS).optional() }).strict().parse(body);
   const tenant = await db.doc(`tenants/${tenantId}`).get();
   if (!tenant.exists || tenant.data()!.status !== "active") throw new ContentError(409, "TENANT_NOT_ACTIVE", "Tenant is not active");
-  const token = randomBytes(32).toString("base64url"), expiresAt = new Date(Date.now() + INVITE_TTL_MS).toISOString();
+  const token = randomBytes(32).toString("base64url"), expiresAt = new Date(Date.now() + (ttlDays ? ttlDays * 24 * 3600 * 1000 : INVITE_TTL_MS)).toISOString(); // default 7 days; an owner/admin may ask for up to 30
   await db.doc(`invitations/${hashToken(token)}`).create({ tenantId, email, role: "client", status: "pending", createdBy: actorUid, createdAt: new Date().toISOString(), expiresAt });
   return { token, expiresAt };
 }
