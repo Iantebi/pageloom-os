@@ -12,7 +12,7 @@ let failed = 0; const ok = (c, m) => { console.log(`${c ? "PASS" : "FAIL"}  ${m}
 const signIn = async e => (await (await fetch(`http://${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: e, password: "Dummy-pass-123!", returnSecureToken: true }) })).json()).idToken;
 const call = async (tok, m, u, b) => { const r = await fetch(u, { method: m, headers: { authorization: `Bearer ${tok}`, "content-type": "application/json", origin: SITE }, body: b ? JSON.stringify(b) : undefined }); return { s: r.status, j: await r.json().catch(() => ({})) }; };
 const resolveAll = async (tok, n) => { for (const i of (await call(tok, "GET", `${FB}/rounds/${n}/items`)).j.data.items) await call(tok, "PUT", `${FB}/rounds/${n}/items/${i.id}/status`, { status: "done" }); };
-const mint = async () => { const r = await call(await signIn("clienta@example.test"), "POST", `${FB}/review-session`, { origin: SITE }); if (r.s !== 201 && r.s !== 200) throw new Error("mint " + r.s); return r.j.data.token; };
+const mint = async () => { const r = await call(await signIn("clienta@example.test"), "POST", `${FB}/review-session`, { origin: SITE }); if (r.s !== 201 && r.s !== 200) throw new Error("mint " + r.s); return r.j.data.code; };
 
 const browser = await chromium.launch();
 async function round(tag, path, selector, note) {

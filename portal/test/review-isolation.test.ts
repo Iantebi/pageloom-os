@@ -4,7 +4,7 @@ import { runInNewContext } from "node:vm";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MemoryStore, testMarkerScanner } from "../src/storage.js";
-import { db, makeUser, resetAll, seedTenant, startServer } from "./helpers.js";
+import { db, makeUser, resetAll, seedTenant, startServer, reviewSession } from "./helpers.js";
 
 /**
  * Two clients, two tenants, ONE site copy (same registered origin). Each review link belongs to exactly one client/site: the server takes tenant, site,
@@ -39,7 +39,7 @@ beforeAll(async () => {
   cA = await makeUser("clientA", { role: "client", tenantIds: ["tA"] }); cB = await makeUser("clientB", { role: "client", tenantIds: ["tB"] });
   store = new MemoryStore(); api = await startServer({ store, scanner: testMarkerScanner });
   for (const t of ["tA", "tB"]) expect((await api.call(admin.token, "POST", `${FB(t)}/rounds`, { siteVersion: "v1" })).status).toBe(201);
-  rA = (await api.call(cA.token, "POST", `${FB("tA")}/review-session`, { origin: SITE })).body.data.token; rB = (await api.call(cB.token, "POST", `${FB("tB")}/review-session`, { origin: SITE })).body.data.token;
+  rA = (await reviewSession(api, cA.token, FB("tA"), SITE)).token; rB = (await reviewSession(api, cB.token, FB("tB"), SITE)).token;
   const ua = await upload(rA, "tA", await png("#cc3333")), ub = await upload(rB, "tB", await png("#33cc33"));
   expect(ua.fin.status).toBe(200); expect(ub.fin.status).toBe(200); aAsset = ua.id; bAsset = ub.id;
   const ia = await h(`${FB("tA")}/rounds/1/items`, "POST", rA, item("A request", [aAsset])), ib = await h(`${FB("tB")}/rounds/1/items`, "POST", rB, item("B request", [bAsset]));
@@ -99,19 +99,32 @@ describe("two clients on the same site copy", () => {
 
 describe("the loader on the site copy", () => {
   const src = readFileSync(new URL("../public/feedback/loader.js", import.meta.url), "utf8");
-  const run = (hash: string, dataset: Record<string, string> = { tenant: "tA", site: "main" }) => {
-    const created: any[] = [], store: Record<string, string> = {};
-    const doc: any = { currentScript: { src: "https://portal.example.test/feedback/loader.js", dataset }, createElement: () => ({ dataset: {} }), head: { appendChild: (e: any) => created.push(e) } };
-    runInNewContext(src, { document: doc, location: { hash, pathname: "/", search: "" }, history: { replaceState() {} }, sessionStorage: { setItem: (k: string, v: string) => { store[k] = v; }, getItem: (k: string) => store[k] ?? null, removeItem: (k: string) => { delete store[k]; } }, URL });
-    return { dataset: created[0]?.dataset, kept: store.plr };
+  const CODE = `plx_tA.main.${"c".repeat(43)}`, OTHER = `plx_tB.main.${"c".repeat(43)}`;
+  const run = async (hash: string, { dataset = { tenant: "tA", site: "main" } as Record<string, string>, stored = null as string | null, answer = null as string | null } = {}) => {
+    const added: any[] = [], store: Record<string, string> = stored ? { plr: stored } : {}, asked: any[] = [];
+    const doc: any = { currentScript: { src: "https://portal.example.test/feedback/loader.js", dataset }, createElement: (tag: string) => ({ tag, dataset: {}, style: {}, setAttribute() {} }), head: { appendChild: (e: any) => added.push(e) }, body: { appendChild: (e: any) => added.push(e) } };
+    const fetch = async (url: string, o: any) => { asked.push({ url, body: o.body }); return { ok: !!answer, json: async () => ({ data: { token: answer } }) }; };
+    runInNewContext(src, { document: doc, location: { hash, pathname: "/", search: "" }, history: { replaceState() {} }, sessionStorage: { setItem: (k: string, v: string) => { store[k] = v; }, getItem: (k: string) => store[k] ?? null, removeItem: (k: string) => { delete store[k]; } }, URL, fetch });
+    await new Promise(r => setTimeout(r, 10));
+    return { overlay: added.find(e => e.src)?.dataset, warning: added.find(e => e.tag === "div"), kept: store.plr, asked };
   };
-  it("loads only when the copy and the link name the same client and site", () => {
-    expect(run(`#pl-review=${rA}`).dataset).toMatchObject({ tenant: "tA", site: "main", api: "https://portal.example.test" });
-    expect(run("").dataset).toBeUndefined(); // no link: inert
+  it("exchanges the code once and starts with the session it gets back", async () => {
+    const r = await run(`#pl-review=${CODE}`, { answer: rA });
+    expect(r.asked).toHaveLength(1); expect(r.asked[0].url).toBe("https://portal.example.test/api/tenants/tA/sites/main/feedback/review-exchange");
+    expect(r.overlay).toMatchObject({ tenant: "tA", site: "main", api: "https://portal.example.test", token: rA }); expect(r.kept).toBe(rA);
+    expect((await run("", { stored: rA })).overlay).toMatchObject({ token: rA }); // same tab, after a reload
+    expect((await run("")).overlay).toBeUndefined(); // no link: inert
   });
-  it("fails closed on a missing or different identifier, and keeps no token", () => {
-    for (const [hash, tag] of [[`#pl-review=${rB}`, undefined], [`#pl-review=plr_${"Z".repeat(43)}`, undefined], [`#pl-review=${rA}`, {}], [`#pl-review=${rA}`, { tenant: "tA" }], [`#pl-review=${rA}`, { site: "main" }], [`#pl-review=${rA}`, { tenant: "tA", site: "other" }]] as const) {
-      const r = run(hash, tag); expect(r.dataset, hash).toBeUndefined(); expect(r.kept).toBeUndefined();
+  it("tells the person when the link is no longer valid", async () => {
+    const r = await run(`#pl-review=${CODE}`);
+    expect(r.overlay).toBeUndefined(); expect(r.warning?.textContent).toContain("no longer valid");
+  });
+  it("fails closed on a missing or different identifier: nothing is sent, loaded or kept", async () => {
+    for (const [hash, o] of [[`#pl-review=${OTHER}`, {}], [`#pl-review=${CODE}`, { dataset: {} }], [`#pl-review=${CODE}`, { dataset: { tenant: "tA" } }], [`#pl-review=${CODE}`, { dataset: { tenant: "tA", site: "other" } }], ["", { stored: rB }]] as const) {
+      const r = await run(hash, { answer: rA, ...o }); expect(r.asked, hash).toHaveLength(0); expect(r.overlay).toBeUndefined(); expect(r.kept).toBeUndefined();
     }
+    const swapped = await run(`#pl-review=${CODE}`, { answer: rB }); // a session for another client is not accepted
+    expect(swapped.overlay).toBeUndefined();
+    expect((await run(`#pl-review=${rA}`, { answer: rA })).overlay).toBeUndefined(); // a session token in a link is ignored
   });
 });

@@ -107,7 +107,7 @@ export function feedbackSection(ctx) {
         const b = h("button", { type: "button" }, T.start);
         b.addEventListener("click", async () => {
           b.disabled = true;
-          try { const r = await api("POST", `${base(t, s)}/review-session`, { origin }); const w = window.open(`${origin}/#pl-review=${r.token}`, "_blank", "noopener"); if (!w) say(T.err); }
+          try { const r = await api("POST", `${base(t, s)}/review-session`, { origin }); const w = window.open(`${origin}/#pl-review=${r.code}`, "_blank", "noopener"); if (!w) say(T.err); }
           catch (e) { fail(e); } finally { b.disabled = false; }
         });
         body.append(b, h("p", { class: "help" }, T.startHelp));

@@ -19,7 +19,7 @@ import { runEnquiryRetention } from "./enquiry-retention.js";
 import { exportFeedback, feedbackOverview } from "./feedback-admin.js";
 import { purgeSiteAttachments, runRetention } from "./feedback-retention.js";
 import { listApprovers, setApprovers } from "./feedback-approvers.js";
-import { mintReviewSession, registerFeedbackCors } from "./review-session.js";
+import { exchangeReviewCode, mintReviewSession, registerFeedbackCors, revokeReviewSessions } from "./review-session.js";
 import { approve, authorizePublish, completeRound, createItem, deleteItem, getFeedback, listItems, openRound, parseRound, setItemStatus, submitRound, updateItem } from "./feedback.js";
 import { registerScheduledBackup } from "./scheduled-backup.js";
 import { registerPublicRoutes } from "./public-site.js";
@@ -88,7 +88,19 @@ export function createApp(deps: Partial<Deps> = {}) {
   });
 
   registerFeedbackCors(app); // before authentication: preflights carry no token
+  // The one-time code is the credential here, so this route sits before authentication. Limited per IP (fails closed).
+  app.post("/api/tenants/:tenantId/sites/:siteId/feedback/review-exchange", rateLimit("reviewExchangeIp", lim("reviewExchange"), byIp), async (req: Req, res: Response) => {
+    try {
+      const data = await exchangeReviewCode(String(req.params.tenantId), String(req.params.siteId), req.get("Origin"), req.body);
+      if (!data) return void res.status(401).json({ error: { code: "UNAUTHENTICATED" } });
+      res.status(201).json({ data });
+    } catch { res.status(500).json({ error: { code: "INTERNAL" } }); }
+  });
   app.use("/api", makeAuthenticate({ verify, mfaMode, review: true }), rateLimit("api", lim("api"), byUid, true));
+  // Ends the caller's own review links and sessions (the Portal calls it on sign-out). A review token cannot reach it.
+  app.post("/api/review-sessions/revoke", async (req, res) => {
+    try { res.json({ data: await revokeReviewSessions((req as Req).principal!.uid) }); } catch { res.status(500).json({ error: { code: "INTERNAL" } }); }
+  });
   app.get("/api/me", meHandler);
   app.get("/api/feedback/overview", async (req, res) => { // staff dashboard; every tenant is individually authorized inside
     const p = (req as Req).principal!;

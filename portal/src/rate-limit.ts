@@ -13,6 +13,7 @@ export const DEFAULT_LIMITS = {
   provision: { windowMs: 3_600_000, max: 20 },
   enquiryIp: { windowMs: 3_600_000, max: 5 },     // public enquiry form, per IP (fails closed)
   enquirySite: { windowMs: 3_600_000, max: 100 }, // public enquiry form, per site (distributed spam)
+  reviewExchange: { windowMs: 60_000, max: 30 }, // one-time review codes, per IP (fails closed)
   public: { windowMs: 60_000, max: 240 },        // public published-content reads, per IP (fails closed)
 } satisfies Record<string, LimitConfig>;
 export type LimitName = keyof typeof DEFAULT_LIMITS;

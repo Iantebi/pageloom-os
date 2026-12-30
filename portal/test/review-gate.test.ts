@@ -26,11 +26,11 @@ beforeAll(async () => {
 afterAll(async () => { gate.close(); await api.close(); });
 
 const get = (path: string, cookie = "", accept = "text/html") => fetch(GATE + path, { headers: { cookie, accept }, redirect: "manual" });
-const enter = (token: string, origin = GATE) => fetch(`${GATE}/__gate/session`, { method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify({ token }) });
-const mint = async (u: { token: string }, t: string) => (await api.call(u.token, "POST", `/api/tenants/${t}/sites/main/feedback/review-session`, { origin: GATE })).body.data.token as string;
+const enter = (code: string, origin = GATE) => fetch(`${GATE}/__gate/session`, { method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify({ code }) });
+const mint = async (u: { token: string }, t: string) => (await api.call(u.token, "POST", `/api/tenants/${t}/sites/main/feedback/review-session`, { origin: GATE })).body.data.code as string;
 
 describe("review gate", () => {
-  let token: string, cookie: string;
+  let code: string, cookie: string;
   it("without a session nothing of the copy is served", async () => {
     for (const p of ["/", "/privacy", "/.site-identity.json", "/index.html", "/media/m1.jpg", "/media/", "/%2e%2e/package.json", "/.env"]) {
       const r = await get(p, "", p.includes(".jpg") ? "image/*" : "text/html"), body = await r.text();
@@ -38,17 +38,28 @@ describe("review gate", () => {
       expect(r.headers.get("x-robots-tag")).toContain("noindex");
     }
   });
-  it("a made-up token, another client's token and a foreign origin are refused", async () => {
-    expect((await enter("plr_tA.main." + "x".repeat(43))).status).toBe(401);
+  it("a made-up code, another client's code and a foreign origin are refused", async () => {
+    expect((await enter("plx_tA.main." + "x".repeat(43))).status).toBe(401);
     expect((await enter(await mint(cB, "tB"))).status).toBe(401);
-    token = await mint(cA, "tA");
-    const foreign = await enter(token, "https://evil.example.test"); expect(foreign.status).toBe(403); expect(foreign.headers.get("set-cookie")).toBeNull();
+    code = await mint(cA, "tA");
+    const foreign = await enter(code, "https://evil.example.test"); expect(foreign.status).toBe(403); expect(foreign.headers.get("set-cookie")).toBeNull();
   });
   it("the invited client's review session opens pages and media, with the loader injected", async () => {
-    const r = await enter(token); expect(r.status).toBe(204);
+    const r = await enter(code); expect(r.status).toBe(200); expect((await r.json() as { token: string }).token).toMatch(/^plr_tA\.main\./);
     const set = r.headers.get("set-cookie")!; expect(set).toMatch(/HttpOnly/); expect(set).toMatch(/SameSite=Lax/); cookie = set.split(";")[0]!;
     const page = await (await get("/", cookie)).text(); expect(page).toContain("PRIVATE-DRAFT"); expect(page).toContain(`${new URL(api.base).origin}/feedback/loader.js`);
     const img = await get("/media/m1.jpg", cookie, "image/*"); expect(img.status).toBe(200); expect(img.headers.get("cache-control")).toContain("no-store");
+  });
+  it("the same link cannot be used a second time", async () => {
+    const again = await enter(code); expect(again.status).toBe(401); expect(again.headers.get("set-cookie")).toBeNull();
+  });
+  it("signing out shuts the copy once the short cache has passed", async () => {
+    const fresh = await enter(await mint(cA, "tA")), jar = fresh.headers.get("set-cookie")!.split(";")[0]!;
+    expect((await get("/", jar)).status).toBe(200);
+    expect((await api.call(cA.token, "POST", "/api/review-sessions/revoke")).status).toBe(200);
+    clock += 2000;
+    expect((await get("/", jar)).status).toBe(401);
+    cookie = (await enter(await mint(cA, "tA"))).headers.get("set-cookie")!.split(";")[0]!;
   });
   it("disabling the member shuts the copy once the short cache has passed", async () => {
     await db.doc(`members/${cA.uid}`).update({ disabled: true });
@@ -57,11 +68,11 @@ describe("review gate", () => {
     await db.doc(`members/${cA.uid}`).update({ disabled: false });
   });
   it("entry attempts are limited, and the gate stays shut when the Portal cannot be asked", async () => {
-    let last = 0; for (let i = 0; i < 12; i++) last = (await enter("plr_tA.main." + "y".repeat(43))).status; expect(last).toBe(429);
+    let last = 0; for (let i = 0; i < 12; i++) last = (await enter("plx_tA.main." + "y".repeat(43))).status; expect(last).toBe(429);
     const down = createServer(createGate({ portalOrigin: "http://127.0.0.1:9", publicOrigin: GATE, tenantId: "tA", siteId: "main", sourceAppId: APP, staticDir: dir }));
     await new Promise<void>(r => down.listen(0, "127.0.0.1", () => r()));
     const res = await fetch(`http://127.0.0.1:${(down.address() as { port: number }).port}/`, { headers: { cookie, accept: "text/html" } });
-    expect(res.status).toBe(503); expect(await res.text()).not.toContain("PRIVATE"); down.close();
+    expect(res.status).toBe(503); const notice = await res.text(); expect(notice).not.toContain("PRIVATE"); expect(notice).toContain("unavailable right now"); down.close();
   });
   it("refuses to start on a non-https public address", () => {
     expect(() => createGate({ portalOrigin: "https://p.example.test", publicOrigin: "http://site.example.test", tenantId: "tA", siteId: "main", sourceAppId: APP, staticDir: dir })).toThrow();

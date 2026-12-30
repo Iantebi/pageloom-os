@@ -8,12 +8,16 @@ import type { Member, Principal } from "./types.js";
 /**
  * Review sessions: how the visual-review overlay on a client's SITE (another origin) talks to the Portal without ever holding the
  * client's real sign-in token. A signed-in client mints a short-lived opaque token for ONE tenant + ONE site + ONE site origin.
- *  - Only a SHA-256 hash is stored (`reviewSessions/{hash}`), never the token.
+ *  - The link the client opens carries only a CODE: valid for two minutes, exchanged once (`reviewCodes/{hash}`) for the session token.
+ *    A link that was copied, logged or kept in history is worthless after that. Signing out of the Portal ends every code and session of the user.
+ *  - Only SHA-256 hashes are stored (`reviewSessions/{hash}`), never a code or a token.
  *  - The token works only on that site's feedback routes, and never on approval or on minting another session (see `inReviewScope`).
  *  - It is bound to the site origin: a request from any other browser origin is refused.
  *  - Authority is re-read on every request from the member record of the user who minted it (disabled / removed = dead at once).
  */
 export const REVIEW_TOKEN_PREFIX = "plr_";
+export const REVIEW_CODE_PREFIX = "plx_";
+export const REVIEW_CODE_TTL_MS = 2 * 60 * 1000;
 export const REVIEW_TTL_MS = 60 * 60 * 1000;
 /**
  * New tokens look like plr_<tenantId>.<siteId>.<secret>. The first two parts are a ROUTING HINT only: they tell the overlay on the client's site which
@@ -27,14 +31,52 @@ const sessions = () => db.collection("reviewSessions");
 
 const mintInput = z.object({ origin: z.string().max(200) }).strict();
 
+const codes = () => db.collection("reviewCodes");
+const secret = (prefix: string, tenantId: string, siteId: string) => `${prefix}${tenantId}.${siteId}.${randomBytes(32).toString("base64url")}`;
+
+/** Signed-in client: a one-time code for one registered site origin. */
 export async function mintReviewSession(tenantId: string, siteId: string, p: Principal, body: unknown) {
   const { origin } = mintInput.parse(body);
   const allowed = (await db.doc(`tenants/${tenantId}/sites/${siteId}`).get()).data()?.allowedOrigins;
   if (!Array.isArray(allowed) || !allowed.includes(origin)) throw new ContentError(400, "ORIGIN_NOT_ALLOWED", "This site address is not registered for review");
-  const token = `${REVIEW_TOKEN_PREFIX}${tenantId}.${siteId}.${randomBytes(32).toString("base64url")}`;
-  const expiresAt = new Date(Date.now() + REVIEW_TTL_MS).toISOString();
-  await sessions().doc(hash(token)).set({ tenantId, siteId, uid: p.uid, origin, createdAt: new Date().toISOString(), expiresAt });
-  return { token, expiresAt };
+  const code = secret(REVIEW_CODE_PREFIX, tenantId, siteId);
+  const expiresAt = new Date(Date.now() + REVIEW_CODE_TTL_MS).toISOString();
+  await codes().doc(hash(code)).set({ tenantId, siteId, uid: p.uid, origin, createdAt: new Date().toISOString(), expiresAt });
+  return { code, expiresAt };
+}
+
+const exchangeInput = z.object({ code: z.string().max(200) }).strict();
+
+/** No sign-in: the code is the credential. One transaction consumes it, so two requests cannot both get a session. null = refused (no reason is given). */
+export async function exchangeReviewCode(tenantId: string, siteId: string, origin: string | undefined, body: unknown): Promise<{ token: string; expiresAt: string } | null> {
+  const parsed = exchangeInput.safeParse(body);
+  if (!parsed.success || !parsed.data.code.startsWith(REVIEW_CODE_PREFIX) || !origin) return null;
+  const ref = codes().doc(hash(parsed.data.code));
+  return db.runTransaction(async tx => {
+    const c = (await tx.get(ref)).data();
+    if (!c || c.tenantId !== tenantId || c.siteId !== siteId || c.origin !== origin) return null; // a wrong address does not use the code up
+    const m = (await tx.get(db.doc(`members/${c.uid}`))).data() as Member | undefined;
+    tx.delete(ref);
+    if (typeof c.expiresAt !== "string" || Date.parse(c.expiresAt) <= Date.now()) return null;
+    if (!m || m.role !== "client" || m.disabled || !m.tenantIds.includes(tenantId)) return null;
+    const token = secret(REVIEW_TOKEN_PREFIX, tenantId, siteId), expiresAt = new Date(Date.now() + REVIEW_TTL_MS).toISOString();
+    tx.set(sessions().doc(hash(token)), { tenantId, siteId, uid: c.uid, origin, createdAt: new Date().toISOString(), expiresAt });
+    return { token, expiresAt };
+  });
+}
+
+/** Sign-out and access removal: every unused code and every live session of this user stops working. */
+export async function revokeReviewSessions(uid: string): Promise<{ revoked: number }> {
+  let revoked = 0;
+  for (const col of [codes(), sessions()]) {
+    for (;;) {
+      const page = await col.where("uid", "==", uid).limit(400).get();
+      if (page.empty) break;
+      const batch = db.batch(); page.docs.forEach(d => batch.delete(d.ref)); await batch.commit();
+      revoked += page.size;
+    }
+  }
+  return { revoked };
 }
 
 /** A review token may only reach the feedback routes of its own site, minus approval, minting and staff-only routes (which its role refuses anyway). */
