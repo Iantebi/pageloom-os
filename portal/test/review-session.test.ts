@@ -233,7 +233,7 @@ describe("the overlay files", () => {
     for (const bad of [/innerHTML/, /outerHTML/, /insertAdjacentHTML/, /document\.write/, /\beval\s*\(/, /new Function/, /\.cookie/]) expect(src).not.toMatch(bad);
     // persistent storage holds unsent note text only: the loader (which handles the token) never touches it, the overlay only under its notes key
     expect(await (await fetch(`${api.base}/feedback/loader.js`)).text()).not.toMatch(/localStorage/);
-    const uses = (await (await fetch(`${api.base}/feedback/overlay.js`)).text()).match(/localStorage\.\w+\(\w*/g) ?? [];
+    const uses = (await (await fetch(`${api.base}/feedback/overlay.js`)).text()).match(/localStorage\.(?!length\b|key\b)\w+\(\w*/g) ?? []; // key() and length only find this site's own drafts
     expect(uses.length).toBeGreaterThan(0); for (const u of uses) expect(u).toMatch(/\(PKEY$/);
   });
 });

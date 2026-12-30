@@ -137,6 +137,33 @@ try {
   await other.offline(false);
   await until(async () => (await withText("kept after remote delete")).length === 1, "unsent text of a deleted note", 20000);
   ok(true, "deleted elsewhere while edited offline: the unsent text is kept as a new note");
+  // a third tab must not take over the draft of a tab that is still open
+  await other.offline(true); await other.pick("#about p"); await other.type("still being written"); await sleep(1500); // no editor was open: the remote deletion closed it
+  const third = await openReview(); await sleep(6000);
+  ok((await withText("still being written")).length === 0, "another open tab's draft is left to that tab");
+  await other.offline(false);
+  await until(async () => (await withText("still being written")).length === 1, "owner tab sends its draft", 20000);
+  await sleep(6000);
+  ok((await withText("still being written")).length === 1, "the draft arrives once");
+
+  // deleted while a save of the same note is on its way
+  if (await third.js("!!document.querySelector('[data-pl-overlay]').shadowRoot.querySelector('textarea')")) await third.press("סגירה");
+  await third.pick("footer"); await third.type("in flight"); await until(async () => (await withText("in flight")).length === 1, "note saved");
+  let held = null;
+  listeners.push(m => { if (m.method === "Fetch.requestPaused" && m.sessionId === third.s) { if (m.params.request.method === "PUT" && !held) held = m.params.requestId; else send("Fetch.continueRequest", { requestId: m.params.requestId }, third.s).catch(() => {}); } });
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*/rounds/1/items/*", requestStage: "Request" }] }, third.s);
+  await third.type("in flight, edited"); await until(async () => held, "save held"); await third.press("מחיקה"); await sleep(2000);
+  await send("Fetch.continueRequest", { requestId: held }, third.s); await sleep(6000);
+  ok((await withText("in flight")).length === 0, "delete during a save: the note is not recreated");
+  await send("Fetch.disable", {}, third.s);
+
+  // a file the scanner refuses is not sent again and again
+  const before = (await third.js("performance.getEntriesByType('resource').filter(e=>/\\/attachments$/.test(e.name)).length"));
+  await third.pick("#about h2"); await third.type("with a broken image");
+  await third.js(`(()=>{const f=new File([new Uint8Array([1,2,3,4])],'bad.png',{type:'image/png'});const d=new DataTransfer();d.items.add(f);const i=document.querySelector('[data-pl-overlay]').shadowRoot.querySelector('input[type=file]');i.files=d.files;i.dispatchEvent(new Event('change'))})()`);
+  await sleep(14000);
+  const tries = (await third.js("performance.getEntriesByType('resource').filter(e=>/\\/attachments$/.test(e.name)).length")) - before;
+  ok(tries === 1, `a refused file is tried once (tries: ${tries})`);
   ok(await roundStatus() === "open", "nothing was submitted by any of this");
   await closeBrowser();
 } catch (e) { console.log("FAIL  " + e.message); failed++; if (current) console.log("DEBUG: " + await current.debug().catch(() => "?"), "PANEL: " + await current.text().catch(() => "?"), "PENDING: " + await current.js("JSON.stringify(localStorage)").catch(() => "?"), "SERVER: " + JSON.stringify((await notes()).map(n => [n.comment, n.revision]))); proc?.kill(); }

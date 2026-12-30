@@ -214,13 +214,18 @@ export async function updateItem(t: string, s: string, n: number, itemId: unknow
   });
 }
 
+const MAX_UNKNOWN_DELETES = 200; // ids that never arrived: enough for real lost answers, bounded against misuse
 export async function deleteItem(t: string, s: string, n: number, itemId: unknown) {
   const id = parseItemId(itemId);
   const out = await txn(async tx => {
     const round = await openRoundOrThrow(tx, t, s, n);
     const ref = roundRef(t, s, n).collection("items").doc(id);
     // not there (yet): remember it all the same, so a create still on its way is refused
-    if (!(await tx.get(ref)).exists) { tx.set(roundRef(t, s, n).collection("deleted").doc(id), { at: now() }); return null; }
+    if (!(await tx.get(ref)).exists) {
+      const seen = (round as Round & { unknownDeletes?: number }).unknownDeletes ?? 0;
+      if (seen < MAX_UNKNOWN_DELETES) { tx.set(roundRef(t, s, n).collection("deleted").doc(id), { at: now() }); tx.update(roundRef(t, s, n), { unknownDeletes: seen + 1 }); }
+      return null;
+    }
     tx.delete(ref);
     tx.set(roundRef(t, s, n).collection("deleted").doc(id), { at: now() });
     tx.update(roundRef(t, s, n), { itemCount: round.itemCount - 1 });
