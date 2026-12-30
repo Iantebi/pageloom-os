@@ -162,6 +162,13 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: Privacy scan (no credentials or personal addresses in tracked portal files)
+        run: node scripts/privacy-scan.mjs
+
+      # Shipped dependencies only; development tools are reviewed separately.
+      - name: Dependency audit (shipped dependencies)
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Typecheck
         run: npm run typecheck
 
