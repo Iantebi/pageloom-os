@@ -25,4 +25,4 @@ jobs:
         with:
           node-version: "22"
       - name: Check
-        run: node portal/scripts/health-check.mjs --portal https://pageloom-portal-pilot.web.app
+        run: node portal/scripts/health-check.mjs --portal https://portal.pageloom.co.il
