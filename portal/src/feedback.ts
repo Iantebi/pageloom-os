@@ -183,7 +183,8 @@ export async function createItem(t: string, s: string, n: number, p: Principal, 
     const round = await openRoundOrThrow(tx, t, s, n);
     if (clientId) {
       const have = (await tx.get(roundRef(t, s, n).collection("items").doc(clientId))).data();
-      if (have) return { id: clientId, ...have };
+      if (have) return { id: clientId, ...have, replayed: true };
+      if ((await tx.get(roundRef(t, s, n).collection("deleted").doc(clientId))).exists) throw new ContentError(409, "ITEM_DELETED", "This note was deleted"); // a late retry must not bring it back
     }
     if (round.itemCount >= FEEDBACK_LIMITS.maxItemsPerRound) throw new ContentError(409, "ITEM_LIMIT", "Too many items in this round");
     await checkAttachments(tx, t, s, input.attachments);
@@ -220,6 +221,7 @@ export async function deleteItem(t: string, s: string, n: number, itemId: unknow
     const ref = roundRef(t, s, n).collection("items").doc(id);
     if (!(await tx.get(ref)).exists) throw notFound();
     tx.delete(ref);
+    tx.set(roundRef(t, s, n).collection("deleted").doc(id), { at: now() });
     tx.update(roundRef(t, s, n), { itemCount: round.itemCount - 1 });
     return { id, deleted: true };
   });

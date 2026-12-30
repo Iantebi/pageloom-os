@@ -19,7 +19,7 @@
     submit: "שליחת הסבב לצוות", confirm: "לאחר השליחה לא ניתן לערוך את הסבב. לשלוח?", confirmTitle: "שליחת הסבב לצוות", confirmYes: "שליחה", confirmNo: "חזרה לעריכה", sent: "הסבב נשלח. אין אפשרות לערוך אותו יותר.", locked: "הסבב ננעל",
     waiting: "ממתין לפתיחת הסבב הבא", noRound: "אין כרגע סבב פתוח", err: "משהו השתנה, נסו שוב", conflict: "ההערה עודכנה במקום אחר. נטענה הגרסה העדכנית.",
     session: "פג תוקף הקישור. חזרו אל הפורטל ופתחו אותו מחדש.", notfound: "לא נמצא בעמוד זה", page: "עמוד", uploading: "מעלה…", badImg: "התמונה לא התקבלה", empty: "אי אפשר לשלוח סבב ריק", ok: "בוצע", pickNone: "לא נמצא רכיב לבחירה כאן. לחצו על טקסט, תמונה או כפתור.",
-    collapse: "קיפול", expand: "הרחבה", image: "תמונה", imgType: "אפשר להעלות רק תמונה (JPG, PNG או WebP).", imgBig: "התמונה גדולה מדי (עד 5MB).", imgQuota: "הגעתם למכסת התמונות. מחקו תמונה ונסו שוב.", imgNet: "ההעלאה נחסמה או נכשלה. בדקו את החיבור ונסו שוב; אם זה חוזר, פנו לצוות."
+    collapse: "קיפול", expand: "הרחבה", image: "תמונה", imgType: "אפשר להעלות רק תמונה (JPG, PNG או WebP).", imgWait: "התמונה עדיין לא עלתה. היא תישלח כשהחיבור יחזור; אל תסגרו את הדף.", dropped: "הסבב כבר נסגר ולא כל ההערות נשלחו. זה הטקסט שלא נשלח: ", imgBig: "התמונה גדולה מדי (עד 5MB).", imgQuota: "הגעתם למכסת התמונות. מחקו תמונה ונסו שוב.", imgNet: "ההעלאה נחסמה או נכשלה. בדקו את החיבור ונסו שוב; אם זה חוזר, פנו לצוות."
   }, LE = {
     review: "Feedback mode", exit: "Leave feedback mode", round: "Round", of: "of", items: "Notes", none: "No notes yet. Click a heading, text, image or button on the site.",
     pick: "Click an element on the site to add a note", type: "Request type", replace: "Replace", add: "Add", remove: "Remove", correct: "Correct",
@@ -27,7 +27,7 @@
     submit: "Send this round to the team", confirm: "After sending, this round can no longer be edited. Send it?", confirmTitle: "Send this round to the team", confirmYes: "Send", confirmNo: "Back to editing", sent: "Round sent. It can no longer be edited.", locked: "Round locked",
     waiting: "Waiting for the next round to open", noRound: "No round is open right now", err: "Something changed, please try again", conflict: "This note was changed elsewhere. The latest version was loaded.",
     session: "This link has expired. Go back to the portal and open it again.", notfound: "Not found on this page", page: "Page", uploading: "Uploading…", badImg: "The image was not accepted", empty: "A round cannot be empty", ok: "Done", pickNone: "Nothing selectable here. Click text, an image or a button.",
-    collapse: "Collapse", expand: "Expand", image: "Image", imgType: "Only images can be uploaded (JPG, PNG or WebP).", imgBig: "The image is too large (up to 5MB).", imgQuota: "Image quota reached. Delete an image and try again.", imgNet: "The upload was blocked or failed. Check your connection and try again; if it repeats, contact the team."
+    collapse: "Collapse", expand: "Expand", image: "Image", imgType: "Only images can be uploaded (JPG, PNG or WebP).", imgWait: "The image has not uploaded yet. It will be sent when you are back online; keep this page open.", dropped: "The round has closed and not every note was sent. Unsent text: ", imgBig: "The image is too large (up to 5MB).", imgQuota: "Image quota reached. Delete an image and try again.", imgNet: "The upload was blocked or failed. Check your connection and try again; if it repeats, contact the team."
   };
   /* Language follows the page and can change while the overlay is open (language switch on the site). */
   var he = false, L = LE;
@@ -206,6 +206,7 @@
     [type, comment, repl].forEach(function (f) { f.disabled = ro; });
     var st = el("div", { class: "st", role: "status", "aria-live": "polite", text: saveState });
     var replLabel = el("label", {}, [L.repl, repl]); replLabel.hidden = it.type === "remove";
+    if (waiting.some(function (w) { return w.it === it; })) st.textContent = L.imgWait;
     function changed() { replLabel.hidden = type.value === "remove"; it.type = type.value; it.comment = comment.value; it.replacementText = repl.value; schedule(it, st); }
     type.addEventListener("change", changed); comment.addEventListener("input", changed); repl.addEventListener("input", changed);
     var thumbs = el("div", { class: "th" });
@@ -224,13 +225,17 @@
       if (!/^image\//.test(f.type)) { st.textContent = L.imgType; file.value = ""; return; }
       if (f.size > 5 * 1024 * 1024) { st.textContent = L.imgBig; file.value = ""; return; }
       st.textContent = L.uploading;
-      upload(f).then(function (id) { it.attachments = (it.attachments || []).concat(id); drawThumbs(); schedule(it, st, true); }).catch(function (e) { var c = e && e.code; st.textContent = c === "TOO_LARGE" ? L.imgBig : c === "QUOTA_EXCEEDED" || c === "TOO_MANY_OPEN_UPLOADS" ? L.imgQuota : c === "NETWORK" || c === "UPLOAD" ? L.imgNet : L.badImg; }).then(function () { file.value = ""; });
+      upload(f).then(function (id) { it.attachments = (it.attachments || []).concat(id); drawThumbs(); schedule(it, st, true); }).catch(function (e) {
+        var c = e && e.code;
+        if (offline(c)) { waiting.push({ it: it, f: f }); st.textContent = L.imgWait; return; }
+        st.textContent = c === "TOO_LARGE" ? L.imgBig : c === "QUOTA_EXCEEDED" || c === "TOO_MANY_OPEN_UPLOADS" ? L.imgQuota : L.badImg;
+      }).then(function () { file.value = ""; });
     });
     var add = el("button", { class: "b", type: "button", text: L.addImg, onclick: function () { file.click(); } }); add.disabled = ro || (it.attachments || []).length >= 5;
     var del = el("button", { class: "b d", type: "button", text: L.del, onclick: function () {
-      it.gone = true; clearTimeout(timers[it.k]); sel = null; // a note still waiting to be saved, or being saved, must not come back
-      if (!it.id) { if (it.k) forget(it.k); items = items.filter(function (x) { return x !== it; }); return render(); }
-      remove(it);
+      waiting = waiting.filter(function (w) { return w.it !== it; }); it.gone = true; clearTimeout(timers[it.k]); sel = null; // a note still waiting to be saved, or being saved, must not come back
+      if (!it.id) { if (it.k) forget(it.k); items = items.filter(function (x) { return x !== it; }); if (it.busy) removals.push(it.busy); return render(); }
+      removals.push(remove(it));
     } }); del.disabled = ro;
     var back = el("button", { class: "b", type: "button", text: L.close, onclick: function () { flushNow(it).then(function () { sel = null; render(); }); } });
     wrap.appendChild(el("div", { class: "row" }, [el("span", { class: "n", text: String(it.number) }), el("small", { text: lbl(it.locator).slice(0, 80) })]));
@@ -239,18 +244,20 @@
   }
 
   /* ---------- autosave: every edit is saved to the server as a draft item; the revision check stops two tabs overwriting each other ---------- */
+  function clean(s) { return String(s || "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim(); }
   function body(it) {
-    var b = { type: it.type, locator: it.locator, comment: it.comment || "", attachments: it.attachments || [] };
-    if (it.type !== "remove" && it.replacementText) b.replacementText = it.replacementText;
+    var b = { type: it.type, locator: it.locator, comment: clean(it.comment), attachments: it.attachments || [] };
+    if (it.type !== "remove" && clean(it.replacementText)) b.replacementText = clean(it.replacementText);
     return b;
   }
-  /* Unsent edits are also kept in this tab's storage, written on every keystroke and removed only when the server has confirmed them, so a
-   * network drop or a refresh loses nothing. They are sent again on reconnect and on a timer; closing the tab while some are unsent asks first. */
+  /* Unsent edits are also kept in this browser's storage for this site (text and image references only, never a token; a week at most), written on every keystroke and removed only when the server has confirmed them, so a
+   * network drop, a refresh or a closed browser loses nothing. They are sent again on reconnect and on a timer; closing the tab while some are unsent asks first. */
   var PKEY = "plfb:" + T + ":" + SITE;
-  function pending() { try { return JSON.parse(sessionStorage.getItem(PKEY)) || {}; } catch (x) { return {}; } }
-  function keep(p) { try { if (Object.keys(p).length) sessionStorage.setItem(PKEY, JSON.stringify(p)); else sessionStorage.removeItem(PKEY); } catch (x) { /* storage blocked: server autosave still applies */ } }
+  var KEEP_MS = 7 * 24 * 3600 * 1000;
+  function pending() { try { var p = JSON.parse(localStorage.getItem(PKEY)) || {}; Object.keys(p).forEach(function (k) { if (!(Date.now() - p[k].at < KEEP_MS)) delete p[k]; }); return p; } catch (x) { return {}; } }
+  function keep(p) { try { if (Object.keys(p).length) localStorage.setItem(PKEY, JSON.stringify(p)); else localStorage.removeItem(PKEY); } catch (x) { /* storage blocked: server autosave still applies */ } }
   function forget(k) { var p = pending(); delete p[k]; keep(p); }
-  function hasContent(it) { return !!(it.comment || it.replacementText || it.type === "remove" || (it.attachments || []).length); }
+  function hasContent(it) { return !!(clean(it.comment) || clean(it.replacementText) || it.type === "remove" || (it.attachments || []).length); }
   function canon(v) { return JSON.stringify(v, function (k, x) { return x && typeof x === "object" && !Array.isArray(x) ? Object.keys(x).sort().reduce(function (o, n) { o[n] = x[n]; return o; }, {}) : x; }); }
   function same(a, b) { return canon(body(a)) === canon(body(b)); }
   function uuid() { return "10000000-1000-4000-8000-100000000000".replace(/[018]/g, function (c) { return (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16); }); }
@@ -261,7 +268,7 @@
     it.k = it.k || it.id || "new-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     if (!it.id && items.indexOf(it) < 0) items.push(it); // listed at once, so it stays visible and is retried even if the server is unreachable
     if (!it.id) it.cid = it.cid || uuid();
-    var p = pending(), b = body(it); b.id = it.id || null; b.cid = it.cid; b.sent = it.sent; b.n = roundNo; b.revision = it.revision; p[it.k] = b; keep(p);
+    var p = pending(), b = body(it); b.id = it.id || null; b.cid = it.cid; b.first = it.first; b.at = Date.now(); b.sent = it.sent; b.n = roundNo; b.revision = it.revision; p[it.k] = b; keep(p);
   }
   function show(text, st) { saveState = text; if (st) st.textContent = text; }
   function schedule(it, st, now) { stash(it); show(L.saving, st); clearTimeout(timers[it.k]); timers[it.k] = setTimeout(function () { flushNow(it, st); }, now ? 0 : 700); }
@@ -273,33 +280,44 @@
     if (!it.id && !hasContent(it)) { if (it.k) { forget(it.k); items = items.filter(function (x) { return x !== it; }); } show("", st); return Promise.resolve(true); } // the server refuses empty notes
     var sent = canon(body(it));
     if (it.id && sent === it.saved) { if (it.k) forget(it.k); return Promise.resolve(true); }
-    it.sent = sent; stash(it);
+    it.sent = sent; if (!it.id) it.first = it.first || sent; stash(it);
     var b = body(it);
     if (it.id) b.expectedRevision = it.revision; else b.clientId = it.cid;
     var isNew = !it.id;
     it.busy = call(it.id ? "PUT" : "POST", BASE + "/rounds/" + roundNo + "/items" + (it.id ? "/" + it.id : ""), b).then(function (r) {
       if (!it.id) { it.id = r.id; it.number = r.number; if (items.indexOf(it) < 0) items.push(it); }
-      it.revision = r.revision; it.saved = canon(body(r)); it.busy = null;
-      if (it.gone) return isNew ? remove(it).then(function () { return true; }) : true; // an existing note was already deleted by the button
+      it.revision = r.revision; it.saved = r.replayed ? canon(body(r)) : sent; it.busy = null;
+      if (it.gone) return isNew ? remove(it) : true; // an existing note was already deleted by the button
+      // an earlier create had arrived and the note was changed elsewhere since: keep both
+      if (r.replayed && r.revision !== 1 && canon(body(it)) !== it.saved) return keepBoth(it);
       if (canon(body(it)) === it.saved) { forget(it.k); show(L.save, st); return true; }
-      stash(it); return flushNow(it, st); // typed while the request was on its way, or an earlier create had already arrived
+      stash(it); return flushNow(it, st); // typed while the request was on its way
     }).catch(function (e) {
       it.busy = null;
+      if (e.code === "ITEM_DELETED") { // deleted elsewhere: an unchanged note goes, newer text is kept as a note of its own
+        if (canon(body(it)) !== it.first) return keepBoth(it);
+        forget(it.k); items = items.filter(function (x) { return x !== it; }); sel = null; flash = L.conflict; render(); return false;
+      }
       // false: a round is never submitted right after a conflict; reload() decides what to keep (see recover) and the reviewer sees it first
       if (e.code === "REVISION_CONFLICT") { return reload().then(function () { sel = null; render(); return false; }); }
       show(e.code === "ROUND_LOCKED" ? L.locked : L.offline, st); return false;
     });
     return it.busy;
   }
+  var removals = []; // deletions still on their way; a round is not submitted before they are done
   function remove(it) {
-    return call("DELETE", BASE + "/rounds/" + roundNo + "/items/" + it.id).then(function () { if (it.k) forget(it.k); items = items.filter(function (x) { return x.id !== it.id; }); render(); }).catch(function () { it.gone = false; flash = L.err; render(); });
+    return call("DELETE", BASE + "/rounds/" + roundNo + "/items/" + it.id).then(function () { if (it.k) forget(it.k); items = items.filter(function (x) { return x.id !== it.id; }); render(); return true; })
+      .catch(function () { it.gone = false; if (items.indexOf(it) < 0) items.push(it); flash = L.err; render(); return false; });
   }
+  function keepBoth(it) { var c = fork(it); sel = null; return flushNow(c).then(function () { render(); return false; }); }
   /* After the server's list is loaded: bring back whatever it never confirmed. */
   function recover() {
     var p = pending(), back = [];
     Object.keys(p).forEach(function (k) {
       var d = p[k];
-      if (d.n !== roundNo || !open()) { if (d.n < roundNo) forget(k); return; }
+      // a round that closed meanwhile cannot take the text any more: show it once instead of dropping it quietly
+      if (d.n < roundNo || (d.n === roundNo && !open())) { if (d.comment || d.replacementText) flash = L.dropped + [d.comment, d.replacementText].filter(Boolean).join(" / "); return forget(k); }
+      if (d.n !== roundNo) return;
       var it = null;
       // only an identity match: the note's own id, or the id this tab chose for a create whose answer was lost
       for (var i = 0; i < items.length; i++) { var x = items[i]; if (x.id === (d.id || d.cid) || x.k === k) { it = x; break; } }
@@ -307,21 +325,33 @@
       if (d.id && !it) return forget(k); // deleted elsewhere
       // a newer revision is ours when it holds exactly what this tab sent last (the answer was lost); anything else was written elsewhere
       var elsewhere = !!(it && it.id && it.revision !== (d.id ? d.revision : 1) && canon(body(it)) !== d.sent);
-      if (!it) { it = { id: null, number: "•", locator: d.locator, revision: 0, cid: d.cid }; items.push(it); }
+      // written elsewhere: the server's note stays as it is, this tab's text goes into a new one
+      if (elsewhere) return back.push(fork({ k: k, type: d.type, locator: d.locator, comment: d.comment, replacementText: d.replacementText || "", attachments: d.attachments || [] }));
+      if (!it) { it = { id: null, number: "•", locator: d.locator, revision: 0, cid: d.cid, first: d.first }; items.push(it); }
       it.type = d.type; it.comment = d.comment; it.replacementText = d.replacementText || ""; it.attachments = d.attachments || []; it.k = k; it.sent = d.sent;
-      back.push(elsewhere ? fork(it) : it);
+      back.push(it);
     });
     return Promise.all(back.map(function (it) { return flushNow(it); }));
   }
   function retry() {
+    if (!dead) sendWaiting();
     if (dead || !open() || !Object.keys(pending()).length) return;
     Promise.all(items.filter(function (it) { return it.k && pending()[it.k] && !it.busy; }).map(function (it) { return flushNow(it); })).then(function (r) {
       if (r.length && !Object.keys(pending()).length) { saveState = L.save; if (flash === L.unsent) flash = ""; if (!sel) render(); else { var st = root.querySelector("[role=status]"); if (st) st.textContent = L.save; } }
     });
   }
   window.addEventListener("online", retry);
-  window.addEventListener("beforeunload", function (e) { if (Object.keys(pending()).length) { e.preventDefault(); e.returnValue = ""; } });
+  window.addEventListener("beforeunload", function (e) { if (waiting.length || Object.keys(pending()).length) { e.preventDefault(); e.returnValue = ""; } });
   setInterval(retry, 5000);
+  var waiting = [], sending = false; // images not uploaded yet, kept in memory until they are
+  function offline(c) { return c === "NETWORK" || c === "UPLOAD" || !navigator.onLine; }
+  function sendWaiting() {
+    if (sending || !waiting.length || !open()) return;
+    var w = waiting[0]; sending = true;
+    upload(w.f).then(function (id) { waiting = waiting.filter(function (x) { return x !== w; }); w.it.attachments = (w.it.attachments || []).concat(id); schedule(w.it, null, true); render(); })
+      .catch(function (e) { if (!offline(e && e.code)) { waiting = waiting.filter(function (x) { return x !== w; }); flash = L.badImg; render(); } })
+      .then(function () { sending = false; });
+  }
   function upload(f) {
     return call("POST", BASE + "/attachments", { size: f.size }).then(function (init) {
       var put = init.upload ? fetch(init.upload.url, { method: init.upload.method || "PUT", headers: init.upload.headers, body: f, cache: "no-store", credentials: "omit" }).then(function (r) { if (!r.ok) { var u = new Error("UPLOAD"); u.code = "UPLOAD"; throw u; } }, function () { var n = new Error("NETWORK"); n.code = "NETWORK"; throw n; })
@@ -402,13 +432,15 @@
 
   /* ---------- rounds ---------- */
   function submit() {
+    if (waiting.length) { flash = L.imgWait; return render(); }
     if (!items.length) { flash = L.empty; return render(); }
     confirming = true; confirmFocus = true; render();
   }
   function doSubmit() {
     confirming = false; render();
     if (!items.length) { flash = L.empty; return render(); }
-    Promise.all(items.map(function (it) { return flushNow(it); })).then(function (saved) {
+    var deleting = removals; removals = [];
+    Promise.all(deleting.concat(items.map(function (it) { return flushNow(it); }))).then(function (saved) {
       if (saved.indexOf(false) >= 0) { var u = new Error("UNSENT"); u.code = "UNSENT"; throw u; } // never submit a round that is missing the client's latest text
       return call("POST", BASE + "/rounds/" + roundNo + "/submit"); })
       .then(function () { flash = L.sent; sel = null; return reload(); }).then(render).catch(function (e) { flash = e.code === "EMPTY_ROUND" ? L.empty : e.code === "UNSENT" ? L.unsent : L.err; render(); });

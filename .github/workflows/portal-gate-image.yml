@@ -40,4 +40,5 @@ jobs:
           ! grep -q synthetic-copy-marker body.html
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/.site-identity.json)" = 401
           test "$(docker exec gate id -u)" != 0
-          ! timeout 60 docker run --rm "${env[@]}" -e TENANT_ID=someone-else review-gate:ci
+          if out=$(timeout 60 docker run --rm "${env[@]}" -e TENANT_ID=someone-else review-gate:ci 2>&1); then echo "the gate started for the wrong client"; exit 1; fi
+          echo "$out" | grep -q "site identity mismatch"

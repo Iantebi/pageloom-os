@@ -29,6 +29,19 @@ export const reviewHint = (token: string): { tenantId: string; siteId: string } 
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 const sessions = () => db.collection("reviewSessions");
 
+// `ttlAt` is the field a Firestore TTL policy deletes by (a real timestamp, unlike the ISO strings the checks read).
+const ttlAt = (iso: string, graceMs = 60 * 60 * 1000) => new Date(Date.parse(iso) + graceMs);
+/** Expired codes and sessions of this user are removed whenever they ask for a new link. Housekeeping only: a failure never blocks the link. */
+async function sweepExpired(uid: string) {
+  try {
+    for (const col of [codes(), sessions()]) {
+      const old = (await col.where("uid", "==", uid).limit(400).get()).docs.filter(d => !(Date.parse(d.data().expiresAt) > Date.now()));
+      if (!old.length) continue;
+      const batch = db.batch(); old.forEach(d => batch.delete(d.ref)); await batch.commit();
+    }
+  } catch (e) { console.warn(JSON.stringify({ severity: "WARNING", event: "review.sweep_failed", message: (e as Error).message })); }
+}
+
 const mintInput = z.object({ origin: z.string().max(200) }).strict();
 
 const codes = () => db.collection("reviewCodes");
@@ -45,7 +58,8 @@ export async function mintReviewSession(tenantId: string, siteId: string, p: Pri
   if (!Array.isArray(allowed) || !allowed.includes(origin)) throw new ContentError(400, "ORIGIN_NOT_ALLOWED", "This site address is not registered for review");
   const code = secret(REVIEW_CODE_PREFIX, tenantId, siteId);
   const expiresAt = new Date(Date.now() + REVIEW_CODE_TTL_MS).toISOString();
-  await codes().doc(hash(code)).set({ tenantId, siteId, uid: p.uid, origin, createdAt: new Date().toISOString(), expiresAt });
+  await sweepExpired(p.uid);
+  await codes().doc(hash(code)).set({ tenantId, siteId, uid: p.uid, origin, createdAt: new Date().toISOString(), expiresAt, ttlAt: ttlAt(expiresAt) });
   return { code, expiresAt };
 }
 
@@ -66,14 +80,15 @@ export async function exchangeReviewCode(tenantId: string, siteId: string, origi
     if (typeof c.expiresAt !== "string" || Date.parse(c.expiresAt) <= Date.now()) return null;
     if (!m || m.role !== "client" || m.disabled || !m.tenantIds.includes(tenantId)) return null;
     const token = secret(REVIEW_TOKEN_PREFIX, tenantId, siteId), expiresAt = new Date(Date.now() + REVIEW_TTL_MS).toISOString();
-    tx.set(sessions().doc(hash(token)), { tenantId, siteId, uid: c.uid, origin, createdAt: new Date().toISOString(), expiresAt });
+    tx.set(sessions().doc(hash(token)), { tenantId, siteId, uid: c.uid, origin, createdAt: new Date().toISOString(), expiresAt, ttlAt: ttlAt(expiresAt) });
     return { token, expiresAt };
   });
 }
 
 /** Sign-out and access removal: every unused code and every live session of this user stops working. */
 export async function revokeReviewSessions(uid: string): Promise<{ revoked: number }> {
-  await revocation(uid).set({ at: new Date().toISOString() });
+  const at = new Date().toISOString();
+  await revocation(uid).set({ at, ttlAt: ttlAt(at, 24 * 60 * 60 * 1000) }); // kept well past the longest session it has to shut
   let count = 0;
   for (const col of [codes(), sessions()]) {
     for (;;) {

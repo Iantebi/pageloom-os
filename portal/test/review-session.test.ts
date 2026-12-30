@@ -134,6 +134,25 @@ describe("what a review token can do", () => {
     expect((await exchange(late)).status).toBe(401);
     await db.doc(`reviewRevocations/${cA.uid}`).delete();
   });
+  it("a deleted note is not recreated by a late retry of its creation", async () => {
+    const body = { ...item, clientId: "99999999-2222-4333-8444-555555555555" };
+    expect((await as(`${FB("tA")}/rounds/1/items`, "POST", body)).body.data.replayed).toBeUndefined();
+    expect((await as(`${FB("tA")}/rounds/1/items`, "POST", body)).body.data.replayed).toBe(true);
+    expect((await as(`${FB("tA")}/rounds/1/items/${body.clientId}`, "DELETE")).status).toBe(200);
+    expect(code(await as(`${FB("tA")}/rounds/1/items`, "POST", body))).toBe("ITEM_DELETED");
+  });
+  it("expired codes and sessions are swept when the same user asks for a new link, and everything carries a TTL time", async () => {
+    const past = new Date(Date.now() - 1000).toISOString();
+    await db.doc("reviewSessions/old-mine").set({ uid: cA.uid, expiresAt: past });
+    await db.doc("reviewCodes/old-mine").set({ uid: cA.uid, expiresAt: past });
+    await db.doc("reviewSessions/old-other").set({ uid: cB.uid, expiresAt: past });
+    const t = (await session(cA)).token;
+    expect((await db.doc("reviewSessions/old-mine").get()).exists).toBe(false);
+    expect((await db.doc("reviewCodes/old-mine").get()).exists).toBe(false);
+    expect((await db.doc("reviewSessions/old-other").get()).exists).toBe(true);
+    for (const d of (await db.collection("reviewSessions").where("uid", "==", cA.uid).get()).docs) expect(d.data().ttlAt.toDate().getTime()).toBeGreaterThan(Date.parse(d.data().expiresAt));
+    expect((await as(FB("tA"), "GET", undefined, SITE, t)).status).toBe(200);
+  });
   it("is not a Firebase token and garbage prefixed tokens fail", async () => {
     expect((await as(FB("tA"), "GET", undefined, SITE, "plr_" + "A".repeat(43))).status).toBe(401);
     expect((await as(FB("tA"), "GET", undefined, SITE, "plr_")).status).toBe(401);
@@ -211,6 +230,10 @@ describe("the overlay files", () => {
   });
   it("write server and client text only with textContent (no innerHTML / eval anywhere)", async () => {
     const src = await (await fetch(`${api.base}/feedback/overlay.js`)).text() + await (await fetch(`${api.base}/feedback/loader.js`)).text();
-    for (const bad of [/innerHTML/, /outerHTML/, /insertAdjacentHTML/, /document\.write/, /\beval\s*\(/, /new Function/, /localStorage/, /\.cookie/]) expect(src).not.toMatch(bad);
+    for (const bad of [/innerHTML/, /outerHTML/, /insertAdjacentHTML/, /document\.write/, /\beval\s*\(/, /new Function/, /\.cookie/]) expect(src).not.toMatch(bad);
+    // persistent storage holds unsent note text only: the loader (which handles the token) never touches it, the overlay only under its notes key
+    expect(await (await fetch(`${api.base}/feedback/loader.js`)).text()).not.toMatch(/localStorage/);
+    const uses = (await (await fetch(`${api.base}/feedback/overlay.js`)).text()).match(/localStorage\.\w+\(\w*/g) ?? [];
+    expect(uses.length).toBeGreaterThan(0); for (const u of uses) expect(u).toMatch(/\(PKEY$/);
   });
 });

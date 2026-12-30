@@ -1,0 +1,43 @@
+name: Portal browser regression
+
+# Review notes must survive a lost connection, a closed browser and lost answers. Real headless Chrome, emulators, dummy data only.
+on:
+  pull_request:
+    branches: [main]
+    paths: ["portal/**", ".github/workflows/portal-browser.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  recovery:
+    name: Review recovery in a real browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: portal
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: portal/package-lock.json
+      - name: Set up Java (for the Firestore emulator)
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install
+        run: npm ci
+      - name: Build the client bundle
+        run: npm run build:client
+      - name: Browser recovery check
+        run: >
+          npx --no-install firebase emulators:exec --only auth,firestore,storage --project demo-pageloom-portal
+          "node test/browser/recovery-e2e.mjs"
