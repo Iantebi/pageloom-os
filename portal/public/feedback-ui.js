@@ -107,8 +107,11 @@ export function feedbackSection(ctx) {
         const b = h("button", { type: "button" }, T.start);
         b.addEventListener("click", async () => {
           b.disabled = true;
-          try { const r = await api("POST", `${base(t, s)}/review-session`, { origin }); const w = window.open(`${origin}/#pl-review=${r.code}`, "_blank", "noopener"); if (!w) say(T.err); }
-          catch (e) { fail(e); } finally { b.disabled = false; }
+          // the tab is opened inside the click itself: a phone browser blocks a tab opened after waiting for the server
+          const w = window.open("about:blank", "_blank");
+          if (w) w.opener = null;
+          try { const r = await api("POST", `${base(t, s)}/review-session`, { origin }), url = `${origin}/#pl-review=${r.code}`; if (w) w.location.replace(url); else window.location.assign(url); } // blocked anyway: go there in this tab
+          catch (e) { w?.close(); fail(e); } finally { b.disabled = false; }
         });
         body.append(b, h("p", { class: "help" }, T.startHelp));
       }
