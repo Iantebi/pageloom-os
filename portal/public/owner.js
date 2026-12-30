@@ -44,7 +44,26 @@ export function renderOwnerHome({ me, api, h, banner, main, say, onOpen, refresh
       h("div", { class: "row" },
         ...tn.sites.map(site => h("button", { type: "button", onclick: () => onOpen({ tenantId: tn.id, tenantName: tn.name, siteId: site }) }, tn.sites.length > 1 ? `${t("ownOpen")} — ${site}` : t("ownOpen"))),
         freeze, h("button", { type: "button", class: "ghost", disabled: !s.active, onclick: () => { inviteForm.hidden = !inviteForm.hidden; if (!inviteForm.hidden) mail.focus(); } }, t("ownNewInvite"))),
-      inviteForm, out);
+      inviteForm, invites(tn), out);
+  };
+
+  /** What actually happened to each link. "Sent" is only what the owner records: the portal sends nothing itself. */
+  const invites = tn => {
+    const list = h("div", { class: "help" }), when = v => (v ? new Date(v).toLocaleString(document.documentElement.lang === "he" ? "he-IL" : "en-GB") : "\u2014");
+    const load = async () => {
+      try {
+        const rows = await api("GET", `/api/tenants/${encodeURIComponent(tn.id)}/invitations`);
+        list.replaceChildren(...(rows.length ? rows.map(row) : [h("p", {}, t("invNone"))]));
+      } catch (ex) { if (ex.message !== "UNAUTH") list.replaceChildren(banner("error", errText(ex.code))); }
+    };
+    const row = i => {
+      const channel = h("select", { "aria-label": t("invChannel") }, ["whatsapp", "email", "sms", "in_person", "other"].map(c => h("option", { value: c }, t("ch_" + c))));
+      const mark = h("button", { type: "button", class: "ghost", onclick: async () => { mark.disabled = true; try { await api("POST", `/api/tenants/${encodeURIComponent(tn.id)}/invitations/${i.id}/sent`, { channel: channel.value }); await load(); } catch (ex) { mark.disabled = false; if (ex.message !== "UNAUTH") list.append(banner("error", errText(ex.code))); } } }, t("invMarkSent"));
+      return h("div", { class: "invite-row" }, h("div", { dir: "ltr" }, i.email),
+        h("div", {}, `${t("invCreated")}: ${when(i.createdAt)} \u00b7 ${t("invSent")}: ${i.sentAt ? when(i.sentAt) + " (" + t("ch_" + i.sentChannel) + ")" : t("invNotSent")} \u00b7 ${t("invOpened")}: ${when(i.openedAt)} \u00b7 ${t("invRegistered")}: ${when(i.acceptedAt)}`),
+        !i.sentAt && i.status === "pending" ? h("div", { class: "row" }, channel, mark) : null);
+    };
+    return h("details", { ontoggle: e => { if (e.target.open) load(); } }, h("summary", {}, t("invTitle")), list);
   };
 
   // New client

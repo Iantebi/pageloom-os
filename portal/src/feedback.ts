@@ -81,7 +81,7 @@ const approveInput = z.object({ confirm: z.literal(true), statementVersion: z.li
 const publishInput = z.object({ confirm: z.literal(true), statementVersion: z.literal(PUBLISH_STATEMENT_VERSION) }).strict();
 
 type RoundStatus = "open" | "submitted" | "in_progress" | "completed";
-interface Round { number: number; status: RoundStatus; siteVersion: string; scopeNote: string | null; openedBy: string; openedAt: string; nextNumber: number; itemCount: number; submittedAt?: string; submittedBy?: string; itemsHash?: string; completedAt?: string; completedBy?: string }
+interface Round { startedAt?: string; number: number; status: RoundStatus; siteVersion: string; scopeNote: string | null; openedBy: string; openedAt: string; nextNumber: number; itemCount: number; submittedAt?: string; submittedBy?: string; itemsHash?: string; completedAt?: string; completedBy?: string }
 interface FbSite { maxRounds: number; roundsOpened: number }
 
 /**
@@ -116,7 +116,7 @@ export function parseRound(raw: unknown): number {
 const parseItemId = (raw: unknown) => { const id = String(raw ?? ""); if (!/^[0-9a-f-]{36}$/.test(id)) throw notFound(); return id; };
 
 /** Summary of a round without any per-item data. */
-const summary = (r: Round) => ({ number: r.number, status: r.status, siteVersion: r.siteVersion, scopeNote: r.scopeNote, itemCount: r.itemCount, openedAt: r.openedAt, submittedAt: r.submittedAt ?? null, completedAt: r.completedAt ?? null });
+const summary = (r: Round) => ({ startedAt: r.startedAt ?? null,  number: r.number, status: r.status, siteVersion: r.siteVersion, scopeNote: r.scopeNote, itemCount: r.itemCount, openedAt: r.openedAt, submittedAt: r.submittedAt ?? null, completedAt: r.completedAt ?? null });
 
 export async function getFeedback(t: string, s: string, p?: Principal) {
   const origins = (await db.doc(`tenants/${t}/sites/${s}`).get()).data()?.allowedOrigins;
@@ -185,7 +185,8 @@ export async function createItem(t: string, s: string, n: number, p: Principal, 
     const id = randomUUID(), at = now();
     const item = { number: round.nextNumber, round: n, siteVersion: round.siteVersion, ...input, replacementText: input.replacementText ?? null, revision: 1, adminStatus: "new", adminNote: null, createdBy: p.uid, createdAt: at, updatedAt: at };
     tx.create(roundRef(t, s, n).collection("items").doc(id), item);
-    tx.update(roundRef(t, s, n), { nextNumber: round.nextNumber + 1, itemCount: round.itemCount + 1 });
+    tx.update(roundRef(t, s, n), { nextNumber: round.nextNumber + 1, itemCount: round.itemCount + 1, ...(round.startedAt ? {} : { startedAt: at }) }); // first note = the client started
+    if (!round.startedAt) console.log(JSON.stringify({ severity: "NOTICE", event: "feedback.round_started", tenantId: t, siteId: s, round: n, at }));
     return { id, ...item };
   });
 }

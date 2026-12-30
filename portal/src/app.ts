@@ -9,7 +9,7 @@ import { exportAccounts, restoreAccounts } from "./accounts.js";
 import { ensureNotRestoring, exportTenant, restoreTenant } from "./backup.js";
 import { guarded, makeAuthenticate, type Req } from "./http.js";
 import type { UploadSlots } from "./upload-url.js";
-import { claimInvitation, createInvitation } from "./invitations.js";
+import { claimInvitation, createInvitation, listInvitations, markInvitationOpened, markInvitationSent } from "./invitations.js";
 import { DEFAULT_LIMITS, rateLimit, type LimitName, type Limits } from "./rate-limit.js";
 import { provisionTenant } from "./tenants.js";
 import { onboardClient, TEMPLATES } from "./onboard.js";
@@ -66,12 +66,19 @@ export function createApp(deps: Partial<Deps> = {}) {
   registerStatic(app);
   if (deps.devLogin === true) { app.use("/dev/login", rateLimit("login", lim("login"), byIp)); registerDevLogin(app); }
 
+  // No sign-in exists yet when a link is first opened. Records a time only; the answer is always the same.
+  app.post("/api/invitations/opened", rateLimit("inviteOpenIp", lim("inviteClaim"), byIp), async (req, res) => {
+    try { await markInvitationOpened(req.body); } catch { /* tracking must never break the page */ }
+    res.status(204).end();
+  });
+
   // Invitation claim: identity only (a new user has no membership yet). Limited per IP and per user.
   app.post("/api/invitations/claim", makeAuthenticate({ verify, mfaMode }, false), rateLimit("inviteClaimIp", lim("inviteClaim"), byIp), rateLimit("inviteClaim", lim("inviteClaim"), byUid), async (req: Req, res: Response) => {
     const id = req.identity!;
     try {
       const r = await claimInvitation(id, req.body);
       await audit({ actorUid: id.uid, tenantId: r.tenantId, action: "invite.claim", outcome: "allowed" });
+      console.log(JSON.stringify({ severity: "NOTICE", event: "portal.invite_claimed", tenantId: r.tenantId, at: new Date().toISOString() })); // same log-alert channel as feedback; no e-mail or name
       res.json({ data: r });
     } catch (e) {
       await audit({ actorUid: id.uid, tenantId: null, action: "invite.claim", outcome: "denied" });
@@ -167,6 +174,8 @@ export function createApp(deps: Partial<Deps> = {}) {
     return { tenantId: o.tenantId, reused: o.reusedTenant, inviteToken: o.inviteToken, inviteExpiresAt: o.inviteExpiresAt };
   }, 201));
   app.post("/api/tenants/:tenantId/invitations", rateLimit("inviteCreate", lim("inviteCreate"), byUid), guarded("invite.create", (r, p, t) => createInvitation(t, p.uid, r.body), 201));
+  app.get("/api/tenants/:tenantId/invitations", guarded("invite.create", (_r, _p, t) => listInvitations(t)));
+  app.post("/api/tenants/:tenantId/invitations/:id/sent", guarded("invite.create", (r, p, t) => markInvitationSent(t, String(r.params.id), p.uid, r.body)));
   app.post("/api/tenants/:tenantId/freeze", guarded("tenant.freeze", async (r, _p, t) => { await db.doc(`tenants/${t}`).update({ editingDisabled: r.body?.disabled === true }); return { tenantId: t, editingDisabled: r.body?.disabled === true }; }));
   // Owner only: "prelaunch" = the client can only review the website (Feedback); "live" = Client Portal content management is available.
   app.post("/api/tenants/:tenantId/phase", guarded("tenant.phase", async (r, p, tn) => { const phase = r.body?.phase; if (phase !== "prelaunch" && phase !== "live") throw new ContentError(400, "BAD_PHASE", "phase must be prelaunch or live"); await db.doc(`tenants/${tn}`).update({ phase }); await audit({ actorUid: p.uid, tenantId: tn, action: "tenant.phase", outcome: "allowed", detail: { phase } }); return { tenantId: tn, phase }; }));

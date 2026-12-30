@@ -49,6 +49,7 @@ $("logout").addEventListener("click", async () => { await A.logout(); me = null;
 $("help").addEventListener("click", () => { if (isStaff() && !current) { ownerHelp = !ownerHelp; renderApp(); return; } localStorage.removeItem("tourDone"); renderApp(); }); // staff on the client list: show/hide its own help (the site tour only exists inside the editor)
 
 let inviteToken = surface === "client" ? loadInvite(location.search, localStorage) : null; // invitations belong to the client entrance only
+if (inviteToken && new URLSearchParams(location.search).get("invite") === inviteToken) fetch("/api/invitations/opened", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: inviteToken }), keepalive: true }).catch(() => {});
 if (surface === "client" && location.pathname === "/") history.replaceState(null, "", "/client"); // an old invitation link (/?invite=...) lands on the client entrance
 else if (inviteToken || location.search) history.replaceState(null, "", location.pathname); // keep the invitation token out of history and referrers
 let authView = inviteToken ? "signup" : "signin"; // one form at a time: an invited person starts on "create account", everyone else on "sign in"
