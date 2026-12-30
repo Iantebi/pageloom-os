@@ -48,7 +48,8 @@ async function openReview() {
   await until(() => js(`!!(document.querySelector('[data-pl-overlay]') && ${R}.querySelector('.panel'))`), "overlay");
   const tab = {
     s, js, targetId,
-    text: () => js(`${R}.textContent`),
+    text: () => js(`(${R}.querySelector(".panel")||${R}).textContent`),
+    debug: () => js(`JSON.stringify([navigator.onLine,(${R}.querySelector("[role=status]")||{}).textContent,(${R}.querySelector("textarea")||{}).value])`),
     async pick(selector) {
       const p = await js(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.left+Math.min(20,r.width/2),y:r.top+r.height/2}})()`);
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", clickCount: 1 }, s);
@@ -83,6 +84,12 @@ try {
   ok((await notes()).length === 1, "reconnect: text and image arrived, on the same single note");
 
   await tab.offline(true); await tab.pick('[data-pl-id="hero-cta"]'); await tab.type("beta written offline"); await sleep(1500);
+  ok((await withText("beta written offline")).length === 0, "offline: the new note has not reached the server");
+  // leave the page while still offline (closing it outright would end the network emulation first and let it send)
+  let warned = false;
+  listeners.push(m => { if (m.method === "Page.javascriptDialogOpening" && m.sessionId === tab.s) { warned = m.params.type === "beforeunload"; send("Page.handleJavaScriptDialog", { accept: true }, tab.s).catch(() => {}); } });
+  await send("Page.navigate", { url: "about:blank" }, tab.s); await sleep(800);
+  ok(warned, "leaving with unsent work asks the reviewer first");
   await closeBrowser(); ok((await withText("beta written offline")).length === 0, "browser closed while offline: nothing had reached the server");
   await startBrowser(); tab = await openReview();
   await until(async () => (await withText("beta written offline")).length === 1, "recovery after browser restart", 20000);
@@ -106,9 +113,33 @@ try {
   await tab.js(`(()=>{const b=[...document.querySelector('[data-pl-overlay]').shadowRoot.querySelectorAll('button.it')].find(b=>b.textContent.includes('gamma lost answer'));b.click()})()`);
   await tab.type("changed in this window"); await sleep(4000);
   ok((await withText("changed in another window")).length === 1 && (await withText("changed in this window")).length === 1, "conflict: both texts are kept");
+  // the create arrives, its answer is lost, and the reviewer deletes the note before any retry
+  drop = 1; await send("Fetch.enable", { patterns: [{ urlPattern: "*/rounds/1/items", requestStage: "Response" }] }, tab.s);
+  await tab.pick("footer"); await tab.type("lost then deleted");
+  await until(async () => drop <= 0, "answer dropped"); await sleep(300); await tab.press("מחיקה"); await sleep(7000);
+  ok((await withText("lost then deleted")).length === 0, "lost answer then delete: the note is gone on the server too");
+  await send("Fetch.disable", {}, tab.s);
+
+  // two tabs hold different unsent text for the same note; neither may erase the other
+  const other = await openReview();
+  const openNote = (t, text) => t.js(`(()=>{const b=[...document.querySelector('[data-pl-overlay]').shadowRoot.querySelectorAll('button.it')].find(b=>b.textContent.includes(${JSON.stringify(text)}));b.click()})()`);
+  await openNote(other, "beta written offline"); await openNote(tab, "beta written offline");
+  await other.offline(true); await other.type("beta from the second tab"); await sleep(1500);
+  await tab.type("beta from the first tab"); await until(async () => (await withText("beta from the first tab")).length === 1, "first tab saved");
+  await other.offline(false);
+  await until(async () => (await withText("beta from the second tab")).length === 1 && (await withText("beta from the first tab")).length === 1, "both kept", 20000);
+  ok(true, "two tabs: both texts of the same note are kept");
+
+  // edited offline while it was deleted elsewhere
+  await other.offline(true); await openNote(other, "beta from the second tab"); await other.type("kept after remote delete"); await sleep(1500);
+  const doomed = (await withText("beta from the second tab"))[0];
+  await call("DELETE", `${FB}/rounds/1/items/${doomed.id}`);
+  await other.offline(false);
+  await until(async () => (await withText("kept after remote delete")).length === 1, "unsent text of a deleted note", 20000);
+  ok(true, "deleted elsewhere while edited offline: the unsent text is kept as a new note");
   ok(await roundStatus() === "open", "nothing was submitted by any of this");
   await closeBrowser();
-} catch (e) { console.log("FAIL  " + e.message); failed++; if (current) console.log("PANEL: " + await current.text().catch(() => "?"), "PENDING: " + await current.js("JSON.stringify(localStorage)").catch(() => "?"), "SERVER: " + JSON.stringify((await notes()).map(n => [n.comment, n.revision]))); proc?.kill(); }
+} catch (e) { console.log("FAIL  " + e.message); failed++; if (current) console.log("DEBUG: " + await current.debug().catch(() => "?"), "PANEL: " + await current.text().catch(() => "?"), "PENDING: " + await current.js("JSON.stringify(localStorage)").catch(() => "?"), "SERVER: " + JSON.stringify((await notes()).map(n => [n.comment, n.revision]))); proc?.kill(); }
 finally { server.kill(); try { rmSync(profile, { recursive: true, force: true }); } catch { /* the browser may still be letting go of it */ } }
 console.log(failed ? `${failed} FAILED` : "ALL PASSED");
 process.exit(failed ? 1 : 0);

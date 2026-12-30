@@ -216,15 +216,18 @@ export async function updateItem(t: string, s: string, n: number, itemId: unknow
 
 export async function deleteItem(t: string, s: string, n: number, itemId: unknown) {
   const id = parseItemId(itemId);
-  return txn(async tx => {
+  const out = await txn(async tx => {
     const round = await openRoundOrThrow(tx, t, s, n);
     const ref = roundRef(t, s, n).collection("items").doc(id);
-    if (!(await tx.get(ref)).exists) throw notFound();
+    // not there (yet): remember it all the same, so a create still on its way is refused
+    if (!(await tx.get(ref)).exists) { tx.set(roundRef(t, s, n).collection("deleted").doc(id), { at: now() }); return null; }
     tx.delete(ref);
     tx.set(roundRef(t, s, n).collection("deleted").doc(id), { at: now() });
     tx.update(roundRef(t, s, n), { itemCount: round.itemCount - 1 });
     return { id, deleted: true };
   });
+  if (!out) throw notFound();
+  return out;
 }
 
 /** Locks the round for the client. The hash covers every item id and revision, so later tampering is detectable. */
