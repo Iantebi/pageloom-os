@@ -32,6 +32,10 @@ const sessions = () => db.collection("reviewSessions");
 const mintInput = z.object({ origin: z.string().max(200) }).strict();
 
 const codes = () => db.collection("reviewCodes");
+// One mark per user, written at sign-out BEFORE anything is deleted: a code or session created before it is refused even if the deletion missed it.
+const revocation = (uid: string) => db.doc(`reviewRevocations/${uid}`);
+const revoked = (createdAt: unknown, mark: FirebaseFirestore.DocumentData | undefined) => !!mark && !(typeof createdAt === "string" && createdAt > mark.at);
+const originAllowed = (site: FirebaseFirestore.DocumentData | undefined, origin: string) => Array.isArray(site?.allowedOrigins) && site.allowedOrigins.includes(origin);
 const secret = (prefix: string, tenantId: string, siteId: string) => `${prefix}${tenantId}.${siteId}.${randomBytes(32).toString("base64url")}`;
 
 /** Signed-in client: a one-time code for one registered site origin. */
@@ -56,7 +60,9 @@ export async function exchangeReviewCode(tenantId: string, siteId: string, origi
     const c = (await tx.get(ref)).data();
     if (!c || c.tenantId !== tenantId || c.siteId !== siteId || c.origin !== origin) return null; // a wrong address does not use the code up
     const m = (await tx.get(db.doc(`members/${c.uid}`))).data() as Member | undefined;
+    const site = (await tx.get(db.doc(`tenants/${tenantId}/sites/${siteId}`))).data(), mark = (await tx.get(revocation(c.uid))).data();
     tx.delete(ref);
+    if (!originAllowed(site, origin) || revoked(c.createdAt, mark)) return null;
     if (typeof c.expiresAt !== "string" || Date.parse(c.expiresAt) <= Date.now()) return null;
     if (!m || m.role !== "client" || m.disabled || !m.tenantIds.includes(tenantId)) return null;
     const token = secret(REVIEW_TOKEN_PREFIX, tenantId, siteId), expiresAt = new Date(Date.now() + REVIEW_TTL_MS).toISOString();
@@ -67,24 +73,26 @@ export async function exchangeReviewCode(tenantId: string, siteId: string, origi
 
 /** Sign-out and access removal: every unused code and every live session of this user stops working. */
 export async function revokeReviewSessions(uid: string): Promise<{ revoked: number }> {
-  let revoked = 0;
+  await revocation(uid).set({ at: new Date().toISOString() });
+  let count = 0;
   for (const col of [codes(), sessions()]) {
     for (;;) {
       const page = await col.where("uid", "==", uid).limit(400).get();
       if (page.empty) break;
       const batch = db.batch(); page.docs.forEach(d => batch.delete(d.ref)); await batch.commit();
-      revoked += page.size;
+      count += page.size;
     }
   }
-  return { revoked };
+  return { revoked: count };
 }
 
-/** A review token may only reach the feedback routes of its own site, minus approval, minting and staff-only routes (which its role refuses anyway). */
+/** What the overlay uses, and nothing else. An exact, case-sensitive list: Express matches "/approval/" and "/Approval" too, so naming what is forbidden is not enough. */
+const REVIEW_PATHS = [/^$/, /^\/rounds\/\d{1,3}\/items$/, /^\/rounds\/\d{1,3}\/items\/[0-9a-f-]{36}$/, /^\/rounds\/\d{1,3}\/submit$/, /^\/attachments$/, /^\/attachments\/[A-Za-z0-9_-]{1,128}(\/(blob|finalize|file))?$/];
 export function inReviewScope(path: string, tenantId: string, siteId: string): boolean {
   const prefix = `/tenants/${tenantId}/sites/${siteId}/feedback`;
   if (path !== prefix && !path.startsWith(prefix + "/")) return false;
   const rest = path.slice(prefix.length);
-  return !(rest === "/approval" || rest === "/publish-authorization" || rest.startsWith("/review-session"));
+  return REVIEW_PATHS.some(re => re.test(rest));
 }
 
 export type ReviewResult = { ok: true; principal: Principal & { review: { tenantId: string; siteId: string } } } | { ok: false };
@@ -96,6 +104,8 @@ export async function resolveReviewSession(token: string, origin: string | undef
   const hint = reviewHint(token);                                                    // routing hint: never trusted, only checked against the stored session
   if (!hint || hint.tenantId !== s.tenantId || hint.siteId !== s.siteId) return { ok: false };
   if (!inReviewScope(path, s.tenantId, s.siteId)) return { ok: false };
+  if (!originAllowed((await db.doc(`tenants/${s.tenantId}/sites/${s.siteId}`).get()).data(), s.origin)) return { ok: false }; // an address removed from the site shuts at once
+  if (revoked(s.createdAt, (await revocation(s.uid).get()).data())) return { ok: false };
   const m = (await db.doc(`members/${s.uid}`).get()).data() as Member | undefined;
   if (!m || m.role !== "client" || m.disabled || !m.tenantIds.includes(s.tenantId)) return { ok: false };
   return { ok: true, principal: { uid: s.uid, role: "client", member: m, mfaOk: true, review: { tenantId: s.tenantId, siteId: s.siteId } } };

@@ -55,6 +55,8 @@ export async function onboardClient(raw: OnboardInput): Promise<OnboardResult> {
   const key = i.idempotencyKey ?? "onb-" + createHash("sha256").update(`${i.name}\n${email}\n${i.template}`).digest("hex").slice(0, 24);
   const t = await provisionTenant(i.actor, { name: i.name, idempotencyKey: key, schema: templateSchema(i.template) });
   const site = (await db.doc(`tenants/${t.tenantId}/sites/main`).get()).data();
+  // a re-run (same key) must never re-point an existing client at another source app
+  if (site?.sourceAppId && site.sourceAppId !== (i.sourceAppId ?? null)) throw new Error("this site is recorded as built from another app: nothing was changed");
   const publicId = site?.publicId;
   if (typeof publicId !== "string") throw new Error("the new site has no public id (provisioning is incomplete); nothing was invited");
   // The client's own site may post enquiries from its origin (and nobody else's). Set only when a site address is given.

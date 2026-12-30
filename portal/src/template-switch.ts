@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { audit } from "./audit.js";
 import { db } from "./firebase.js";
 import { templateSchema, templateSource } from "./onboard.js";
@@ -39,16 +40,29 @@ export async function switchTemplate(i: SwitchInput) {
   if (!i.backupDir) throw new Error("a backup folder is required to apply: nothing was changed");
   await mkdir(i.backupDir, { recursive: true });
   const backupFile = join(i.backupDir, `site-${i.tenantId}-${i.siteId}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
-  await writeFile(backupFile, JSON.stringify({ tenantId: i.tenantId, siteId: i.siteId, site: before }, null, 2), { flag: "wx" });
-  await ref(i.tenantId, i.siteId).set({ ...before, ...next });
+  const after = { ...before, ...next };
+  await writeFile(backupFile, JSON.stringify({ project: process.env.GCLOUD_PROJECT ?? null, tenantId: i.tenantId, siteId: i.siteId, site: before, after }, null, 2), { flag: "wx" });
+  await replaceSite(i.tenantId, i.siteId, before, after);
   await audit({ actorUid: i.actor ?? "staff-cli", tenantId: i.tenantId, action: "site.template_switch", outcome: "allowed", detail: { siteId: i.siteId } });
   return { applied: true as const, plan, backupFile };
 }
 
-/** Puts back the site record saved by switchTemplate. */
+/** Swaps the site record only if it is still the one that was checked and the site still has no content, all in one transaction. */
+async function replaceSite(t: string, s: string, expected: unknown, next: FirebaseFirestore.DocumentData) {
+  const content = ref(t, s).collection("content");
+  await db.runTransaction(async tx => {
+    const now = (await tx.get(ref(t, s))).data(), current = await tx.get(content.doc("current")), draft = await tx.get(content.doc("draft"));
+    if (!now || !isDeepStrictEqual(JSON.parse(JSON.stringify(now)), JSON.parse(JSON.stringify(expected)))) throw new Error("the site record changed in the meantime: nothing was changed");
+    if (current.exists || Object.values((draft.data()?.values ?? {}) as Record<string, string>).some(Boolean)) throw new Error("the site now has content: nothing was changed");
+    tx.set(ref(t, s), next);
+  });
+}
+
+/** Puts back the site record saved by switchTemplate, only over the record that switch wrote. */
 export async function restoreSite(backupFile: string, actor = "staff-cli") {
-  const b = JSON.parse(await readFile(backupFile, "utf8")) as { tenantId: string; siteId: string; site: Record<string, unknown> };
-  if (!ID.test(b.tenantId) || !ID.test(b.siteId) || !b.site?.schema) throw new Error("not a site backup file");
-  await ref(b.tenantId, b.siteId).set(b.site);
+  const b = JSON.parse(await readFile(backupFile, "utf8")) as { project: string | null; tenantId: string; siteId: string; site: Record<string, unknown>; after: Record<string, unknown> };
+  if (!ID.test(b.tenantId) || !ID.test(b.siteId) || !b.site?.schema || !b.after) throw new Error("not a site backup file");
+  if (b.project !== (process.env.GCLOUD_PROJECT ?? null)) throw new Error("the backup was made in another project: nothing was changed");
+  await replaceSite(b.tenantId, b.siteId, b.after, b.site);
   await audit({ actorUid: actor, tenantId: b.tenantId, action: "site.template_restore", outcome: "allowed", detail: { siteId: b.siteId } });
 }

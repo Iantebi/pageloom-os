@@ -15,6 +15,13 @@ let id;
 try { id = JSON.parse(readFileSync(join(copy, ".site-identity.json"), "utf8")); } catch { fail("the copy has no readable .site-identity.json"); }
 if (![id.tenantId, id.siteId].every(v => typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v)) || !/^[a-f0-9]{24}$/.test(id.sourceAppId) || !existsSync(join(copy, "index.html"))) fail("the copy's identity is incomplete or it has no index.html");
 
+// a reused build folder could hold another client's files: refuse links and any mention of a different source app
+for (const e of readdirSync(copy, { recursive: true, withFileTypes: true })) {
+  if (e.isSymbolicLink()) fail(`the copy holds a link: ${e.name}`);
+  if (!e.isFile() || !/\.(html|js|css|json|svg|txt|webmanifest)$/i.test(e.name)) continue;
+  for (const m of readFileSync(join(e.parentPath, e.name), "utf8").matchAll(/(?:apps|images\/public|files\/mp\/public)\/([a-f0-9]{24})(?![a-f0-9])/g)) if (m[1] !== id.sourceAppId) fail(`${e.name} refers to another app`);
+}
+
 mkdirSync(out, { recursive: true });
 for (const f of ["package.json", "package-lock.json", "src"]) cpSync(join(portal, f), join(out, f), { recursive: true });
 cpSync(join(portal, "deploy/Dockerfile.gate"), join(out, "Dockerfile"));

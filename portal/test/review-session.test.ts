@@ -108,6 +108,32 @@ describe("what a review token can do", () => {
       expect((await as(p)).status).toBe(401);
     }
   });
+  it("cannot slip past the scope with another spelling of a forbidden address", async () => {
+    for (const p of ["/approval/", "/Approval", "/APPROVAL", "/publish-authorization/", "/Publish-Authorization", "/Review-Session", "/review-session/", "/approvers", "/export", "/rounds/1/complete"])
+      expect((await as(FB("tA") + p, "POST", { confirm: true, statementVersion: "2" })).status, p).toBe(401);
+  });
+  it("creating the same new note twice (lost answer, reconnect) gives one note", async () => {
+    const body = { ...item, clientId: "11111111-2222-4333-8444-555555555555" };
+    const a = await as(`${FB("tA")}/rounds/1/items`, "POST", body), b = await as(`${FB("tA")}/rounds/1/items`, "POST", { ...body, comment: "typed more" });
+    expect([a.status, b.status]).toEqual([201, 201]); expect(b.body.data.id).toBe(a.body.data.id); expect(b.body.data.comment).toBe(item.comment);
+    const list = await as(`${FB("tA")}/rounds/1/items`);
+    expect(list.body.data.items.filter((x: any) => x.id === body.clientId)).toHaveLength(1);
+    expect(list.body.data.round.itemCount).toBe(list.body.data.items.length);
+    expect((await as(`${FB("tA")}/rounds/1/items`, "POST", { ...item, clientId: "../../x" })).status).toBe(400);
+  });
+  it("removing the site address shuts live sessions and unused codes; a sign-out mark shuts them even if deleting missed one", async () => {
+    const live = (await session(cA)).token, pending = (await api.call(cA.token, "POST", `${FB("tA")}/review-session`, O)).body.data.code;
+    const exchange = (c: string) => api.call(null, "POST", `${FB("tA")}/review-exchange`, { code: c }, { origin: SITE });
+    await db.doc("tenants/tA/sites/main").set({ allowedOrigins: [] }, { merge: true });
+    expect((await as(FB("tA"), "GET", undefined, SITE, live)).status).toBe(401);
+    expect((await exchange(pending)).status).toBe(401);
+    await db.doc("tenants/tA/sites/main").set({ allowedOrigins: [SITE] }, { merge: true });
+    const late = (await api.call(cA.token, "POST", `${FB("tA")}/review-session`, O)).body.data.code;
+    await db.doc(`reviewRevocations/${cA.uid}`).set({ at: new Date(Date.now() + 1000).toISOString() });
+    expect((await as(FB("tA"), "GET", undefined, SITE, live)).status).toBe(401);
+    expect((await exchange(late)).status).toBe(401);
+    await db.doc(`reviewRevocations/${cA.uid}`).delete();
+  });
   it("is not a Firebase token and garbage prefixed tokens fail", async () => {
     expect((await as(FB("tA"), "GET", undefined, SITE, "plr_" + "A".repeat(43))).status).toBe(401);
     expect((await as(FB("tA"), "GET", undefined, SITE, "plr_")).status).toBe(401);

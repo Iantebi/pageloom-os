@@ -43,6 +43,14 @@ describe("template switch", () => {
     await db.doc("tenants/tA/sites/main").set({ sourceAppId: OTHER }, { merge: true });
     await expect(switchTemplate(input)).rejects.toThrow(/another app/);
   });
+  it("does not restore over a record that changed after the switch", async () => {
+    const r = await switchTemplate({ ...input, apply: true, backupDir: join(dir, "backups2") });
+    if (!r.applied) throw new Error("not applied");
+    await db.doc("tenants/tA/sites/main").set({ allowedOrigins: ["https://newer.example.test"] }, { merge: true });
+    const before = await snapshot();
+    await expect(restoreSite(r.backupFile)).rejects.toThrow(/changed/);
+    expect(await snapshot()).toBe(before);
+  });
   it("never orphans content", async () => {
     const content = db.collection("tenants/tA/sites/main/content");
     await content.doc("draft").set({ version: 1, values: { title: "typed" } });

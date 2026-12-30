@@ -1,0 +1,43 @@
+name: Portal gate image
+
+# Builds the review gate container on a throwaway runner and smoke-tests it with a synthetic copy.
+# No secrets, no registry, no deploy: the image is discarded with the runner.
+on:
+  pull_request:
+    branches: [main]
+    paths: ["portal/**", ".github/workflows/portal-gate-image.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Build and smoke-test the review gate image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Package a synthetic copy
+        run: |
+          mkdir "$RUNNER_TEMP/copy"
+          printf '<!doctype html><title>synthetic</title><p>synthetic-copy-marker</p><!--REVIEW-LOADER-->' > "$RUNNER_TEMP/copy/index.html"
+          printf '{"tenantId":"ci-tenant","siteId":"main","sourceAppId":"000000000000000000000000","pages":["/"]}' > "$RUNNER_TEMP/copy/.site-identity.json"
+          node portal/scripts/package-gate.mjs "$RUNNER_TEMP/copy" "$RUNNER_TEMP/gate"
+
+      - name: Build the image
+        run: docker build -t review-gate:ci "$RUNNER_TEMP/gate"
+
+      - name: Smoke test (closed without a session, not root, refuses the wrong client)
+        run: |
+          env=(-e PORTAL_ORIGIN=http://127.0.0.1:9 -e PUBLIC_ORIGIN=http://127.0.0.1:8080 -e SITE_ID=main -e SOURCE_APP_ID=000000000000000000000000)
+          docker run -d --name gate -p 127.0.0.1:8080:8080 "${env[@]}" -e TENANT_ID=ci-tenant review-gate:ci
+          curl -sf --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/robots.txt | grep -q "Disallow: /"
+          test "$(curl -s -o body.html -w '%{http_code}' -H 'Accept: text/html' http://127.0.0.1:8080/)" = 401
+          ! grep -q synthetic-copy-marker body.html
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/.site-identity.json)" = 401
+          test "$(docker exec gate id -u)" != 0
+          ! timeout 60 docker run --rm "${env[@]}" -e TENANT_ID=someone-else review-gate:ci

@@ -72,7 +72,8 @@ const itemBase = {
   attachments: z.array(z.string().regex(ASSET_ID)).max(FEEDBACK_LIMITS.maxAttachmentsPerItem).default([]),
 };
 const needsContent = (v: { type: string; comment: string; replacementText?: string; attachments: string[] }) => v.type === "remove" || !!v.comment || !!v.replacementText || v.attachments.length > 0;
-export const itemInput = z.object(itemBase).strict().refine(needsContent, { message: "EMPTY_ITEM" });
+// clientId: chosen by the browser once per new note, so a repeated create (lost answer, reconnect) returns the same note instead of a second one.
+export const itemInput = z.object({ ...itemBase, clientId: z.string().uuid().regex(/^[0-9a-f-]+$/).optional() }).strict().refine(needsContent, { message: "EMPTY_ITEM" });
 export const itemUpdateInput = z.object({ ...itemBase, expectedRevision: z.number().int().min(1) }).strict().refine(needsContent, { message: "EMPTY_ITEM" });
 const openInput = z.object({ siteVersion: clean(64).pipe(z.string().min(1)), scopeNote: clean(1000).optional() }).strict();
 const statusInput = z.object({ status: z.enum(["new", "in_progress", "done", "needs_clarification", "out_of_scope"]), note: clean(300).optional() }).strict()
@@ -177,12 +178,16 @@ async function checkAttachments(tx: FirebaseFirestore.Transaction, t: string, s:
 }
 
 export async function createItem(t: string, s: string, n: number, p: Principal, body: unknown) {
-  const input = itemInput.parse(body);
+  const { clientId, ...input } = itemInput.parse(body);
   return txn(async tx => {
     const round = await openRoundOrThrow(tx, t, s, n);
+    if (clientId) {
+      const have = (await tx.get(roundRef(t, s, n).collection("items").doc(clientId))).data();
+      if (have) return { id: clientId, ...have };
+    }
     if (round.itemCount >= FEEDBACK_LIMITS.maxItemsPerRound) throw new ContentError(409, "ITEM_LIMIT", "Too many items in this round");
     await checkAttachments(tx, t, s, input.attachments);
-    const id = randomUUID(), at = now();
+    const id = clientId ?? randomUUID(), at = now();
     const item = { number: round.nextNumber, round: n, siteVersion: round.siteVersion, ...input, replacementText: input.replacementText ?? null, revision: 1, adminStatus: "new", adminNote: null, createdBy: p.uid, createdAt: at, updatedAt: at };
     tx.create(roundRef(t, s, n).collection("items").doc(id), item);
     tx.update(roundRef(t, s, n), { nextNumber: round.nextNumber + 1, itemCount: round.itemCount + 1, ...(round.startedAt ? {} : { startedAt: at }) }); // first note = the client started

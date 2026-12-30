@@ -228,8 +228,9 @@
     });
     var add = el("button", { class: "b", type: "button", text: L.addImg, onclick: function () { file.click(); } }); add.disabled = ro || (it.attachments || []).length >= 5;
     var del = el("button", { class: "b d", type: "button", text: L.del, onclick: function () {
-      if (!it.id) { if (it.k) forget(it.k); items = items.filter(function (x) { return x !== it; }); sel = null; return render(); }
-      call("DELETE", BASE + "/rounds/" + roundNo + "/items/" + it.id).then(function () { if (it.k) forget(it.k); items = items.filter(function (x) { return x.id !== it.id; }); sel = null; render(); }).catch(function () { flash = L.err; render(); });
+      it.gone = true; clearTimeout(timers[it.k]); sel = null; // a note still waiting to be saved, or being saved, must not come back
+      if (!it.id) { if (it.k) forget(it.k); items = items.filter(function (x) { return x !== it; }); return render(); }
+      remove(it);
     } }); del.disabled = ro;
     var back = el("button", { class: "b", type: "button", text: L.close, onclick: function () { flushNow(it).then(function () { sel = null; render(); }); } });
     wrap.appendChild(el("div", { class: "row" }, [el("span", { class: "n", text: String(it.number) }), el("small", { text: lbl(it.locator).slice(0, 80) })]));
@@ -250,37 +251,48 @@
   function keep(p) { try { if (Object.keys(p).length) sessionStorage.setItem(PKEY, JSON.stringify(p)); else sessionStorage.removeItem(PKEY); } catch (x) { /* storage blocked: server autosave still applies */ } }
   function forget(k) { var p = pending(); delete p[k]; keep(p); }
   function hasContent(it) { return !!(it.comment || it.replacementText || it.type === "remove" || (it.attachments || []).length); }
-  function same(a, b) { return JSON.stringify(body(a)) === JSON.stringify(body(b)); }
+  function canon(v) { return JSON.stringify(v, function (k, x) { return x && typeof x === "object" && !Array.isArray(x) ? Object.keys(x).sort().reduce(function (o, n) { o[n] = x[n]; return o; }, {}) : x; }); }
+  function same(a, b) { return canon(body(a)) === canon(body(b)); }
+  function uuid() { return "10000000-1000-4000-8000-100000000000".replace(/[018]/g, function (c) { return (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16); }); }
+  /* The server holds a different version that this tab did not write. Neither is thrown away: this tab's text becomes a note of its own. */
+  function fork(it) { if (it.k) forget(it.k); items = items.filter(function (x) { return x !== it; }); var c = { id: null, number: "\u2022", type: it.type, locator: it.locator, comment: it.comment, replacementText: it.replacementText, attachments: (it.attachments || []).slice(), revision: 0 }; flash = L.conflict; stash(c); return c; }
   function stash(it) {
     if (!it.id && !hasContent(it)) return;
     it.k = it.k || it.id || "new-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     if (!it.id && items.indexOf(it) < 0) items.push(it); // listed at once, so it stays visible and is retried even if the server is unreachable
-    var p = pending(), b = body(it); b.id = it.id || null; b.n = roundNo; b.revision = it.revision; p[it.k] = b; keep(p);
+    if (!it.id) it.cid = it.cid || uuid();
+    var p = pending(), b = body(it); b.id = it.id || null; b.cid = it.cid; b.sent = it.sent; b.n = roundNo; b.revision = it.revision; p[it.k] = b; keep(p);
   }
   function show(text, st) { saveState = text; if (st) st.textContent = text; }
   function schedule(it, st, now) { stash(it); show(L.saving, st); clearTimeout(timers[it.k]); timers[it.k] = setTimeout(function () { flushNow(it, st); }, now ? 0 : 700); }
   /* One request per note at a time, so a slow network cannot create a note twice or collide with its own revision. Resolves true when the server has the text. */
   function flushNow(it, st) {
     clearTimeout(timers[it.k]);
-    if (!open()) return Promise.resolve(true);
+    if (!open() || it.gone) return Promise.resolve(true);
     if (it.busy) return it.busy.then(function () { return flushNow(it, st); });
     if (!it.id && !hasContent(it)) { if (it.k) { forget(it.k); items = items.filter(function (x) { return x !== it; }); } show("", st); return Promise.resolve(true); } // the server refuses empty notes
-    var sent = JSON.stringify(body(it));
+    var sent = canon(body(it));
     if (it.id && sent === it.saved) { if (it.k) forget(it.k); return Promise.resolve(true); }
-    stash(it);
+    it.sent = sent; stash(it);
     var b = body(it);
-    if (it.id) b.expectedRevision = it.revision;
+    if (it.id) b.expectedRevision = it.revision; else b.clientId = it.cid;
+    var isNew = !it.id;
     it.busy = call(it.id ? "PUT" : "POST", BASE + "/rounds/" + roundNo + "/items" + (it.id ? "/" + it.id : ""), b).then(function (r) {
       if (!it.id) { it.id = r.id; it.number = r.number; if (items.indexOf(it) < 0) items.push(it); }
-      it.revision = r.revision; it.saved = sent; it.busy = null;
-      if (JSON.stringify(body(it)) === sent) { forget(it.k); show(L.save, st); return true; }
-      stash(it); return flushNow(it, st); // typed while the request was on its way
+      it.revision = r.revision; it.saved = canon(body(r)); it.busy = null;
+      if (it.gone) return isNew ? remove(it).then(function () { return true; }) : true; // an existing note was already deleted by the button
+      if (canon(body(it)) === it.saved) { forget(it.k); show(L.save, st); return true; }
+      stash(it); return flushNow(it, st); // typed while the request was on its way, or an earlier create had already arrived
     }).catch(function (e) {
       it.busy = null;
-      if (e.code === "REVISION_CONFLICT") { forget(it.k); flash = L.conflict; return reload().then(function () { sel = null; render(); return true; }); }
+      // false: a round is never submitted right after a conflict; reload() decides what to keep (see recover) and the reviewer sees it first
+      if (e.code === "REVISION_CONFLICT") { return reload().then(function () { sel = null; render(); return false; }); }
       show(e.code === "ROUND_LOCKED" ? L.locked : L.offline, st); return false;
     });
     return it.busy;
+  }
+  function remove(it) {
+    return call("DELETE", BASE + "/rounds/" + roundNo + "/items/" + it.id).then(function () { if (it.k) forget(it.k); items = items.filter(function (x) { return x.id !== it.id; }); render(); }).catch(function () { it.gone = false; flash = L.err; render(); });
   }
   /* After the server's list is loaded: bring back whatever it never confirmed. */
   function recover() {
@@ -289,17 +301,15 @@
       var d = p[k];
       if (d.n !== roundNo || !open()) { if (d.n < roundNo) forget(k); return; }
       var it = null;
-      for (var i = 0; i < items.length; i++) {
-        var x = items[i], sameSpot = !d.id && x.locator.fingerprint === d.locator.fingerprint && x.locator.page === d.locator.page && x.type === d.type;
-        // a create whose answer was lost: adopt the server's note instead of creating a second one
-        if (x.id === d.id || x.k === k || (sameSpot && (d.comment || "").indexOf(x.comment || "") === 0 && (d.replacementText || "").indexOf(x.replacementText || "") === 0)) { it = x; break; }
-      }
+      // only an identity match: the note's own id, or the id this tab chose for a create whose answer was lost
+      for (var i = 0; i < items.length; i++) { var x = items[i]; if (x.id === (d.id || d.cid) || x.k === k) { it = x; break; } }
       if (it && same(it, d)) return forget(k);
       if (d.id && !it) return forget(k); // deleted elsewhere
-      if (d.id && it.revision !== d.revision) { flash = L.conflict; return forget(k); } // edited elsewhere: the server's version wins
-      if (!it) { it = { id: null, number: "•", locator: d.locator, revision: 0 }; items.push(it); }
-      it.type = d.type; it.comment = d.comment; it.replacementText = d.replacementText || ""; it.attachments = d.attachments || []; it.k = k;
-      back.push(it);
+      // a newer revision is ours when it holds exactly what this tab sent last (the answer was lost); anything else was written elsewhere
+      var elsewhere = !!(it && it.id && it.revision !== (d.id ? d.revision : 1) && canon(body(it)) !== d.sent);
+      if (!it) { it = { id: null, number: "•", locator: d.locator, revision: 0, cid: d.cid }; items.push(it); }
+      it.type = d.type; it.comment = d.comment; it.replacementText = d.replacementText || ""; it.attachments = d.attachments || []; it.k = k; it.sent = d.sent;
+      back.push(elsewhere ? fork(it) : it);
     });
     return Promise.all(back.map(function (it) { return flushNow(it); }));
   }
@@ -408,7 +418,7 @@
       maxRounds = fb.maxRounds; var last = fb.rounds[fb.rounds.length - 1];
       if (!last) { round = null; roundNo = 0; items = []; return; }
       roundNo = last.number; round = last;
-      return call("GET", BASE + "/rounds/" + roundNo + "/items").then(function (l) { round = l.round; items = l.items; items.forEach(function (x) { x.saved = JSON.stringify(body(x)); }); return recover(); });
+      return call("GET", BASE + "/rounds/" + roundNo + "/items").then(function (l) { round = l.round; items = l.items; items.forEach(function (x) { x.saved = canon(body(x)); }); return recover(); });
     });
   }
 
