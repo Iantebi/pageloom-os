@@ -1,0 +1,23 @@
+{
+  "displayName": "PageLoom Portal - e-mail not delivered",
+  "documentation": {
+    "content": "The portal gave up sending an e-mail after retries, or the provider refused it. The event itself is safe; tell the recipient by another route and check the provider dashboard.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "PageLoom Portal - e-mail not delivered (log line)",
+      "conditionMatchedLog": {
+        "filter": "jsonPayload.event=\"portal.mail_failed\""
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "300s"
+    },
+    "autoClose": "1800s"
+  },
+  "enabled": true
+}
