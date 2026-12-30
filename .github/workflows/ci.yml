@@ -127,3 +127,57 @@ jobs:
           NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
           NEXT_PUBLIC_FIREBASE_APP_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_APP_ID }}
         run: npm run build
+
+  # portal/ is a standalone package (own lockfile, not an npm workspace), so the job above never builds or tests it.
+  # Demo project on local emulators only: no secrets, no credentials, synthetic data. Every test file runs with the
+  # offline guard (test/setup-offline.ts), which fails it on any connection that leaves the machine.
+  portal:
+    name: Portal typecheck, tests, predeploy check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: portal
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: portal/package-lock.json
+
+      - name: Set up Java (for the Firestore emulator)
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build the client bundle (needed by the tests)
+        run: npm run build:client
+
+      - name: Tests on the Auth, Firestore and Storage emulators
+        run: >
+          npx --no-install firebase emulators:exec --only auth,firestore,storage --project demo-pageloom-portal
+          "npx --no-install vitest run --reporter=default --reporter=json --outputFile.json=$RUNNER_TEMP/portal-tests.json"
+
+      # A skipped test must be listed in the script, so nothing is skipped without anyone noticing.
+      - name: No failed, missing or unlisted skipped tests
+        if: ${{ !cancelled() }}
+        run: node scripts/check-test-report.mjs "$RUNNER_TEMP/portal-tests.json"
+
+      - name: Predeploy check
+        if: ${{ !cancelled() }}
+        run: node scripts/predeploy-check.mjs
