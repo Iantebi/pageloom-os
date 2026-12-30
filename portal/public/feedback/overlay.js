@@ -7,9 +7,9 @@
   var me = document.currentScript;
   if (!me || window.__plReview) return;
   window.__plReview = true;
-  var API = me.dataset.api, T = me.dataset.tenant, SITE = me.dataset.site || "main", TOKEN = me.dataset.token;
+  var API = me.dataset.api, T = me.dataset.tenant, SITE = me.dataset.site, TOKEN = me.dataset.token;
   me.removeAttribute("data-token"); me.dataset.token = "";
-  if (!API || !T || !TOKEN) return;
+  if (!API || !T || !SITE || !TOKEN) return;
   var BASE = "/api/tenants/" + encodeURIComponent(T) + "/sites/" + encodeURIComponent(SITE) + "/feedback";
 
   var LH = {

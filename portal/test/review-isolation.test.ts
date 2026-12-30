@@ -89,26 +89,29 @@ describe("two clients on the same site copy", () => {
     await db.doc(`members/${cB.uid}`).update({ disabled: false });
     expect((await h(FB("tB"), "GET", rB)).status).toBe(200);
   });
-  it("a link issued before the hint existed still works, for its own site only", async () => {
+  it("a token without the client and site in it is refused, even for its own site", async () => {
     const legacy = "plr_" + "L".repeat(43);
     const { createHash } = await import("node:crypto");
     await db.collection("reviewSessions").doc(createHash("sha256").update(legacy).digest("hex")).set({ tenantId: "tA", siteId: "main", uid: cA.uid, origin: SITE, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 600000).toISOString() });
-    expect((await h(FB("tA"), "GET", legacy)).status).toBe(200); expect((await h(FB("tB"), "GET", legacy)).status).toBe(401);
+    expect((await h(FB("tA"), "GET", legacy)).status).toBe(401); expect((await h(FB("tB"), "GET", legacy)).status).toBe(401);
   });
 });
 
 describe("the loader on the site copy", () => {
   const src = readFileSync(new URL("../public/feedback/loader.js", import.meta.url), "utf8");
-  const run = (hash: string) => {
+  const run = (hash: string, dataset: Record<string, string> = { tenant: "tA", site: "main" }) => {
     const created: any[] = [], store: Record<string, string> = {};
-    const doc: any = { currentScript: { src: "https://portal.example.test/feedback/loader.js", dataset: { tenant: "TENANT_ON_THE_COPY", site: "main" } }, createElement: () => ({ dataset: {} }), head: { appendChild: (e: any) => created.push(e) } };
-    runInNewContext(src, { document: doc, location: { hash, pathname: "/", search: "" }, history: { replaceState() {} }, sessionStorage: { setItem: (k: string, v: string) => { store[k] = v; }, getItem: (k: string) => store[k] ?? null }, URL });
-    return created[0]?.dataset;
+    const doc: any = { currentScript: { src: "https://portal.example.test/feedback/loader.js", dataset }, createElement: () => ({ dataset: {} }), head: { appendChild: (e: any) => created.push(e) } };
+    runInNewContext(src, { document: doc, location: { hash, pathname: "/", search: "" }, history: { replaceState() {} }, sessionStorage: { setItem: (k: string, v: string) => { store[k] = v; }, getItem: (k: string) => store[k] ?? null, removeItem: (k: string) => { delete store[k]; } }, URL });
+    return { dataset: created[0]?.dataset, kept: store.plr };
   };
-  it("takes client and site from the link, falling back to the copy's own tag for older links", () => {
-    expect(run(`#pl-review=${rA}`)).toMatchObject({ tenant: "tA", site: "main", api: "https://portal.example.test" });
-    expect(run(`#pl-review=${rB}`)).toMatchObject({ tenant: "tB", site: "main" });                         // same copy, other client
-    expect(run(`#pl-review=plr_${"Z".repeat(43)}`)).toMatchObject({ tenant: "TENANT_ON_THE_COPY", site: "main" });
-    expect(run("")).toBeUndefined();                                                                      // no link: inert
+  it("loads only when the copy and the link name the same client and site", () => {
+    expect(run(`#pl-review=${rA}`).dataset).toMatchObject({ tenant: "tA", site: "main", api: "https://portal.example.test" });
+    expect(run("").dataset).toBeUndefined(); // no link: inert
+  });
+  it("fails closed on a missing or different identifier, and keeps no token", () => {
+    for (const [hash, tag] of [[`#pl-review=${rB}`, undefined], [`#pl-review=plr_${"Z".repeat(43)}`, undefined], [`#pl-review=${rA}`, {}], [`#pl-review=${rA}`, { tenant: "tA" }], [`#pl-review=${rA}`, { site: "main" }], [`#pl-review=${rA}`, { tenant: "tA", site: "other" }]] as const) {
+      const r = run(hash, tag); expect(r.dataset, hash).toBeUndefined(); expect(r.kept).toBeUndefined();
+    }
   });
 });

@@ -68,7 +68,7 @@ export function renderOwnerHome({ me, api, h, banner, main, say, onOpen, refresh
 
   // New client
   const created = h("div"), name = h("input", { id: "ncName", type: "text", required: true, minLength: 2, maxLength: 100, autocomplete: "off" }), email = h("input", { id: "ncEmail", type: "email", required: true, autocomplete: "off", dir: "ltr" });
-  const tpl = h("select", { id: "ncTpl" }, h("option", { value: "landing-basic" }, t("tplLanding")), h("option", { value: "dear-ra-mona" }, t("tplDear")));
+  const tpl = h("select", { id: "ncTpl" }, h("option", { value: "landing-basic" }, t("tplLanding")));
   const siteUrl = h("input", { id: "ncUrl", type: "url", autocomplete: "off", dir: "ltr", placeholder: "https://" });
   const submit = h("button", { type: "submit" }, t("ownCreate"));
   const form = h("form", { class: "card", "aria-labelledby": "ncH", onsubmit: async e => {

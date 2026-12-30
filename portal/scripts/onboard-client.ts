@@ -4,11 +4,11 @@
 import { parseArgs } from "node:util";
 
 let v: ReturnType<typeof parseArgs>["values"] & Record<string, string | undefined>;
-try { v = parseArgs({ options: { name: { type: "string" }, email: { type: "string" }, template: { type: "string", default: "landing-basic" }, "base-url": { type: "string" }, "site-url": { type: "string" }, key: { type: "string" } }, strict: true }).values as typeof v; } catch (e) { console.error("ERROR: " + (e as Error).message); process.exit(2); }
-if (!v.name || !v.email || !v["base-url"]) { console.error('usage: --name "<client name>" --email <invitee> --base-url <portal url> [--template landing-basic] [--site-url <site url>] [--key <idempotency key>]'); process.exit(2); }
+try { v = parseArgs({ options: { name: { type: "string" }, email: { type: "string" }, template: { type: "string", default: "landing-basic" }, "base-url": { type: "string" }, "site-url": { type: "string" }, key: { type: "string" }, "source-app": { type: "string" } }, strict: true }).values as typeof v; } catch (e) { console.error("ERROR: " + (e as Error).message); process.exit(2); }
+if (!v.name || !v.email || !v["base-url"]) { console.error('usage: --name "<client name>" --email <invitee> --base-url <portal url> [--template landing-basic] [--site-url <site url>] [--key <idempotency key>] [--source-app <app id, required for a private template from PRIVATE_TEMPLATES_DIR>]'); process.exit(2); }
 const { onboardClient } = await import("../src/onboard.js");
 try {
-  const r = await onboardClient({ name: v.name, email: v.email, template: v.template!, baseUrl: v["base-url"], siteUrl: v["site-url"], idempotencyKey: v.key });
+  const r = await onboardClient({ name: v.name, email: v.email, template: v.template!, baseUrl: v["base-url"], siteUrl: v["site-url"], idempotencyKey: v.key, sourceAppId: v["source-app"] });
   console.log(`client      ${r.tenantId} ${r.reusedTenant ? "(existing, reused)" : "(new; isolation self-check " + r.checks + " combinations)"}`);
   console.log(`public id   ${r.publicId}`);
   if (r.siteLink) console.log(`site        ${r.siteLink}`);

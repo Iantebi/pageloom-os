@@ -15,9 +15,10 @@
   if (!token) return;
   var api = new URL(me.src).origin, s = document.createElement("script");
   s.src = api + "/feedback/overlay.js";
-  // The link itself says which client and site it belongs to (routing only; the Portal re-checks it on every request), so one site copy can serve
-  // several clients. Links without it (older ones) use the tenant/site written on this script tag.
+  // One site copy belongs to one client: the script tag names the client and site, the link names them too, and both must be present and equal.
+  // Anything missing or different means no review tool at all (the Portal re-checks the token on every request as well).
   var hint = /^plr_([A-Za-z0-9_-]{1,64})\.([A-Za-z0-9_-]{1,40})\.[A-Za-z0-9_-]{20,}$/.exec(token);
-  s.dataset.api = api; s.dataset.tenant = (hint && hint[1]) || me.dataset.tenant || ""; s.dataset.site = (hint && hint[2]) || me.dataset.site || "main"; s.dataset.token = token;
+  if (!hint || hint[1] !== me.dataset.tenant || hint[2] !== me.dataset.site) { try { sessionStorage.removeItem(KEY); } catch (e) { /* nothing kept */ } return; }
+  s.dataset.api = api; s.dataset.tenant = hint[1]; s.dataset.site = hint[2]; s.dataset.token = token;
   document.head.appendChild(s);
 })();
