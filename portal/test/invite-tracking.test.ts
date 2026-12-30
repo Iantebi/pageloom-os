@@ -38,3 +38,17 @@ describe("invitation tracking", () => {
     expect(await rows("tm")).toEqual([]);
   });
 });
+
+describe("feedback start time", () => {
+  it("is set by the first note only and stays after further notes", async () => {
+    const fb = "/api/tenants/tn/sites/main/feedback";
+    const open = await api.call(owner.token, "POST", `${fb}/rounds`, { siteVersion: "v1" }); expect(open.status).toBe(201);
+    const round = async () => (await api.call(owner.token, "GET", `${fb}/rounds/1/items`)).body.data.round;
+    expect((await round()).startedAt).toBeNull();
+    const note = { locator: { page: "/", elementId: "hero-title", fingerprint: "sec:hero|h1|0|hero-title", tag: "h1", textSnapshot: "Dummy headline" }, type: "correct", comment: "synthetic" };
+    expect((await api.call(client.token, "POST", `${fb}/rounds/1/items`, note)).status).toBe(201);
+    const first = (await round()).startedAt; expect(first).toBeTruthy();
+    expect((await api.call(client.token, "POST", `${fb}/rounds/1/items`, note)).status).toBe(201);
+    expect((await round()).startedAt).toBe(first);
+  });
+});
