@@ -228,8 +228,9 @@
       if (f.size > 5 * 1024 * 1024) { st.textContent = L.imgBig; file.value = ""; return; }
       st.textContent = L.uploading;
       uploads++;
-      upload(f).then(function (id) { it.attachments = (it.attachments || []).concat(id); drawThumbs(); schedule(it, st, true); }).catch(function (e) {
+      upload(f).then(function (id) { if (it.gone) return; it.attachments = (it.attachments || []).concat(id); drawThumbs(); schedule(it, st, true); }).catch(function (e) {
         var c = e && e.code;
+        if (it.gone) return;
         if (offline(e)) { waiting.push({ it: it, f: f }); st.textContent = L.imgWait; return; }
         st.textContent = c === "TOO_LARGE" ? L.imgBig : c === "QUOTA_EXCEEDED" || c === "TOO_MANY_OPEN_UPLOADS" ? L.imgQuota : L.badImg;
       }).then(function () { uploads--; file.value = ""; });
@@ -283,7 +284,7 @@
   /* The server holds a different version that this tab did not write. Neither is thrown away: this tab's text becomes a note of its own. */
   function fork(it) { if (it.k) forget(it.k); items = items.filter(function (x) { return x !== it; }); var c = { id: null, number: "\u2022", type: it.type, locator: it.locator, comment: it.comment, replacementText: it.replacementText, attachments: (it.attachments || []).slice(), revision: 0 }; flash = L.conflict; stash(c); return c; }
   function stash(it) {
-    if (!it.id && !hasContent(it)) return;
+    if (it.gone || (!it.id && !hasContent(it))) return;
     it.k = it.k || "d-" + uuid(); // one draft per tab and note: another tab confirming its own draft cannot erase this one
     if (!it.id && items.indexOf(it) < 0) items.push(it); // listed at once, so it stays visible and is retried even if the server is unreachable
     if (!it.id) it.cid = it.cid || uuid();
@@ -391,7 +392,7 @@
   function sendWaiting() {
     if (sending || !waiting.length || !open()) return;
     var w = waiting[0]; sending = true;
-    upload(w.f).then(function (id) { waiting = waiting.filter(function (x) { return x !== w; }); w.it.attachments = (w.it.attachments || []).concat(id); schedule(w.it, null, true); render(); })
+    upload(w.f).then(function (id) { waiting = waiting.filter(function (x) { return x !== w; }); if (w.it.gone) return; w.it.attachments = (w.it.attachments || []).concat(id); schedule(w.it, null, true); render(); })
       .catch(function (e) { if (!offline(e)) { waiting = waiting.filter(function (x) { return x !== w; }); flash = L.badImg; render(); } })
       .then(function () { sending = false; });
   }

@@ -164,6 +164,10 @@ try {
   await sleep(14000);
   const tries = (await third.js("performance.getEntriesByType('resource').filter(e=>/\\/attachments$/.test(e.name)).length")) - before;
   ok(tries === 1, `a refused file is tried once (tries: ${tries})`);
+  // deleted while its image was still uploading
+  await third.pick('[data-pl-id="hero-cta"]').catch(() => {});
+  await third.type("deleted during upload"); await third.image(); await third.press("מחיקה"); await sleep(9000);
+  ok((await withText("deleted during upload")).length === 0, "delete during an image upload: the note does not come back");
   ok(await roundStatus() === "open", "nothing was submitted by any of this");
   await closeBrowser();
 } catch (e) { console.log("FAIL  " + e.message); failed++; if (current) console.log("DEBUG: " + await current.debug().catch(() => "?"), "PANEL: " + await current.text().catch(() => "?"), "PENDING: " + await current.js("JSON.stringify(localStorage)").catch(() => "?"), "SERVER: " + JSON.stringify((await notes()).map(n => [n.comment, n.revision]))); proc?.kill(); }

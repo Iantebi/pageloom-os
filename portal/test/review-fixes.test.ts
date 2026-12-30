@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db, makeUser, resetAll, seedTenant, startServer } from "./helpers.js";
@@ -30,7 +30,8 @@ describe("deleting a note whose create has not arrived", () => {
     await db.doc("tenants/tA/feedback/main/rounds/1").get().then(s => expect(s.exists).toBe(true));
     await round.update({ unknownDeletes: 200 });
     const extra = randomUUID();
-    expect((await api.call(client.token, "DELETE", `${FB}/rounds/1/items/${extra}`)).status).toBe(404);
+    expect((await api.call(client.token, "DELETE", `${FB}/rounds/1/items/${id}`)).status).toBe(404); // the same id again is not counted
+    expect((await api.call(client.token, "DELETE", `${FB}/rounds/1/items/${extra}`)).status).toBe(409);
     expect((await round.collection("deleted").doc(extra).get()).exists).toBe(false);
   });
 });
@@ -38,7 +39,7 @@ describe("deleting a note whose create has not arrived", () => {
 describe("gate packaging", () => {
   const run = (name: string, files: Record<string, string>) => {
     const copy = join(work, name); mkdirSync(copy);
-    for (const [f, text] of Object.entries(files)) writeFileSync(join(copy, f), text);
+    for (const [f, text] of Object.entries(files)) { mkdirSync(dirname(join(copy, f)), { recursive: true }); writeFileSync(join(copy, f), text); }
     return spawnSync(process.execPath, ["scripts/package-gate.mjs", copy, join(work, name + "-out")], { encoding: "utf8" });
   };
   const identity = JSON.stringify({ tenantId: "t1", siteId: "main", sourceAppId: "0".repeat(24) });
@@ -46,5 +47,10 @@ describe("gate packaging", () => {
     expect(run("ok", { "index.html": '<img src="a.png">', ".site-identity.json": identity, "a.png": "x" }).status).toBe(0);
     const bad = run("stray", { "index.html": "<p>hi</p>", ".site-identity.json": identity, "other-client.pdf": "x" });
     expect(bad.status).toBe(1); expect(bad.stderr).toContain("other-client.pdf");
+    // the same file name in another folder, and leftovers that only name each other, are refused too
+    const twin = run("twin", { "index.html": '<script src="assets/app.js"></script>', ".site-identity.json": identity, "assets/app.js": 'x="./logo.png"', "assets/logo.png": "x", "old/logo.png": "x", "old/a.js": '"b.js"', "old/b.js": '"a.js"' });
+    const shadow = run("shadow", { "index.html": '<img src="/assets/logo.png">', ".site-identity.json": identity, "assets/logo.png": "x", "logo.png": "x" });
+    expect(shadow.status).toBe(1); expect(shadow.stderr).toMatch(/refers to: logo\.png/);
+    expect(twin.status).toBe(1); expect(twin.stderr).toMatch(/old\/logo\.png/); expect(twin.stderr).toContain("old/a.js"); expect(twin.stderr).not.toContain("assets/");
   });
 });

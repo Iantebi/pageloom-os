@@ -186,7 +186,8 @@ export async function createItem(t: string, s: string, n: number, p: Principal, 
       if (have) return { id: clientId, ...have, replayed: true };
       if ((await tx.get(roundRef(t, s, n).collection("deleted").doc(clientId))).exists) throw new ContentError(409, "ITEM_DELETED", "This note was deleted"); // a late retry must not bring it back
     }
-    if (round.itemCount >= FEEDBACK_LIMITS.maxItemsPerRound) throw new ContentError(409, "ITEM_LIMIT", "Too many items in this round");
+    // numbers are never reused, so this also bounds what create-and-delete cycles can leave behind
+    if (round.itemCount >= FEEDBACK_LIMITS.maxItemsPerRound || round.nextNumber > 10 * FEEDBACK_LIMITS.maxItemsPerRound) throw new ContentError(409, "ITEM_LIMIT", "Too many items in this round");
     await checkAttachments(tx, t, s, input.attachments);
     const id = clientId ?? randomUUID(), at = now();
     const item = { number: round.nextNumber, round: n, siteVersion: round.siteVersion, ...input, replacementText: input.replacementText ?? null, revision: 1, adminStatus: "new", adminNote: null, createdBy: p.uid, createdAt: at, updatedAt: at };
@@ -222,8 +223,11 @@ export async function deleteItem(t: string, s: string, n: number, itemId: unknow
     const ref = roundRef(t, s, n).collection("items").doc(id);
     // not there (yet): remember it all the same, so a create still on its way is refused
     if (!(await tx.get(ref)).exists) {
+      if ((await tx.get(roundRef(t, s, n).collection("deleted").doc(id))).exists) return null; // already remembered: not counted twice
       const seen = (round as Round & { unknownDeletes?: number }).unknownDeletes ?? 0;
-      if (seen < MAX_UNKNOWN_DELETES) { tx.set(roundRef(t, s, n).collection("deleted").doc(id), { at: now() }); tx.update(roundRef(t, s, n), { unknownDeletes: seen + 1 }); }
+      // past the allowance, say so: a silent "not found" would let the caller think a late create is blocked
+      if (seen >= MAX_UNKNOWN_DELETES) throw new ContentError(409, "TOO_MANY_DELETES", "Too many deletions of unknown notes");
+      tx.set(roundRef(t, s, n).collection("deleted").doc(id), { at: now() }); tx.update(roundRef(t, s, n), { unknownDeletes: seen + 1 });
       return null;
     }
     tx.delete(ref);
