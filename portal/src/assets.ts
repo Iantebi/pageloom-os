@@ -16,6 +16,9 @@ export const QUOTA = { maxOpenUploads: 10, maxAssets: 100, maxCleanBytes: 100 * 
 export const FEEDBACK_QUOTA = { maxOpenUploads: 10, maxAssets: 300, maxCleanBytes: 400 * 1024 * 1024 } as const;
 const assets = (t: string) => db.collection(`tenants/${t}/assets`);
 const OPEN = ["pending", "quarantined", "scan_failed", "processing"];
+/** An upload left unfinished this long no longer holds an open slot, so interrupted uploads can never lock a client out. */
+export const STALE_UPLOAD_MS = 30 * 60 * 1000;
+const stale = (createdAt: unknown) => !(Date.now() - Date.parse(String(createdAt)) < STALE_UPLOAD_MS);
 
 type Kind = "content" | "feedback";
 /** Assets written before kinds existed are content. */
@@ -72,8 +75,9 @@ function registerFamily(app: Express, store: ObjectStore, scanner: Scanner, uplo
   app.post(base, uploadLimit, guarded(f.write, async (req: Req, p, t, s) => {
     const { size } = z.object({ size: z.number().int().positive(), contentType: z.string().max(100).optional() }).strict().parse(req.body);
     if (size > LIMITS.maxBytes) throw new ContentError(413, "TOO_LARGE", "File too large");
-    const all = (await assets(t).where("status", "!=", "deleted").get()).docs.filter(d => kindOf(d.data()) === f.kind && d.data().status !== "purged");
-    const open = all.filter(d => OPEN.includes(d.data().status)).length;
+    // a reservation that never received its file and has gone stale holds nothing: it counts toward no limit (and can no longer be finalized)
+    const all = (await assets(t).where("status", "!=", "deleted").get()).docs.filter(d => kindOf(d.data()) === f.kind && d.data().status !== "purged" && !(d.data().status === "pending" && stale(d.data().createdAt)));
+    const open = all.filter(d => OPEN.includes(d.data().status) && !stale(d.data().createdAt)).length;
     const cleanBytes = all.filter(d => d.data().status === "clean").reduce((n, d) => n + (d.data().outBytes as number), 0);
     if (open >= quota.maxOpenUploads) throw new ContentError(409, "TOO_MANY_OPEN_UPLOADS", "Too many uploads in progress");
     if (all.length >= quota.maxAssets || cleanBytes + size > quota.maxCleanBytes) throw new ContentError(409, "QUOTA_EXCEEDED", "Storage quota reached");
@@ -86,7 +90,7 @@ function registerFamily(app: Express, store: ObjectStore, scanner: Scanner, uplo
   // Stand-in for the signed-URL upload to the QUARANTINE bucket.
   if (!uploads) app.put(`${base}/:assetId/blob`, express.raw({ type: "application/octet-stream", limit: LIMITS.maxBytes }), guarded(f.write, async (req: Req, _p, t, s) => {
     const { ref, data } = await load(t, s, String(req.params.assetId));
-    if (data.status !== "pending") throw new ContentError(409, "INVALID_STATE", "Upload already received");
+    if (data.status !== "pending" || stale(data.createdAt)) throw new ContentError(409, "INVALID_STATE", "Upload already received or expired");
     const body = req.body as Buffer | undefined;
     if (!Buffer.isBuffer(body) || body.length === 0) throw new ContentError(400, "EMPTY_BODY", "Send the file as application/octet-stream");
     await store.put("quarantine", `${t}/${ref.id}`, body, "application/octet-stream");
@@ -99,7 +103,7 @@ function registerFamily(app: Express, store: ObjectStore, scanner: Scanner, uplo
     const claimable = uploads ? ["pending", "quarantined", "scan_failed"] : ["quarantined", "scan_failed"];
     const prior = await db.runTransaction(async tx => { // exactly one concurrent finalize wins
       const st = (await tx.get(ref)).data()!.status as string;
-      if (!claimable.includes(st)) return null;
+      if (!claimable.includes(st) || (st === "pending" && stale(asset.createdAt))) return null;
       tx.update(ref, { status: "processing" }); return st;
     });
     if (prior === null) throw new ContentError(409, "INVALID_STATE", "Asset is not awaiting processing");

@@ -1,5 +1,7 @@
+import { getFirestore } from "firebase-admin/firestore";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { STALE_UPLOAD_MS } from "../src/assets.js";
 import { MemoryStore, TEST_MALWARE_MARKER, testMarkerScanner } from "../src/storage.js";
 import { makeUser, resetAll, seedTenant, startServer } from "./helpers.js";
 
@@ -98,6 +100,18 @@ describe("feedback attachments", () => {
     expect((await api.call(cA.token, "POST", `${FB("tA")}/rounds/1/submit`)).status).toBe(201);
     expect(code(await api.call(cA.token, "DELETE", `${AT("tA")}/${r.id}`))).toBe("ASSET_IN_USE");
     expect((await api.raw(admin.token, "GET", `${AT("tA")}/${r.id}/file`, null)).status).toBe(200); // staff review it
+  });
+  it("abandoned uploads stop holding open slots, so a bad connection cannot lock a client out", async () => {
+    await seedTenant("tS");
+    const c = await makeUser("s", { role: "client", tenantIds: ["tS"] });
+    const ids: string[] = [];
+    for (let i = 0; i < 10; i++) ids.push((await api.call(c.token, "POST", AT("tS"), { size: 10 })).body.data.assetId);
+    expect(code(await api.call(c.token, "POST", AT("tS"), { size: 10 }))).toBe("TOO_MANY_OPEN_UPLOADS");
+    const old = new Date(Date.now() - STALE_UPLOAD_MS - 1000).toISOString();
+    for (const id of ids) await getFirestore().doc(`tenants/tS/assets/${id}`).update({ createdAt: old });
+    expect(code(await api.call(c.token, "POST", `${AT("tS")}/${ids[0]}/finalize`))).toBe("INVALID_STATE"); // an aged-out reservation is dead
+    expect((await api.raw(c.token, "PUT", `${AT("tS")}/${ids[0]}/blob`, await png())).status).toBe(409); // and takes no bytes
+    expect((await api.call(c.token, "POST", AT("tS"), { size: 10 })).status).toBe(201);
   });
   it("feedback uploads have their own quota and never use up the content quota", async () => {
     const { FEEDBACK_QUOTA } = await import("../src/assets.js");

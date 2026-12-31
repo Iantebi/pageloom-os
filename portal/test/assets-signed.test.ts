@@ -1,5 +1,7 @@
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { getFirestore } from "firebase-admin/firestore";
+import { STALE_UPLOAD_MS } from "../src/assets.js";
 import { LIMITS } from "../src/media.js";
 import { MemoryStore, testMarkerScanner, type Zone } from "../src/storage.js";
 import { type SigningBucket, createUploadSlots } from "../src/upload-url.js";
@@ -45,6 +47,14 @@ describe("asset API in direct-to-bucket (signed URL) mode", () => {
     expect(done.body.data.status).toBe("clean");
     expect((await api.call(cA.token, "POST", `${S("tA")}/assets/${assetId}/finalize`)).body.error.code).toBe("INVALID_STATE"); // not a second time
     expect((await api.raw(cA.token, "GET", `${S("tA")}/assets/${assetId}/file`, null)).status).toBe(200);
+  });
+  it("an aged-out reservation cannot be finalized, even when its file did reach quarantine", async () => {
+    const bytes = await png(), { assetId } = (await init(bytes.length)).body.data;
+    await store.put("quarantine", key(assetId), bytes, "application/octet-stream");
+    await getFirestore().doc(`tenants/tA/assets/${assetId}`).update({ createdAt: new Date(Date.now() - STALE_UPLOAD_MS - 1000).toISOString() });
+    const late = await api.call(cA.token, "POST", `${S("tA")}/assets/${assetId}/finalize`);
+    expect(late.status).toBe(409); expect(late.body.error.code).toBe("INVALID_STATE");
+    expect(store.gets.includes(`quarantine:${key(assetId)}`)).toBe(false);
   });
   it("an object bigger than the cap that got into quarantine anyway is rejected from METADATA and never read", async () => {
     const { assetId } = (await init(1000)).body.data;

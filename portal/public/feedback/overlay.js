@@ -408,7 +408,9 @@
     return call("POST", BASE + "/attachments", { size: f.size }).then(function (init) {
       var put = init.upload ? fetch(init.upload.url, { method: init.upload.method || "PUT", headers: init.upload.headers, body: f, cache: "no-store", credentials: "omit" }).then(function (r) { if (!r.ok) { var u = new Error("UPLOAD"); u.code = "UPLOAD"; u.status = r.status; throw u; } }, function () { var n = new Error("NETWORK"); n.code = "NETWORK"; throw n; })
         : call("PUT", BASE + "/attachments/" + init.assetId + "/blob", null, f);
-      return put.then(function () { return call("POST", BASE + "/attachments/" + init.assetId + "/finalize"); }).then(function (fin) { if (fin.status !== "clean") { var rj = new Error("REJECTED"); rj.code = "REJECTED"; throw rj; } return init.assetId; });
+      // Give the slot back when an attempt is over for good (best effort: the server also ages slots out). Never while a finalize may still be running.
+      function release() { call("DELETE", BASE + "/attachments/" + init.assetId).catch(function () {}); }
+      return put.catch(function (e) { release(); throw e; }).then(function () { return call("POST", BASE + "/attachments/" + init.assetId + "/finalize"); }).then(function (fin) { if (fin.status !== "clean") { if (fin.status === "scan_failed") release(); var rj = new Error("REJECTED"); rj.code = "REJECTED"; throw rj; } return init.assetId; });
     });
   }
 
