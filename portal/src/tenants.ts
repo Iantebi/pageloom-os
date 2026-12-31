@@ -15,7 +15,7 @@ const fieldDef = z.object({
   group: z.object({ he: z.string().max(60).regex(/^[^<>]*$/), en: z.string().max(60).regex(/^[^<>]*$/) }).strict().optional(),
   previewRole: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/).optional(),
 }).strict();
-const provisionInput = z.object({
+export const provisionInput = z.object({
   name: z.string().min(2).max(100).regex(/^[^<>]*$/),
   idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
   schema: z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,31}$/), fieldDef).refine(s => { const n = Object.keys(s).length; return n >= 1 && n <= 50; }),

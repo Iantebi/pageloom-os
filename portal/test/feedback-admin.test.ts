@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setFeedbackNotifier, type RoundSubmittedEvent } from "../src/feedback.js";
-import { db, makeUser, resetAll, seedTenant, startServer } from "./helpers.js";
+import { db, makeUser, resetAll, seedTenant, startServer, reviewSession } from "./helpers.js";
 
 type U = { uid: string; token: string };
 let api: Awaited<ReturnType<typeof startServer>>;
@@ -63,9 +63,9 @@ describe("staff dashboard overview", () => {
   });
   it("a review token cannot reach it", async () => {
     await db.doc("tenants/tB/sites/main").set({ allowedOrigins: ["https://site-b.example.test"] }, { merge: true });
-    const m = await api.call(cB.token, "POST", `${FB("tB")}/review-session`, { origin: "https://site-b.example.test" });
-    expect(m.status).toBe(201);
-    const r = await api.call(m.body.data.token, "GET", "/api/feedback/overview", undefined, { origin: "https://site-b.example.test" });
+    const m = await reviewSession(api, cB.token, FB("tB"), "https://site-b.example.test");
+    expect(m.token).toMatch(/^plr_tB\./);
+    const r = await api.call(m.token, "GET", "/api/feedback/overview", undefined, { origin: "https://site-b.example.test" });
     expect(r.status).toBe(401);
   });
 });

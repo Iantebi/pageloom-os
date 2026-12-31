@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { onboardClient, templateSchema } from "../src/onboard.js";
+import { onboardClient } from "../src/onboard.js";
 import { db, resetAll } from "./helpers.js";
 
 /** The DEAR•RA•MONA template: its content is client material kept out of git, so the page checks run only where it was built locally. */
@@ -9,15 +9,13 @@ const built = existsSync(dist);
 
 describe("dear-ra-mona schema (committed)", () => {
   it("is exactly the five agreed places, with the hero as the only image and protected nothing extra", () => {
-    const s = templateSchema("dear-ra-mona") as Record<string, { type: string; clientEditable: boolean }>;
+    const s = JSON.parse(readFileSync(new URL("../templates/dear-ra-mona/schema.json", import.meta.url), "utf8")) as Record<string, { type: string; clientEditable: boolean }>; // no longer on the built-in list, so read the file
     expect(Object.keys(s).sort()).toEqual(["aboutText", "ctaText", "headline", "hero", "subtitle"]);
     expect(Object.entries(s).filter(([, d]) => d.type === "image").map(([k]) => k)).toEqual(["hero"]);
     expect(Object.values(s).every(d => d.clientEditable)).toBe(true);
   });
-  it("opens a tenant from it (schema accepted by provisioning)", async () => {
-    await resetAll();
-    const r = await onboardClient({ name: "לקוחה לבדיקה", email: "dear-test@example.test", template: "dear-ra-mona", baseUrl: "http://127.0.0.1:8787", idempotencyKey: "dear-template-0001" });
-    expect(Object.keys((await db.doc(`tenants/${r.tenantId}/sites/main`).get()).data()!.schema).sort()).toEqual(["aboutText", "ctaText", "headline", "hero", "subtitle"]);
+  it("is no longer offered for new clients", async () => {
+    await expect(onboardClient({ name: "לקוחה לבדיקה", email: "dear-test@example.test", template: "dear-ra-mona", baseUrl: "http://127.0.0.1:8787" })).rejects.toThrow(/unknown template/);
   });
 });
 

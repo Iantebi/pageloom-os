@@ -52,3 +52,11 @@ export async function startServer(deps: Parameters<typeof createApp>[0] = {}) {
   return { base, call, raw, close: () => new Promise<void>(res => { server.close(() => res()); }) };
 }
 export { auth, db };
+
+/** A review session the way the browser gets one: the signed-in client mints a one-time code, which is then exchanged (from the site's origin). */
+export async function reviewSession(api: { url?: string; call: (token: string, method: string, path: string, body?: unknown, headers?: any) => Promise<any> }, userToken: string, base: string, origin: string): Promise<{ code: string; token: string }> {
+  const minted = await api.call(userToken, "POST", `${base}/review-session`, { origin });
+  const code = minted.body?.data?.code as string;
+  const x = await api.call(null as never, "POST", `${base}/review-exchange`, { code }, { origin });
+  return { code, token: x.body?.data?.token as string };
+}

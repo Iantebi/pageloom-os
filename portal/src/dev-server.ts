@@ -68,5 +68,5 @@ createServer(async (req, res) => {
   const html = (await readFile(new URL("../demo-site/index.html", import.meta.url), "utf8")).replace("__API_ORIGIN__", apiOrigin).replace("__DEFAULT_SITE__", DEMO_PUBLIC_IDS.tA!);
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }).end(html);
 }).listen(sitePort, "127.0.0.1", () => console.log(`DEMO CLIENT SITE http://127.0.0.1:${sitePort}/?site=${DEMO_PUBLIC_IDS.tA}  (B: ${DEMO_PUBLIC_IDS.tB})`));
-console.log(`REVIEW DEMO (dummy data): http://127.0.0.1:${sitePort}/review/#pl-review=${review.token}`);
+console.log(`REVIEW DEMO (dummy data): http://127.0.0.1:${sitePort}/review/#pl-review=${review.code}  (opens once, within 2 minutes)`);
 createApp({ store: new MemoryStore(), scanner: testMarkerScanner, devLogin: false, mfaMode: process.env.PORTAL_DEV_MFA === "staff" ? "staff" : "off" /* demo default: off; set PORTAL_DEV_MFA=staff to see the enrollment screen */, webAuth: { apiKey: "demo-api-key", authDomain: "localhost", projectId: "demo-pageloom-portal", emulatorHost: process.env.FIREBASE_AUTH_EMULATOR_HOST } }).listen(port, "127.0.0.1", () => console.log(`PORTAL DEMO http://127.0.0.1:${port}  (dummy users: owner|admin|clienta|clientb|clientc @example.test / Dummy-pass-123!)`));

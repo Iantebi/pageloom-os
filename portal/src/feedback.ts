@@ -72,7 +72,8 @@ const itemBase = {
   attachments: z.array(z.string().regex(ASSET_ID)).max(FEEDBACK_LIMITS.maxAttachmentsPerItem).default([]),
 };
 const needsContent = (v: { type: string; comment: string; replacementText?: string; attachments: string[] }) => v.type === "remove" || !!v.comment || !!v.replacementText || v.attachments.length > 0;
-export const itemInput = z.object(itemBase).strict().refine(needsContent, { message: "EMPTY_ITEM" });
+// clientId: chosen by the browser once per new note, so a repeated create (lost answer, reconnect) returns the same note instead of a second one.
+export const itemInput = z.object({ ...itemBase, clientId: z.string().uuid().regex(/^[0-9a-f-]+$/).optional() }).strict().refine(needsContent, { message: "EMPTY_ITEM" });
 export const itemUpdateInput = z.object({ ...itemBase, expectedRevision: z.number().int().min(1) }).strict().refine(needsContent, { message: "EMPTY_ITEM" });
 const openInput = z.object({ siteVersion: clean(64).pipe(z.string().min(1)), scopeNote: clean(1000).optional() }).strict();
 const statusInput = z.object({ status: z.enum(["new", "in_progress", "done", "needs_clarification", "out_of_scope"]), note: clean(300).optional() }).strict()
@@ -177,12 +178,18 @@ async function checkAttachments(tx: FirebaseFirestore.Transaction, t: string, s:
 }
 
 export async function createItem(t: string, s: string, n: number, p: Principal, body: unknown) {
-  const input = itemInput.parse(body);
+  const { clientId, ...input } = itemInput.parse(body);
   return txn(async tx => {
     const round = await openRoundOrThrow(tx, t, s, n);
-    if (round.itemCount >= FEEDBACK_LIMITS.maxItemsPerRound) throw new ContentError(409, "ITEM_LIMIT", "Too many items in this round");
+    if (clientId) {
+      const have = (await tx.get(roundRef(t, s, n).collection("items").doc(clientId))).data();
+      if (have) return { id: clientId, ...have, replayed: true };
+      if ((await tx.get(roundRef(t, s, n).collection("deleted").doc(clientId))).exists) throw new ContentError(409, "ITEM_DELETED", "This note was deleted"); // a late retry must not bring it back
+    }
+    // numbers are never reused, so this also bounds what create-and-delete cycles can leave behind
+    if (round.itemCount >= FEEDBACK_LIMITS.maxItemsPerRound || round.nextNumber > 10 * FEEDBACK_LIMITS.maxItemsPerRound) throw new ContentError(409, "ITEM_LIMIT", "Too many items in this round");
     await checkAttachments(tx, t, s, input.attachments);
-    const id = randomUUID(), at = now();
+    const id = clientId ?? randomUUID(), at = now();
     const item = { number: round.nextNumber, round: n, siteVersion: round.siteVersion, ...input, replacementText: input.replacementText ?? null, revision: 1, adminStatus: "new", adminNote: null, createdBy: p.uid, createdAt: at, updatedAt: at };
     tx.create(roundRef(t, s, n).collection("items").doc(id), item);
     tx.update(roundRef(t, s, n), { nextNumber: round.nextNumber + 1, itemCount: round.itemCount + 1, ...(round.startedAt ? {} : { startedAt: at }) }); // first note = the client started
@@ -208,16 +215,28 @@ export async function updateItem(t: string, s: string, n: number, itemId: unknow
   });
 }
 
+const MAX_UNKNOWN_DELETES = 200; // ids that never arrived: enough for real lost answers, bounded against misuse
 export async function deleteItem(t: string, s: string, n: number, itemId: unknown) {
   const id = parseItemId(itemId);
-  return txn(async tx => {
+  const out = await txn(async tx => {
     const round = await openRoundOrThrow(tx, t, s, n);
     const ref = roundRef(t, s, n).collection("items").doc(id);
-    if (!(await tx.get(ref)).exists) throw notFound();
+    // not there (yet): remember it all the same, so a create still on its way is refused
+    if (!(await tx.get(ref)).exists) {
+      if ((await tx.get(roundRef(t, s, n).collection("deleted").doc(id))).exists) return null; // already remembered: not counted twice
+      const seen = (round as Round & { unknownDeletes?: number }).unknownDeletes ?? 0;
+      // past the allowance, say so: a silent "not found" would let the caller think a late create is blocked
+      if (seen >= MAX_UNKNOWN_DELETES) throw new ContentError(409, "TOO_MANY_DELETES", "Too many deletions of unknown notes");
+      tx.set(roundRef(t, s, n).collection("deleted").doc(id), { at: now() }); tx.update(roundRef(t, s, n), { unknownDeletes: seen + 1 });
+      return null;
+    }
     tx.delete(ref);
+    tx.set(roundRef(t, s, n).collection("deleted").doc(id), { at: now() });
     tx.update(roundRef(t, s, n), { itemCount: round.itemCount - 1 });
     return { id, deleted: true };
   });
+  if (!out) throw notFound();
+  return out;
 }
 
 /** Locks the round for the client. The hash covers every item id and revision, so later tampering is detectable. */

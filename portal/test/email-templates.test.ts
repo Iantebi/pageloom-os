@@ -5,7 +5,7 @@ const LINK = "https://portal.example.test/auth/action?mode=verifyEmail&oobCode=a
 
 describe("branded account e-mails", () => {
   it("both kinds in both languages carry PageLoom branding, direction and the link, and no platform names", () => {
-    for (const kind of ["verify", "reset"] as const) for (const lang of ["he", "en"] as const) {
+    for (const kind of ["verify", "reset", "invite", "roundReceived", "roundForOwner"] as const) for (const lang of ["he", "en"] as const) {
       const m = buildAccountEmail(kind, lang, LINK);
       expect(m.fromName).toBe("PageLoom");
       expect(m.subject).toContain("PageLoom");

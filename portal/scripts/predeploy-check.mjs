@@ -12,7 +12,7 @@ need(/import \{ renderOwnerHome \} from "\/owner\.js"/.test(app) && /isStaff\(\)
 need(api.includes('"/api/owner/clients"') && /guarded\("tenant\.create"/.test(api), "src/app.ts has no owner-only POST /api/owner/clients");
 need(/^COPY templates \.\/templates\s*$/m.test(docker), "deploy/Dockerfile.api does not copy templates/ (new client would fail in the container)");
 need(!/^\/?templates/m.test(ignore), ".dockerignore excludes templates/");
-need(existsSync("templates/landing-basic/schema.json") && existsSync("templates/dear-ra-mona/schema.json"), "templates/*/schema.json missing");
+need(existsSync("templates/landing-basic/schema.json"), "templates/*/schema.json missing");
 
 if (problems.length) { console.error("PREDEPLOY CHECK FAILED:\n- " + problems.join("\n- ")); process.exit(1); }
 console.log("PREDEPLOY CHECK OK: owner screen, owner-only endpoint and templates are in this tree.");

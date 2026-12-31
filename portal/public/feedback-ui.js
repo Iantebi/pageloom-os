@@ -107,8 +107,11 @@ export function feedbackSection(ctx) {
         const b = h("button", { type: "button" }, T.start);
         b.addEventListener("click", async () => {
           b.disabled = true;
-          try { const r = await api("POST", `${base(t, s)}/review-session`, { origin }); const w = window.open(`${origin}/#pl-review=${r.token}`, "_blank", "noopener"); if (!w) say(T.err); }
-          catch (e) { fail(e); } finally { b.disabled = false; }
+          // the tab is opened inside the click itself: a phone browser blocks a tab opened after waiting for the server
+          const w = window.open("about:blank", "_blank");
+          if (w) w.opener = null;
+          try { const r = await api("POST", `${base(t, s)}/review-session`, { origin }), url = `${origin}/#pl-review=${r.code}`; if (w) w.location.replace(url); else window.location.assign(url); } // blocked anyway: go there in this tab
+          catch (e) { w?.close(); fail(e); } finally { b.disabled = false; }
         });
         body.append(b, h("p", { class: "help" }, T.startHelp));
       }
@@ -126,11 +129,19 @@ export function feedbackSection(ctx) {
   }
 
   /* ---------- staff ---------- */
+  // A site that never had a round is not in the overview, so its first round is opened from here (the site open in the editor).
+  function firstRound(rows) {
+    const { tenantId: t, siteId: s } = ctx;
+    if (!t || !s || rows.some(r => r.tenantId === t && r.siteId === s)) return "";
+    const v = h("input", { type: "text", maxlength: "200", "aria-label": T.version, placeholder: T.version }), ob = h("button", { type: "button" }, `${T.open}: ${ctx.tenantName || t} / ${s}`);
+    ob.addEventListener("click", async () => { ob.disabled = true; try { await api("POST", `${base(t, s)}/rounds`, { siteVersion: v.value.trim() }); await load(); } catch (e) { ob.disabled = false; fail(e); } });
+    return h("div", { class: "field" }, v, " ", ob);
+  }
   async function renderList() {
     body.replaceChildren();
     const rows = await api("GET", "/api/feedback/overview");
     const refresh = h("button", { type: "button", class: "ghost" }, T.refresh); refresh.addEventListener("click", () => load());
-    if (!rows.length) { body.append(h("p", {}, T.noData), refresh); return; }
+    if (!rows.length) { body.append(h("p", {}, T.noData), firstRound(rows), refresh); return; }
     const ul = h("ul", { class: "versions" });
     for (const r of rows) {
       const open = h("button", { type: "button", class: "ghost" }, `${r.tenantName} / ${r.siteId}`);
@@ -138,7 +149,7 @@ export function feedbackSection(ctx) {
       ul.append(h("li", {}, open, " ", h("strong", {}, T.attn[r.attention] || r.attention), " ", h("span", { class: "help" },
         `${T.round} ${r.roundsOpened}/${r.maxRounds}` + (r.latest ? ` · ${r.latest.resolved}/${r.latest.items} ${T.progress}` + (r.latest.submittedAt ? ` · ${fmt(r.latest.submittedAt, lang)}` : "") : ""))));
     }
-    body.append(ul, refresh);
+    body.append(ul, firstRound(rows), refresh);
   }
 
   async function renderDetail(row, pick) {

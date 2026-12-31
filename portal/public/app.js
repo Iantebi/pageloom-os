@@ -45,7 +45,11 @@ function chrome() {
   const brand = t(surface === "owner" ? "brandOwner" : "brandClient"); $("brandName").textContent = brand; document.title = brand;
 }
 $("lang").addEventListener("click", () => { toggleLang(); me ? renderApp() : renderLogin(); });
-$("logout").addEventListener("click", async () => { await A.logout(); me = null; current = null; ownerNotice = null; renderLogin(); });
+$("logout").addEventListener("click", async () => {
+  let revoked = true;
+  if (me && me.role === "client") { try { await api("POST", "/api/review-sessions/revoke"); } catch (e) { revoked = false; } } // end open review links before the sign-in goes away
+  await A.logout(); me = null; current = null; ownerNotice = null; renderLogin(revoked ? undefined : t("revokeFailed"));
+});
 $("help").addEventListener("click", () => { if (isStaff() && !current) { ownerHelp = !ownerHelp; renderApp(); return; } localStorage.removeItem("tourDone"); renderApp(); }); // staff on the client list: show/hide its own help (the site tour only exists inside the editor)
 
 let inviteToken = surface === "client" ? loadInvite(location.search, localStorage) : null; // invitations belong to the client entrance only
@@ -182,7 +186,7 @@ function renderApp() {
   if (!current) current = sites[0];
   const children = [];
   if (isStaff()) children.push(h("div", { class: "row" }, h("button", { type: "button", class: "ghost", onclick: () => { current = null; renderApp(); } }, t("ownBack"))));
-  if (!localStorage.getItem("tourDone")) children.push(h("section", { class: "card tour", "aria-labelledby": "tourH" }, h("h2", { id: "tourH" }, t("tourTitle")), h("ol", {}, ["tour1", "tour2", "tour3", "tour4"].map(k => h("li", {}, t(k)))), h("button", { type: "button", onclick: ev => { localStorage.setItem("tourDone", "1"); ev.target.closest("section").remove(); } }, t("gotIt"))));
+  if (!localStorage.getItem("tourDone") && !(me.role === "client" && current.phase === "prelaunch")) children.push(h("section", { class: "card tour", "aria-labelledby": "tourH" }, h("h2", { id: "tourH" }, t("tourTitle")), h("ol", {}, ["tour1", "tour2", "tour3", "tour4"].map(k => h("li", {}, t(k)))), h("button", { type: "button", onclick: ev => { localStorage.setItem("tourDone", "1"); ev.target.closest("section").remove(); } }, t("gotIt"))));
   if (sites.length > 1) {
     const sel = h("select", { id: "siteSel", onchange: ev => { current = sites[Number(ev.target.value)]; loadSite(); } }, sites.map((s, i) => h("option", { value: String(i), selected: s === current }, `${s.tenantName} — ${s.siteId}`)));
     children.push(h("div", { class: "card field" }, h("label", { for: "siteSel" }, t("chooseSite")), sel));
@@ -194,7 +198,7 @@ function renderApp() {
 async function loadSite() {
   const root = $("site"); root.replaceChildren(h("p", {}, t("loading")));
   clearTimeout(saveTimer); dirtyIds = new Set();
-  $("fb").replaceChildren(feedbackSection({ h, api, banner, say, lang, role: me.role, tenantId: current.tenantId, siteId: current.siteId }));
+  $("fb").replaceChildren(feedbackSection({ h, api, banner, say, lang, role: me.role, tenantId: current.tenantId, siteId: current.siteId, tenantName: current.tenantName }));
   if (me.role === "client" && current.phase === "prelaunch") { root.replaceChildren(h("section", { class: "card" }, h("h2", {}, t("reviewOnlyTitle")), h("p", {}, t("reviewOnlyBody")))); return; } // pre-launch: website review only, no editor, no publishing (also refused server-side)
   try {
     const c = await api("GET", `${siteBase()}/content`);
