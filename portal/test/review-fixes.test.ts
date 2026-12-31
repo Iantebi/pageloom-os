@@ -51,6 +51,10 @@ describe("gate packaging", () => {
     const twin = run("twin", { "index.html": '<script src="assets/app.js"></script>', ".site-identity.json": identity, "assets/app.js": 'x="./logo.png"', "assets/logo.png": "x", "old/logo.png": "x", "old/a.js": '"b.js"', "old/b.js": '"a.js"' });
     const shadow = run("shadow", { "index.html": '<img src="/assets/logo.png">', ".site-identity.json": identity, "assets/logo.png": "x", "logo.png": "x" });
     expect(shadow.status).toBe(1); expect(shadow.stderr).toMatch(/refers to: logo\.png/);
+    const near = run("near", { "index.html": '<script src="assets/app.js"></script>', ".site-identity.json": identity, "assets/app.js": 'x="./logo.png"', "assets/logo.png": "x", "logo.png": "x" });
+    expect(near.status).toBe(1); expect(near.stderr).toMatch(/refers to: logo\.png/); // "./" means next to the naming file, not the root
+    const css = run("css", { "index.html": '<link href="assets/style.css">', ".site-identity.json": identity, "assets/style.css": 'a{background:url("logo.png")}', "assets/logo.png": "x", "logo.png": "x" });
+    expect(css.status).toBe(1); expect(css.stderr).toMatch(/refers to: logo\.png/);
     expect(twin.status).toBe(1); expect(twin.stderr).toMatch(/old\/logo\.png/); expect(twin.stderr).toContain("old/a.js"); expect(twin.stderr).not.toContain("assets/");
   });
 });

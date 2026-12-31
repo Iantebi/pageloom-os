@@ -168,6 +168,12 @@ try {
   await third.pick('[data-pl-id="hero-cta"]').catch(() => {});
   await third.type("deleted during upload"); await third.image(); await third.press("מחיקה"); await sleep(9000);
   ok((await withText("deleted during upload")).length === 0, "delete during an image upload: the note does not come back");
+  // storage full or blocked: the text is still in the tab, and leaving still asks first
+  await third.js("Storage.prototype.setItem=()=>{throw new Error('full')}");
+  await third.offline(true); await third.pick("#about h2"); await third.type("written with storage blocked"); await sleep(1500);
+  ok(await third.js("(()=>{const e=new Event('beforeunload',{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented})()"), "storage blocked and offline: leaving still asks first");
+  await third.offline(false); await until(async () => (await withText("written with storage blocked")).length === 1, "sent after reconnect", 40000);
+  ok((await withText("written with storage blocked")).length === 1, "storage blocked: the note arrives once");
   ok(await roundStatus() === "open", "nothing was submitted by any of this");
   await closeBrowser();
 } catch (e) { console.log("FAIL  " + e.message); failed++; if (current) console.log("DEBUG: " + await current.debug().catch(() => "?"), "PANEL: " + await current.text().catch(() => "?"), "PENDING: " + await current.js("JSON.stringify(localStorage)").catch(() => "?"), "SERVER: " + JSON.stringify((await notes()).map(n => [n.comment, n.revision]))); proc?.kill(); }

@@ -263,6 +263,7 @@
   var PKEY = "plfb:" + T + ":" + SITE;
   var KEEP_MS = 7 * 24 * 3600 * 1000;
   // one entry per draft, so tabs never rewrite each other's drafts
+  var unstored = {}; // drafts the browser refused to store (storage blocked or full): kept in this tab, so leaving still asks first
   function pending() {
     var p = {};
     try {
@@ -272,10 +273,11 @@
         if (d && Date.now() - d.at < KEEP_MS) p[k] = d; else localStorage.removeItem(PKEY + ":" + k);
       }
     } catch (x) { /* storage blocked */ }
+    Object.keys(unstored).forEach(function (k) { p[k] = unstored[k]; }); // newer than anything storage still holds
     return p;
   }
-  function keep(k, d) { try { localStorage.setItem(PKEY + ":" + k, JSON.stringify(d)); } catch (x) { /* storage blocked or full: server autosave still applies */ } }
-  function forget(k) { try { localStorage.removeItem(PKEY + ":" + k); } catch (x) { /* storage blocked */ } }
+  function keep(k, d) { try { localStorage.setItem(PKEY + ":" + k, JSON.stringify(d)); delete unstored[k]; } catch (x) { unstored[k] = d; } }
+  function forget(k) { delete unstored[k]; try { localStorage.removeItem(PKEY + ":" + k); } catch (x) { /* storage blocked */ } }
   function hasContent(it) { return !!(clean(it.comment) || clean(it.replacementText) || it.type === "remove" || (it.attachments || []).length); }
   function canon(v) { return JSON.stringify(v, function (k, x) { return x && typeof x === "object" && !Array.isArray(x) ? Object.keys(x).sort().reduce(function (o, n) { o[n] = x[n]; return o; }, {}) : x; }); }
   function same(a, b) { return canon(body(a)) === canon(body(b)); }
