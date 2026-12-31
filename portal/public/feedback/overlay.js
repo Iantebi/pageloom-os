@@ -295,7 +295,9 @@
     if (!it.id) it.cid = it.cid || uuid();
     var b = body(it); b.id = it.id || null; b.cid = it.cid; b.first = it.first; b.at = Date.now(); b.sent = it.sent; b.prior = it.prior; b.n = roundNo; b.revision = it.revision; b.own = TAB; keep(it.k, b);
   }
-  function show(text, st, it) { if (sel && sel !== it) return; saveState = text; var e = st && st.isConnected ? st : root.querySelector(".st[aria-live]"); if (e) e.textContent = text; }
+  function show(text, st, it) { if (sel && sel !== it) return; saveState = text;
+    if (text === L.offline && waiting.some(function (w) { return w.it === sel; })) text = L.imgWait; // a text retry must not hide that a picture is still waiting
+    var e = st && st.isConnected ? st : root.querySelector(".st[aria-live]"); if (e) e.textContent = text; }
   function schedule(it, st, now) { stash(it); show(L.saving, st, it); clearTimeout(timers[it.k]); timers[it.k] = setTimeout(function () { flushNow(it, st); }, now ? 0 : 700); }
   /* One request per note at a time, so a slow network cannot create a note twice or collide with its own revision. Resolves true when the server has the text. */
   function flushNow(it, st) {
