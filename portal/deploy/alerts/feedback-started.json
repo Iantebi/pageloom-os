@@ -1,0 +1,23 @@
+{
+  "displayName": "PageLoom Feedback - round started",
+  "documentation": {
+    "content": "A client wrote the first note of a feedback round. See the feedback dashboard.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "PageLoom Feedback - round started (log line)",
+      "conditionMatchedLog": {
+        "filter": "jsonPayload.event=\"feedback.round_started\""
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "300s"
+    },
+    "autoClose": "1800s"
+  },
+  "enabled": true
+}

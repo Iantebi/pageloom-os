@@ -1,0 +1,23 @@
+{
+  "displayName": "PageLoom Portal - registration completed",
+  "documentation": {
+    "content": "A client finished registration. See \"Invitation tracking\" on the owner screen.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "PageLoom Portal - registration completed (log line)",
+      "conditionMatchedLog": {
+        "filter": "jsonPayload.event=\"portal.invite_claimed\""
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "300s"
+    },
+    "autoClose": "1800s"
+  },
+  "enabled": true
+}

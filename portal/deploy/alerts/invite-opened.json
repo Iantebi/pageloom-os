@@ -1,0 +1,23 @@
+{
+  "displayName": "PageLoom Portal - invitation opened",
+  "documentation": {
+    "content": "A personal invitation link was opened for the first time. The owner screen, \"Invitation tracking\", shows which one.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "PageLoom Portal - invitation opened (log line)",
+      "conditionMatchedLog": {
+        "filter": "jsonPayload.event=\"portal.invite_opened\""
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "300s"
+    },
+    "autoClose": "1800s"
+  },
+  "enabled": true
+}

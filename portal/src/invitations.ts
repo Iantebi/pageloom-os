@@ -43,3 +43,44 @@ export async function claimInvitation(identity: { uid: string; email: string; em
     return { tenantId: d.tenantId as string };
   });
 }
+
+/* ---------- tracking. Creating a link is not delivering it: nothing here sends mail, so "sent" exists only when a person records it. ---------- */
+export const SEND_CHANNELS = ["whatsapp", "email", "sms", "in_person", "other"] as const;
+
+/** Recorded by the client entrance when a page opened from the link runs. Silent for every input, so it reveals nothing about a token. */
+export async function markInvitationOpened(body: unknown): Promise<void> {
+  const parsed = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{20,100}$/) }).strict().safeParse(body);
+  if (!parsed.success) return;
+  const ref = db.doc(`invitations/${hashToken(parsed.data.token)}`);
+  await db.runTransaction(async tx => {
+    const d = (await tx.get(ref)).data();
+    if (d && d.status === "pending" && !d.openedAt && Date.parse(d.expiresAt) >= Date.now()) {
+      const at = new Date().toISOString();
+      tx.update(ref, { openedAt: at });
+      console.log(JSON.stringify({ severity: "NOTICE", event: "portal.invite_opened", tenantId: d.tenantId, at }));
+    }
+  });
+}
+
+export async function listInvitations(tenantId: string) {
+  const docs = (await db.collection("invitations").where("tenantId", "==", tenantId).get()).docs;
+  return docs.map(x => {
+    const d = x.data();
+    return { id: x.id, email: d.email as string, status: d.status as string, expiresAt: d.expiresAt as string, createdAt: d.createdAt as string, sentAt: d.sentAt ?? null, sentChannel: d.sentChannel ?? null, openedAt: d.openedAt ?? null, acceptedAt: d.acceptedAt ?? null };
+  }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/** The person who sent the link themselves records it. The first record stands, so pressing twice changes nothing. */
+export async function markInvitationSent(tenantId: string, id: string, actorUid: string, body: unknown) {
+  const { channel } = z.object({ channel: z.enum(SEND_CHANNELS) }).strict().parse(body);
+  if (!/^[0-9a-f]{64}$/.test(id)) throw INVALID();
+  const ref = db.doc(`invitations/${id}`);
+  return db.runTransaction(async tx => {
+    const d = (await tx.get(ref)).data();
+    if (!d || d.tenantId !== tenantId || d.status !== "pending") throw INVALID();
+    if (d.sentAt) return { sentAt: d.sentAt as string, sentChannel: d.sentChannel as string };
+    const sentAt = new Date().toISOString();
+    tx.update(ref, { sentAt, sentChannel: channel, sentRecordedBy: actorUid });
+    return { sentAt, sentChannel: channel };
+  });
+}
