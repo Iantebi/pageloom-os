@@ -174,7 +174,24 @@ try {
   ok(await third.js("(()=>{const e=new Event('beforeunload',{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented})()"), "storage blocked and offline: leaving still asks first");
   await third.offline(false); await until(async () => (await withText("written with storage blocked")).length === 1, "sent after reconnect", 40000);
   ok((await withText("written with storage blocked")).length === 1, "storage blocked: the note arrives once");
+  // saved, changed, the answer to the change is lost, then changed back: the server must end with what is on screen
+  await third.press("סגירה").catch(() => {}); await third.pick("footer"); await third.type("first wording");
+  await until(async () => (await withText("first wording")).length === 1, "first wording saved"); await sleep(1500);
+  let lose = 1;
+  listeners.push(m => { if (m.method === "Fetch.requestPaused" && m.sessionId === third.s) { const drop = m.params.request.method === "PUT" && lose-- > 0; send(drop ? "Fetch.failRequest" : "Fetch.continueRequest", { requestId: m.params.requestId, ...(drop ? { errorReason: "ConnectionReset" } : {}) }, third.s).catch(() => {}); } });
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*/rounds/1/items/*", requestStage: "Response" }] }, third.s);
+  await third.type("second wording"); await until(async () => lose <= 0, "answer to the change dropped"); await sleep(200);
+  await third.type("first wording"); await sleep(9000); await send("Fetch.disable", {}, third.s);
+  ok((await withText("first wording")).length === 1 && (await withText("second wording")).length === 0, "changed back after a lost answer: the server holds the wording on screen, once");
   ok(await roundStatus() === "open", "nothing was submitted by any of this");
+  // a removal request without words, unsent when the round closes, is shown to the reviewer and not dropped
+  await third.press("סגירה").catch(() => {});
+  await send("Page.reload", {}, third.s); await sleep(5000); // a fresh page: storage works again
+  await third.js(`localStorage.setItem("plfb:tA:main:d-textless", JSON.stringify({type:"remove",locator:{page:"/",tag:"p",textSnapshot:"a paragraph to remove"},comment:"",replacementText:"",attachments:[],at:Date.now(),n:1,revision:0,own:"closed-tab",cid:crypto.randomUUID()}))`);
+  await call("POST", `${FB}/rounds/1/submit`, { confirm: true });
+  ok(await roundStatus() !== "open", "the round was submitted elsewhere");
+  await send("Page.reload", {}, third.s); await sleep(5000);
+  ok((await third.js("document.querySelector('[data-pl-overlay]').shadowRoot.textContent")).includes("a paragraph to remove"), "a textless removal that missed the round is shown to the reviewer");
   await closeBrowser();
 } catch (e) { console.log("FAIL  " + e.message); failed++; if (current) console.log("DEBUG: " + await current.debug().catch(() => "?"), "PANEL: " + await current.text().catch(() => "?"), "PENDING: " + await current.js("JSON.stringify(localStorage)").catch(() => "?"), "SERVER: " + JSON.stringify((await notes()).map(n => [n.comment, n.revision]))); proc?.kill(); }
 finally { server.kill(); try { rmSync(profile, { recursive: true, force: true }); } catch { /* the browser may still be letting go of it */ } }

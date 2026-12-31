@@ -55,6 +55,10 @@ describe("gate packaging", () => {
     expect(near.status).toBe(1); expect(near.stderr).toMatch(/refers to: logo\.png/); // "./" means next to the naming file, not the root
     const css = run("css", { "index.html": '<link href="assets/style.css">', ".site-identity.json": identity, "assets/style.css": 'a{background:url("logo.png")}', "assets/logo.png": "x", "logo.png": "x" });
     expect(css.status).toBe(1); expect(css.stderr).toMatch(/refers to: logo\.png/);
+    const longer = run("longer", { "index.html": '<img src="assets/photo.jpg.webp">.', ".site-identity.json": identity, "assets/photo.jpg.webp": "x", "assets/photo.jpg": "x" });
+    expect(longer.status).toBe(1); expect(longer.stderr).toMatch(/refers to: assets\/photo\.jpg\./);
+    const coded = run("coded", { "index.html": '<img src="assets/photo.jpg%20copy.webp">', ".site-identity.json": identity, "assets/photo.jpg%20copy.webp": "x", "assets/photo.jpg": "x" });
+    expect(coded.status).toBe(1); expect(coded.stderr).toMatch(/refers to: assets\/photo\.jpg\./);
     expect(twin.status).toBe(1); expect(twin.stderr).toMatch(/old\/logo\.png/); expect(twin.stderr).toContain("old/a.js"); expect(twin.stderr).not.toContain("assets/");
   });
 });

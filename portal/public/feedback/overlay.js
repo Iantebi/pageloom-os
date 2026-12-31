@@ -122,9 +122,12 @@
   }
 
   var hadSel = false, shownSel = null, collapsed = false, roomed = "", origMargin = null, ROOM = 380;
+  // asked of the media query, not of innerWidth: on a phone innerWidth grows with the content, so a turned phone still looked wide
+  var phone = window.matchMedia("(max-width:600px)");
+  function isPhone() { return phone.matches; }
   /* Desktop: the site is narrowed (margin on <html>) so the panel sits BESIDE it and every element stays reachable. Undone on leave/close/mobile. */
   function makeRoom(side) {
-    var de = document.documentElement, want = on && window.innerWidth > 600 ? side : "";
+    var de = document.documentElement, want = on && !isPhone() ? side : "";
     if (want === roomed) return;
     if (roomed && origMargin) { de.style.removeProperty("margin-left"); de.style.removeProperty("margin-right"); if (origMargin.l) de.style.marginLeft = origMargin.l; if (origMargin.r) de.style.marginRight = origMargin.r; }
     roomed = want;
@@ -134,7 +137,7 @@
   }
   /* Hebrew: panel on the left; English: on the right. Flips only if the chosen element would be hidden behind it. Mobile: bottom sheet, element scrolled into the top part. */
   function placeFor(t) {
-    var side = he ? "l" : "r", mobile = window.innerWidth <= 600;
+    var side = he ? "l" : "r", mobile = isPhone();
     if (!t) return side;
     var r = t.getBoundingClientRect();
     if (shownSel !== sel) {
@@ -147,7 +150,7 @@
   }
   function render() {
     syncLang(); makeRoom(he ? "l" : "r");
-    if (window.innerWidth > 600 || sel) collapsed = false;
+    if (!isPhone() || sel) collapsed = false;
     if (sel) { var cur = locate(sel.locator); if (cur) hover = cur; } else if (hadSel) { hover = null; shownSel = null; }
     hadSel = !!sel;
     ui.replaceChildren();
@@ -156,7 +159,7 @@
     ui.appendChild(fab);
     if (!on) { layer.replaceChildren(); return; }
     var p = el("div", { class: "panel " + placeFor(sel ? locate(sel.locator) : null) + (collapsed ? " c" : ""), role: "dialog", "aria-label": L.review });
-    var hd = el("div", { class: "hd" }, [el("b", { text: round ? L.round + " " + round.number + " " + L.of + " " + maxRounds : L.noRound }), window.innerWidth <= 600 && !sel ? el("button", { class: "b", type: "button", text: collapsed ? L.expand : L.collapse, onclick: function () { collapsed = !collapsed; render(); } }) : null, el("button", { class: "b", type: "button", text: L.close, onclick: function () { on = false; sel = null; render(); } })]);
+    var hd = el("div", { class: "hd" }, [el("b", { text: round ? L.round + " " + round.number + " " + L.of + " " + maxRounds : L.noRound }), isPhone() && !sel ? el("button", { class: "b", type: "button", text: collapsed ? L.expand : L.collapse, onclick: function () { collapsed = !collapsed; render(); } }) : null, el("button", { class: "b", type: "button", text: L.close, onclick: function () { on = false; sel = null; render(); } })]);
     var bd = el("div", { class: "bd" });
     if (dead) bd.appendChild(el("div", { class: "msg err", text: L.session }));
     else if (!round) bd.appendChild(el("div", { class: "msg", text: L.noRound }));
@@ -290,7 +293,7 @@
     it.k = it.k || "d-" + uuid(); // one draft per tab and note: another tab confirming its own draft cannot erase this one
     if (!it.id && items.indexOf(it) < 0) items.push(it); // listed at once, so it stays visible and is retried even if the server is unreachable
     if (!it.id) it.cid = it.cid || uuid();
-    var b = body(it); b.id = it.id || null; b.cid = it.cid; b.first = it.first; b.at = Date.now(); b.sent = it.sent; b.n = roundNo; b.revision = it.revision; b.own = TAB; keep(it.k, b);
+    var b = body(it); b.id = it.id || null; b.cid = it.cid; b.first = it.first; b.at = Date.now(); b.sent = it.sent; b.prior = it.prior; b.n = roundNo; b.revision = it.revision; b.own = TAB; keep(it.k, b);
   }
   function show(text, st, it) { if (sel && sel !== it) return; saveState = text; var e = st && st.isConnected ? st : root.querySelector(".st[aria-live]"); if (e) e.textContent = text; }
   function schedule(it, st, now) { stash(it); show(L.saving, st, it); clearTimeout(timers[it.k]); timers[it.k] = setTimeout(function () { flushNow(it, st); }, now ? 0 : 700); }
@@ -301,14 +304,15 @@
     if (it.busy) return it.busy.then(function () { return flushNow(it, st); });
     if (!it.id && !hasContent(it)) { if (it.k) { forget(it.k); items = items.filter(function (x) { return x !== it; }); } show("", st, it); return Promise.resolve(true); } // the server refuses empty notes
     var sent = canon(body(it));
-    if (it.id && sent === it.saved) { if (it.k) forget(it.k); return Promise.resolve(true); }
+    if (it.id && sent === it.saved && (!it.sent || it.sent === it.saved) && !it.prior) { /* after a lost answer the server may hold something else, so it is asked again */ if (it.k) forget(it.k); return Promise.resolve(true); }
+    if (it.sent && it.sent !== it.saved) it.prior = it.sent; // the answer to that one never arrived
     it.sent = sent; if (!it.id) it.first = it.first || sent; stash(it);
     var b = body(it);
     if (it.id) b.expectedRevision = it.revision; else b.clientId = it.cid;
     var isNew = !it.id;
     it.busy = call(it.id ? "PUT" : "POST", BASE + "/rounds/" + roundNo + "/items" + (it.id ? "/" + it.id : ""), b).then(function (r) {
       if (!it.id) { it.id = r.id; it.number = r.number; if (items.indexOf(it) < 0) items.push(it); }
-      it.revision = r.revision; it.saved = r.replayed ? canon(body(r)) : sent; it.busy = null;
+      it.revision = r.revision; it.saved = r.replayed ? canon(body(r)) : sent; it.busy = null; it.prior = undefined;
       if (it.gone) return isNew ? remove(it) : true; // an existing note was already deleted by the button
       // an earlier create had arrived and the note was changed elsewhere since: keep both
       if (r.replayed && r.revision !== 1 && canon(body(it)) !== it.saved) return keepBoth(it);
@@ -354,8 +358,8 @@
       // a round that closed meanwhile cannot take the text any more: show it once instead of dropping it quietly
       if (d.n < roundNo || (d.n === roundNo && !open())) {
         var text = [d.comment, d.replacementText].filter(Boolean).join(" / "), same2 = items.some(function (x) { return (x.id === d.id || x.id === d.cid) && same(x, d); });
-        if (!text || same2) return forget(k);
-        return lost.push({ k: k, text: text });
+        if (same2 || !hasContent(d)) return forget(k);
+        return lost.push({ k: k, text: text || L[d.type] + ": " + lbl(d.locator) }); // a removal or a picture without words is still the reviewer's work
       }
       if (d.n !== roundNo) return;
       var it = null;
@@ -366,11 +370,11 @@
       if (d.id && !it) return back.push(fork(copy)); // deleted elsewhere: the unsent text stays, as a new note
       // a newer revision is ours when it holds exactly what this tab sent last (the answer was lost); anything else was written elsewhere
       // a second draft of the same note (another tab) also becomes a note of its own
-      var elsewhere = !!(it && it.id && (claimed.indexOf(it) >= 0 || (it.revision !== (d.id ? d.revision : 1) && canon(body(it)) !== d.sent)));
+      var elsewhere = !!(it && it.id && (claimed.indexOf(it) >= 0 || (it.revision !== (d.id ? d.revision : 1) && canon(body(it)) !== d.sent && canon(body(it)) !== d.prior)));
       // written elsewhere: the server's note stays as it is, this tab's text goes into a new one
       if (elsewhere) return back.push(fork(copy));
       if (!it) { it = { id: null, number: "•", locator: d.locator, revision: 0, cid: d.cid, first: d.first }; items.push(it); }
-      it.type = d.type; it.comment = d.comment; it.replacementText = d.replacementText || ""; it.attachments = d.attachments || []; it.k = k; it.sent = d.sent;
+      it.type = d.type; it.comment = d.comment; it.replacementText = d.replacementText || ""; it.attachments = d.attachments || []; it.k = k; it.sent = d.sent; it.prior = d.prior;
       claimed.push(it); back.push(it);
       stash(it); // ours now, before another tab looks
     });
@@ -473,8 +477,8 @@
   }, true);
   ["submit", "auxclick", "dblclick"].forEach(function (n) { document.addEventListener(n, function (e) { if (on && !host.contains(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true); });
   var raf = 0; function soon() { if (!raf) raf = requestAnimationFrame(function () { raf = 0; if (on) drawPins(); }); }
-  window.addEventListener("scroll", soon, { passive: true }); var wasMobile = window.innerWidth <= 600; // re-render only when crossing the phone breakpoint (the on-screen keyboard also fires resize and must not rebuild the editor)
-  window.addEventListener("resize", function () { var m = window.innerWidth <= 600; if (m !== wasMobile) { wasMobile = m; render(); } else soon(); });
+  window.addEventListener("scroll", soon, { passive: true }); phone.addEventListener("change", function () { render(); }); // only when crossing the phone breakpoint: the on-screen keyboard also fires resize and must not rebuild the editor
+  window.addEventListener("resize", soon);
   setInterval(function () { if (on) drawPins(); }, 1500); // layout can change without a scroll or resize (images, fonts, menus)
 
   /* ---------- rounds ---------- */

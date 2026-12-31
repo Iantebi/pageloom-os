@@ -24,7 +24,7 @@ for (const e of entries) {
   files.set(relative(copy, path).split(sep).join("/"), text);
   for (const m of text.matchAll(/(?:apps|images\/public|files\/mp\/public)\/([a-f0-9]{24})(?![a-f0-9])/g)) if (m[1] !== id.sourceAppId) fail(`${e.name} refers to another app`);
 }
-const mentions = (text, path, fromRoot) => [path, encodeURI(path)].some(n => new RegExp(`(?<![\\w.\\/-])${fromRoot ? (path.includes("/") ? "/?" : "/") : "(?:\\./)?"}${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`).test(text));
+const mentions = (text, path, fromRoot) => [path, encodeURI(path)].some(n => new RegExp(`(?<![\\w.\\/-])${fromRoot ? (path.includes("/") ? "/?" : "/") : "(?:\\./)?"}${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|["'\`)\\]}\\s?#,;<>&|\\\\]|\\.(?!\\w))`).test(text)); // a reference ends at a delimiter: "a.jpg%20b.webp" or "a.jpg.webp" is not "a.jpg"
 // every file must be reachable from a page: by its path inside the copy, or its path relative to the file that names it
 const reached = new Set([...files.keys()].filter(f => /(^|^[^.].*\/)index\.html$|^(\.site-identity\.json|favicon\.ico|robots\.txt)$/.test(f) && (f.indexOf("/") < 0 || (id.pages ?? []).some(x => f === x.replace(/^\/|\/$/g, "") + "/index.html"))));
 for (const from of reached) {
