@@ -1,0 +1,23 @@
+{
+  "displayName": "PageLoom Portal - new scanner image waiting for deploy approval",
+  "documentation": {
+    "content": "The weekly scanner image passed the self-test and was pushed. It is NOT deployed. Deploy it within a day (OPERATIONS-RUNBOOK.md section 8); after 8 days the age alert fires.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "PageLoom Portal - weekly scanner build succeeded (audit log)",
+      "conditionMatchedLog": {
+        "filter": "log_id(\"cloudaudit.googleapis.com/activity\") AND resource.type=\"build\" AND resource.labels.build_trigger_id=\"REPLACE_WITH_WEEKLY_TRIGGER_ID\" AND operation.last=true AND severity<ERROR"
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "300s"
+    },
+    "autoClose": "1800s"
+  },
+  "enabled": true
+}
