@@ -145,3 +145,10 @@ Adds to, never overrides, the deployment gate and the rules above. Skipping, pos
 3. Skipped or unrun tests are tracked separately in the same registry and completed when their prerequisites exist.
 4. Never silently remove an unfinished task, and never mark unverified work as completed. Only the owner can cancel a task.
 5. Prioritization changes execution order, not project scope.
+
+# Security policy (permanent)
+
+Applies to every PageLoom system and every AI agent: `docs/SECURITY-POLICY.md`. It adds to, and never overrides, the rules above.
+Before security work read the private risk register and claim the finding; one owner per finding. A finding closes only with a
+backup or rollback, regression tests and a review by someone other than the author. Findings, client names and weaknesses are
+never committed here.

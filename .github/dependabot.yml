@@ -32,3 +32,14 @@ updates:
         dependency-type: "production"
       development-dependencies:
         dependency-type: "development"
+  # Client portal and review gate (deployed).
+  - package-ecosystem: "npm"
+    directory: "/portal"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    groups:
+      production-dependencies:
+        dependency-type: "production"
+      development-dependencies:
+        dependency-type: "development"

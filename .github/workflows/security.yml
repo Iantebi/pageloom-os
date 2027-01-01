@@ -1,0 +1,62 @@
+name: Security checks
+# See docs/SECURITY-POLICY.md. Read-only: no cloud credentials, no client data, no deploy.
+# A failed scheduled run e-mails the repository owner.
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dependencies:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [portal, backup-functions, discovery-storage-gateway]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Audit shipped dependencies
+        working-directory: ${{ matrix.package }}
+        run: npm audit --package-lock-only --omit=dev --audit-level=high
+  repository-and-sites:
+    name: Secret scan and site checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Secret scan of tracked files
+        run: node portal/scripts/scan-secrets.mjs .
+      - name: Checker tests
+        run: node --test scripts/security/site-check.test.mjs
+      - name: Own sites (certificate and headers)
+        if: github.event_name != 'pull_request'
+        run: node scripts/security/site-check.mjs
+  codeql:
+    name: CodeQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: javascript-typescript, actions
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4

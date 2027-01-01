@@ -15,15 +15,15 @@ const RULES = [
   ["service-account JSON", /"private_key_id"\s*:\s*"[0-9a-f]{20,}"/],
   ["hard-coded password", /\b(?:password|passwd|secret|token)\s*[:=]\s*["'][^"'\s]{12,}["']/i],
 ];
-const ALLOWED = /Dummy-pass-123!|New-pass-456!/; // emulator-only test accounts
+const ALLOWED = /Dummy-pass-123!|New-pass-456!|secret-token-value|"DISCOVERY_GATEWAY_SECRET"/g; // test-only dummy values and one secret NAME; only the value is ignored, not its line
 const SKIP = new Set(["node_modules", ".git", "dist", "coverage"]);
-const TEXT = /\.(ts|mts|mjs|js|json|md|yml|yaml|ps1|html|css|rules|txt|env|cjs)$/i;
+const TEXT = /\.(ts|tsx|mts|mjs|js|jsx|json|md|yml|yaml|sh|py|ps1|html|css|rules|txt|env|cjs|toml)$/i;
 
 export function scanText(text) {
   const findings = [];
   text.split(/\r?\n/).forEach((line, i) => {
-    if (ALLOWED.test(line)) return;
-    for (const [name, re] of RULES) if (re.test(line)) findings.push({ line: i + 1, rule: name });
+    const rest = line.replace(ALLOWED, "");
+    for (const [name, re] of RULES) if (re.test(rest)) findings.push({ line: i + 1, rule: name });
   });
   return findings;
 }
