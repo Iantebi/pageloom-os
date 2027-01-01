@@ -23,13 +23,27 @@ export type Limits = Record<LimitName, LimitConfig>;
  * Firestore-backed fixed window (Cloud Run instances are stateless, so memory counters would not
  * see the real rate). Security-sensitive limiters fail CLOSED (503) if the counter store is down;
  * the general API limiter fails open because the API itself needs the same store anyway.
+ * A transaction also fails when many requests hit one counter at once, so each instance first counts in memory:
+ * what an instance lets through can never exceed the limit, whatever the store answers. The ceiling under
+ * contention is therefore max × running instances.
  */
 export function rateLimit(name: string, cfg: LimitConfig, key: (req: Request) => string, failOpen = false): RequestHandler {
+  const local = new Map<string, { windowStart: number; count: number }>();
+  const admit = (id: string): boolean => {
+    const now = Date.now(), seen = local.get(id);
+    if (seen && now - seen.windowStart < cfg.windowMs) return ++seen.count <= cfg.max;
+    if (local.size >= 10_000) {
+      for (const [k, v] of local) if (now - v.windowStart >= cfg.windowMs) local.delete(k);
+      if (local.size >= 10_000) local.clear(); // bounded memory; the shared counter still applies
+    }
+    local.set(id, { windowStart: now, count: 1 });
+    return true;
+  };
   return async (req: Request, res: Response, next: NextFunction) => {
     const ref = db.doc(`rateLimits/${createHash("sha256").update(`${name}:${key(req)}`).digest("hex").slice(0, 40)}`);
     let allowed: boolean;
     try {
-      allowed = await db.runTransaction(async tx => {
+      allowed = admit(ref.id) && await db.runTransaction(async tx => {
         const s = await tx.get(ref), now = Date.now(), d = s.data() as { windowStart: number; count: number } | undefined;
         if (!d || now - d.windowStart >= cfg.windowMs) { tx.set(ref, { windowStart: now, count: 1 }); return true; }
         if (d.count >= cfg.max) return false;
@@ -37,6 +51,8 @@ export function rateLimit(name: string, cfg: LimitConfig, key: (req: Request) =>
       });
     } catch {
       if (failOpen) return next();
+      const seen = local.get(ref.id);
+      if (seen) seen.count--; // the request is refused below, so it must not use up the caller's allowance
       return void res.status(503).json({ error: { code: "TEMPORARILY_UNAVAILABLE" } });
     }
     if (allowed) return next();
