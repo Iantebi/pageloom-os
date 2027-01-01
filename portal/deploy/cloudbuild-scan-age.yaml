@@ -1,0 +1,31 @@
+# Daily read-only check: FAILS (which raises the alert) when any revision serving portal-scan traffic has signatures older than
+# 8 days, or their date cannot be determined. The date comes from the image's sig-YYYYMMDD tag. Changes nothing in the project.
+substitutions:
+  _BUILD_BUCKET: pageloom-portal-prod-build
+  _DIR: portal
+steps:
+  - id: read-serving-tags
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        : > /workspace/serving-tags.txt
+        traffic=$$(gcloud run services describe portal-scan --region europe-west1 --project $PROJECT_ID \
+          --flatten='status.traffic[]' --format='csv[no-heading](status.traffic.revisionName,status.traffic.percent)')
+        while IFS=, read -r revision percent; do
+          [ -n "$$percent" ] && [ "$$percent" != "0" ] || continue
+          image=$$(gcloud run revisions describe "$$revision" --region europe-west1 --project $PROJECT_ID --format='value(status.imageDigest)')
+          tags=$$(gcloud artifacts docker images list "$${image%@*}" --include-tags --filter="version=$${image#*@}" --format='value(tags)')
+          echo "$$revision $$tags" >> /workspace/serving-tags.txt
+        done <<< "$$traffic"
+        cat /workspace/serving-tags.txt
+  - id: check-age
+    name: node:22-bookworm-slim
+    entrypoint: node
+    args: ["${_DIR}/deploy/scan-age.mjs", "/workspace/serving-tags.txt"]
+logsBucket: gs://${_BUILD_BUCKET}/logs
+options:
+  logging: GCS_ONLY
+timeout: 600s

@@ -1,15 +1,34 @@
-# Build + self-test the scan image. The image is pushed ONLY if the self-test (clamd detects EICAR, passes a clean sample) succeeds.
-# Run: gcloud builds submit --region europe-west1 --config deploy/cloudbuild-scan.yaml --substitutions _TAG=<tag> ...
+# Build + self-test the scan image. The image is pushed ONLY if the self-test succeeds: clamd detects EICAR, passes a clean
+# sample, and its loaded signature database is at most 48 hours old. A pushed image also gets the tag sig-<signature date>-<build>.
+# This file NEVER deploys. Manual run, from portal/:
+#   gcloud builds submit --region europe-west1 --config deploy/cloudbuild-scan.yaml --substitutions _TAG=<tag> ...
+# Weekly run: a manual Cloud Build trigger on main, started by Cloud Scheduler, with _DIR=portal (see OPERATIONS-RUNBOOK.md).
 substitutions:
   _TAG: e3a-1
   _BUILD_BUCKET: pageloom-portal-pilot-build   # production: pass --substitutions _BUILD_BUCKET=pageloom-portal-prod-build
+  _DIR: .                                      # path of portal/ inside the source; the trigger passes _DIR=portal
 steps:
   - id: build
     name: gcr.io/cloud-builders/docker
-    args: ["build", "-f", "deploy/Dockerfile.scan", "-t", "europe-west1-docker.pkg.dev/$PROJECT_ID/portal/portal-scan:$_TAG", "."]
+    entrypoint: bash
+    args: ["-c", "cd ${_DIR} && docker build --pull --no-cache -f deploy/Dockerfile.scan -t europe-west1-docker.pkg.dev/$PROJECT_ID/portal/portal-scan:$_TAG ."]
   - id: selftest
     name: gcr.io/cloud-builders/docker
-    args: ["run", "-e", "SCAN_SELFTEST=1", "europe-west1-docker.pkg.dev/$PROJECT_ID/portal/portal-scan:$_TAG"]
+    entrypoint: bash
+    args: ["-c", "set -o pipefail; docker run -e SCAN_SELFTEST=1 europe-west1-docker.pkg.dev/$PROJECT_ID/portal/portal-scan:$_TAG | tee /workspace/selftest.log"]
+  - id: tag-by-signature-date
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -e
+        date=$$(sed -n 's/^SIGNATURE_DATE=//p' /workspace/selftest.log)
+        [[ "$$date" =~ ^[0-9]{8}$$ ]]
+        build="$BUILD_ID"
+        image=europe-west1-docker.pkg.dev/$PROJECT_ID/portal/portal-scan
+        docker tag "$$image:$_TAG" "$$image:sig-$$date-$${build:0:8}"
+        docker push "$$image:sig-$$date-$${build:0:8}"
 images: ["europe-west1-docker.pkg.dev/$PROJECT_ID/portal/portal-scan:$_TAG"]
 logsBucket: gs://${_BUILD_BUCKET}/logs
 options:

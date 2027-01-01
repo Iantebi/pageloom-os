@@ -14,6 +14,6 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm install -g --no-audit --no-fund tsx@4.23.15 && npm cache clean --force
 COPY src ./src
-COPY deploy/scan-entrypoint.sh deploy/scan-selftest.ts ./
+COPY deploy/scan-entrypoint.sh deploy/scan-selftest.ts deploy/scan-age.mjs deploy/scan-age.d.mts ./
 RUN sed -i 's/\r$//' scan-entrypoint.sh && chmod +x scan-entrypoint.sh
 CMD ["bash", "./scan-entrypoint.sh"]
