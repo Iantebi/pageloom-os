@@ -60,6 +60,12 @@ describe("rate limiting", () => {
     for (let i = 0; i < 5; i++) codes.push((await api.call(u.token, "POST", "/api/invitations/claim", { token: "A".repeat(43) })).status);
     expect(codes).toEqual([400, 400, 400, 429, 429]);
   });
+  it("keeps the limit when one user sends many requests at the same time", async () => {
+    const c = await makeUser("parallel", { role: "client", tenantIds: ["tA"] });
+    const codes = await Promise.all(Array.from({ length: 100 }, () => api.call(c.token, "GET", `${S("tA")}/content`).then(r => r.status)));
+    expect(codes.filter(x => x === 200).length).toBeLessThanOrEqual(5);
+    expect(codes.filter(x => x !== 200 && x !== 429)).toEqual([]);
+  }, 60_000);
   it("throttles general API use per user and records it", async () => {
     const c = await makeUser("busy", { role: "client", tenantIds: ["tA"] });
     const codes: number[] = [];
