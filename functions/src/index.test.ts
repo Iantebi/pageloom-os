@@ -18,6 +18,6 @@ describe("retired PageLoom OS functions codebase", () => {
     expect(indexSource).not.toMatch(/\bon(Request|Call|Schedule|Document\w*)\s*\(/);
   });
   it.each(RETIRED)("does not define the retired function %s", (name) => {
-    expect(indexSource).not.toMatch(new RegExp(`export\s+const\s+${name}\b`));
+    expect(indexSource).not.toMatch(new RegExp(`export\\s+const\\s+${name}\\b`));
   });
 });
