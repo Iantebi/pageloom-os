@@ -24,7 +24,8 @@ export type Limits = Record<LimitName, LimitConfig>;
  * see the real rate). Security-sensitive limiters fail CLOSED (503) if the counter store is down;
  * the general API limiter fails open because the API itself needs the same store anyway.
  * A transaction also fails when many requests hit one counter at once, so each instance first counts in memory:
- * what an instance lets through can never exceed the limit, whatever the store answers.
+ * what an instance lets through can never exceed the limit, whatever the store answers. The ceiling under
+ * contention is therefore max × running instances.
  */
 export function rateLimit(name: string, cfg: LimitConfig, key: (req: Request) => string, failOpen = false): RequestHandler {
   const local = new Map<string, { windowStart: number; count: number }>();
@@ -50,6 +51,8 @@ export function rateLimit(name: string, cfg: LimitConfig, key: (req: Request) =>
       });
     } catch {
       if (failOpen) return next();
+      const seen = local.get(ref.id);
+      if (seen) seen.count--; // the request is refused below, so it must not use up the caller's allowance
       return void res.status(503).json({ error: { code: "TEMPORARILY_UNAVAILABLE" } });
     }
     if (allowed) return next();
