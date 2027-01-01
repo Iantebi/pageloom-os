@@ -10,3 +10,9 @@ test("near expiry, error status and missing header are reported", () => {
   assert.equal(p.length, 4);
 });
 test("unknown certificate date fails closed", () => assert.equal(evaluate({ ...good, certDays: NaN }).length, 1));
+test("a redirect to another host or to plain HTTP is reported", () => {
+  const own = { ...good, host: "a.example" };
+  assert.deepEqual(evaluate({ ...own, finalUrl: "https://a.example/en" }), []);
+  assert.equal(evaluate({ ...own, finalUrl: "https://b.example/" }).length, 1);
+  assert.equal(evaluate({ ...own, finalUrl: "http://a.example/" }).length, 1);
+});

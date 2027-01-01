@@ -7,8 +7,10 @@ export const MIN_CERT_DAYS = 14;
 export const REQUIRED_HEADERS = ["strict-transport-security", "x-content-type-options"];
 export const DEFAULT_HOSTS = ["pageloom.co.il", "portal.pageloom.co.il"];
 
-export function evaluate({ status, headers, certDays }) {
+export function evaluate({ status, headers, certDays, host, finalUrl }) {
   const problems = [];
+  // Status and headers belong to the final address, so a redirect elsewhere must not pass for this one.
+  if (finalUrl) { const u = new URL(finalUrl); if (u.protocol !== "https:" || u.hostname !== host) problems.push(`redirects to ${u.protocol}//${u.hostname}`); }
   if (!(status >= 200 && status < 400)) problems.push(`HTTP ${status}`);
   if (!(certDays >= MIN_CERT_DAYS)) problems.push(`certificate expires in ${certDays} days`);
   for (const h of REQUIRED_HEADERS) if (!headers.has(h)) problems.push(`missing ${h}`);
@@ -27,7 +29,7 @@ const certDays = host => new Promise((resolve, reject) => {
 export async function checkHost(host) {
   try {
     const [res, days] = await Promise.all([fetch(`https://${host}/`, { signal: AbortSignal.timeout(20000) }), certDays(host)]);
-    return evaluate({ status: res.status, headers: res.headers, certDays: days });
+    return evaluate({ status: res.status, headers: res.headers, certDays: days, host, finalUrl: res.url });
   } catch (e) { return [`unreachable: ${e.cause?.code ?? e.message}`]; }
 }
 

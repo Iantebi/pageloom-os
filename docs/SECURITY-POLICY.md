@@ -17,7 +17,7 @@ Source repositories, cloud projects, storage, databases, client websites and app
 
 | Control | Where | When | Alert |
 |---|---|---|---|
-| Dependency audit (shipped packages), secret scan, own-site TLS and headers, CodeQL | `.github/workflows/security.yml` | daily and on pull requests | GitHub failure e-mail |
+| Dependency audit (shipped packages), secret scan, own-site TLS and headers, CodeQL | `.github/workflows/security.yml` | daily and on pull requests | GitHub failure e-mail; for CodeQL, the daily run reports new and not-yet-reviewed high or critical alerts separately and fails on either, or when they cannot be read; only a verified false positive or an accepted risk is dismissed in GitHub, with the owner's approval; pull requests show new ones in the `CodeQL` check |
 | Build, tests, tenant isolation, privacy scan | `.github/workflows/ci.yml` | every pull request | required check |
 | Portal and review-gate health | `.github/workflows/portal-health.yml` | hourly | GitHub failure e-mail |
 | Dependency updates | `.github/dependabot.yml` | weekly | pull request |
