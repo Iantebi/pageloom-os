@@ -17,7 +17,6 @@ const RULES = [
 ];
 const ALLOWED = /Dummy-pass-123!|New-pass-456!|secret-token-value|"DISCOVERY_GATEWAY_SECRET"/g; // test-only dummy values and one secret NAME; only the value is ignored, not its line
 const SKIP = new Set(["node_modules", ".git", "dist", "coverage"]);
-const TEXT = /\.(ts|tsx|mts|mjs|js|jsx|json|md|yml|yaml|sh|py|ps1|html|css|rules|txt|env|cjs|toml)$/i;
 
 export function scanText(text) {
   const findings = [];
@@ -30,13 +29,14 @@ export function scanText(text) {
 
 export function scanDir(root) {
   const out = [];
-  const walk = d => { for (const n of readdirSync(d)) { if (SKIP.has(n)) continue; const p = join(d, n); if (statSync(p).isDirectory()) walk(p); else if (TEXT.test(n) || n.startsWith(".env")) for (const f of scanText(readFileSync(p, "utf8"))) out.push({ file: relative(root, p), ...f }); } };
+  const walk = d => { for (const n of readdirSync(d)) { if (SKIP.has(n)) continue; const p = join(d, n); if (statSync(p).isDirectory()) walk(p); else { const b = readFileSync(p); const wide = b[0] === 0xff && b[1] === 0xfe; if (wide || !b.subarray(0, 8000).includes(0)) for (const f of scanText(b.toString(wide ? "utf16le" : "utf8"))) out.push({ file: relative(root, p), ...f }); } } }; // every non-binary file, whatever its name
   walk(root);
   return out;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = process.argv[2] ?? fileURLToPath(new URL("../", import.meta.url));
+  if (!readdirSync(root).some(n => !SKIP.has(n))) { console.error("secret scan: nothing to read"); process.exit(1); }
   const f = scanDir(root);
   if (f.length) { for (const x of f) console.error(`SECRET? ${x.file}:${x.line} (${x.rule})`); process.exit(1); }
   console.log("secret scan: clean");

@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { scanDir, scanText } from "../scripts/scan-secrets.mjs";
@@ -16,6 +18,16 @@ describe("CI secret scanner", () => {
       ['{"private_key_id": "' + "ab12".repeat(10) + '"}', "service-account JSON"],
     ];
     for (const [text, rule] of fixtures) expect(scanText(text).map(f => f.rule)).toContain(rule);
+  });
+  it("reads files of any name, and skips binary ones", () => {
+    const dir = mkdtempSync(join(tmpdir(), "scan-"));
+    try {
+      const key = "AIza" + "A".repeat(35);
+      for (const name of ["Dockerfile", "server.pem", "noextension"]) writeFileSync(join(dir, name), key);
+      writeFileSync(join(dir, "image.png"), Buffer.concat([Buffer.from([0]), Buffer.from(key)]));
+      writeFileSync(join(dir, "wide.txt"), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(key, "utf16le")])); // PowerShell 5.1 redirection
+      expect(scanDir(dir).map(f => f.file).sort()).toEqual(["Dockerfile", "noextension", "server.pem", "wide.txt"]);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
   it("allows ordinary code and the emulator-only demo passwords", () => {
     expect(scanText("const x = await auth.verifyIdToken(token);\nconst port = 8787;")).toEqual([]);
